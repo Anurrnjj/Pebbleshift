@@ -32,6 +32,7 @@ class Reminders(private val context: Context) {
     fun habit(h: Habit) {
         cancel("habit", h.id)
         val minutes = h.reminderMinutes ?: return
+        if (h.archived || !context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("notifications", true)) return
         val now = ZonedDateTime.now()
         for (offset in 0..7) {
             val d = now.toLocalDate().plusDays(offset.toLong())
@@ -54,8 +55,8 @@ class ReminderReceiver : BroadcastReceiver() {
         val type = intent.getStringExtra("type") ?: return; val id = intent.getLongExtra("id", -1); if (id < 0) return
         val pending = goAsync(); CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { try {
             val app = context.applicationContext as HabitApp
-            if (type == "habit") app.db.habits().get(id)?.let { h -> if (h.reminderMinutes != null) { app.reminders.notify(type, id, "${h.emoji} ${h.name}"); app.reminders.habit(h) } }
-            else if (type == "task") app.db.tasks().get(id)?.let { if (!it.completed && it.reminderAt != null) app.reminders.notify(type, id, it.title) }
+            if (type == "habit") app.db.habits().get(id)?.let { h -> if (h.reminderMinutes != null && !h.archived) { if (app.db.habits().entry(id, java.time.LocalDate.now().toEpochDay())?.status != 1 && context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("notifications", true)) app.reminders.notify(type, id, "${h.emoji} ${h.name}"); app.reminders.habit(h) } }
+            else if (type == "task") app.db.tasks().get(id)?.let { if (!it.completed && it.reminderAt != null && context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("notifications", true)) app.reminders.notify(type, id, it.title) }
         } finally { pending.finish() } }
     }
 }

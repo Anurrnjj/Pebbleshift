@@ -3,6 +3,7 @@ package com.example.habitflow
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,7 +20,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); enableEdgeToEdge(); setContent {
         val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
         LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-        MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme(
+        val prefs = remember { getSharedPreferences("settings", Context.MODE_PRIVATE) }
+        var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+        DisposableEffect(prefs) { val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "theme") mode = prefs.getString("theme", "system") ?: "system" }; prefs.registerOnSharedPreferenceChangeListener(listener); onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) } }
+        val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+        MaterialTheme(colorScheme = if (dark) darkColorScheme(
             primary = Color(0xFFFF8C83), onPrimary = Color(0xFF4C080B),
             primaryContainer = Color(0xFF632025), onPrimaryContainer = Color(0xFFFFDAD6),
             background = Color(0xFF171313), onBackground = Color(0xFFF4EBE9),
