@@ -41,7 +41,7 @@ class Reminders(private val context: Context) {
             if (at.isAfter(now)) { schedule("habit", h.id, at.toInstant().toEpochMilli()); return }
         }
     }
-    fun task(t: Task) { cancel("task", t.id); t.reminderAt?.takeIf { !t.completed && it > System.currentTimeMillis() }?.let { schedule("task", t.id, it) } }
+    fun task(t: Task) { cancel("task", t.id); if (!context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("notifications", true)) return; t.reminderAt?.takeIf { !t.completed && it > System.currentTimeMillis() }?.let { schedule("task", t.id, it) } }
     suspend fun reschedule() = withContext(Dispatchers.IO) { val db = (context.applicationContext as HabitApp).db; db.habits().all().forEach(::habit); db.tasks().active().forEach(::task) }
     fun notify(type: String, id: Long, title: String) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return

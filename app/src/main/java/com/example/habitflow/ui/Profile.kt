@@ -1,6 +1,9 @@
 package com.example.habitflow.ui
 
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +13,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -25,6 +30,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable fun ProfileScreen(vm: HabitViewModel) {
     val context = LocalContext.current; val app = context.applicationContext as HabitApp
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
@@ -32,39 +38,67 @@ import java.time.LocalDate
     var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
     var message by remember { mutableStateOf("") }; var confirm by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope(); val habits by vm.habits.collectAsStateWithLifecycle(); val entries by vm.entries.collectAsStateWithLifecycle()
-    val lookup = remember(entries) { entries.associate { (it.habitId to it.epochDay) to it.status } }
-    val streaks by vm.streaks.collectAsStateWithLifecycle()
-    val best = streaks.values.maxOfOrNull { it.best } ?: 0
-    val completions = entries.count { it.status == 1 }
-    val lastWeek = (0..6).map { LocalDate.now().minusDays(it.toLong()) }
-    val weeklyScheduled = lastWeek.sumOf { day -> habits.count { !it.archived && scheduled(it, day) } }
-    val weeklyDone = lastWeek.sumOf { day -> habits.count { !it.archived && scheduled(it, day) && lookup[it.id to day.toEpochDay()] == 1 } }
-    val perfectWeek = weeklyScheduled > 0 && weeklyDone == weeklyScheduled
+    val scope = rememberCoroutineScope(); val habits by vm.habits.collectAsStateWithLifecycle()
+    val achievements by vm.achievements.collectAsStateWithLifecycle()
+    val unlocked = achievements.count { it.unlocked }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) scope.launch { message = try { withContext(Dispatchers.IO) { exportBackup(app, uri) }; "Backup exported." } catch (e: Exception) { "Export failed: ${e.localizedMessage}" } } }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) scope.launch { message = try { withContext(Dispatchers.IO) { importBackup(app, uri) }; "Backup restored." } catch (e: Exception) { "Restore failed: ${e.localizedMessage}" } } }
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("YOUR SPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.5.sp)
-        Text("Profile & settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        OutlinedTextField(name, { name = it; prefs.edit().putString("name", it).apply() }, label = { Text("Display name (stored on this device)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) -> FilterChip(selected = mode == value, onClick = { mode = value; prefs.edit().putString("theme", value).apply() }, label = { Text(label) }) } }
-        Text("Notifications", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Column(Modifier.weight(1f)) { Text("Habit and task reminders"); Text("Individual habit times are set in Edit habit.", style = MaterialTheme.typography.bodySmall) }; Switch(checked = notifications, onCheckedChange = { notifications = it; prefs.edit().putBoolean("notifications", it).apply(); scope.launch { app.reminders.reschedule() } }) }
-        Text("Android notification permission and exact-alarm access are controlled in system settings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HorizontalDivider(); Text("Achievements", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        listOf("First completion" to (completions >= 1), "7-day streak" to (best >= 7), "30-day streak" to (best >= 30), "100 completions" to (completions >= 100), "Perfect last 7 days" to perfectWeek, "10 completions" to (completions >= 10)).forEach { (label, achieved) -> Text("${if (achieved) "✦" else "○"}  $label", color = if (achieved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
-        HorizontalDivider(); Text("Archived habits", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        val archived = habits.filter { it.archived }; if (archived.isEmpty()) Text("No archived habits", style = MaterialTheme.typography.bodySmall)
-        archived.forEach { h -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("${h.emoji} ${h.name}"); TextButton(onClick = { vm.saveHabit(h.copy(archived = false)) }) { Text("Restore") } } }
-        HorizontalDivider(); Text("Your data", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Save a local JSON backup or restore one. Restoring replaces current habits and tasks.", style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { export.launch("pebbleshift-backup.json") }) { Text("Export backup") }; OutlinedButton(onClick = { confirm = true }) { Text("Restore") } }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
-        Text("No account is required. Your profile and data stay on this device unless you export them.", style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(20.dp))
+    fun openSettings(intent: Intent) { try { context.startActivity(intent) } catch (_: Exception) { message = "Couldn't open system settings. Open them from your device settings." } }
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        ScreenHeading("Your space", "Profile & settings", "Make PebbleShift feel like you.")
+        Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(name, { name = it; prefs.edit().putString("name", it).apply() }, label = { Text("Display name") }, supportingText = { Text("Stored only on this device") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        } }
+        Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) -> FilterChip(selected = mode == value, onClick = { mode = value; prefs.edit().putString("theme", value).apply() }, label = { Text(label) }) } }
+        } }
+        Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Notifications", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Habit and task reminders"); Text("Individual reminder times are set on each item.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Switch(checked = notifications, onCheckedChange = { notifications = it; prefs.edit().putBoolean("notifications", it).apply(); scope.launch { app.reminders.reschedule() } }) }
+            Text("Android permission and battery restrictions also affect delivery.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }) { Text("Notification settings") }
+            if (Build.VERSION.SDK_INT >= 31) TextButton(onClick = { openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) }) { Text("Exact alarm access") }
+        } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { SectionLabel("Your milestones"); Text("Achievements", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            Text("$unlocked / ${achievements.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        }
+        Text("Calculated from active habits and retained history. Badges can change if you edit, archive or delete habits.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        achievements.forEach { achievement -> AchievementCard(achievement) }
+        Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Archived habits", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            val archived = habits.filter { it.archived }; if (archived.isEmpty()) Text("No archived habits", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            archived.forEach { h -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("${h.emoji} ${h.name}", Modifier.weight(1f)); TextButton(onClick = { vm.saveHabit(h.copy(archived = false)) }) { Text("Restore") } } }
+        } }
+        Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Your data", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Save a local JSON backup or restore one. Restoring replaces current habits, history and tasks.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { export.launch("pebbleshift-backup.json") }, modifier = Modifier.fillMaxWidth()) { Text("Export backup") }
+            OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Restore backup") }
+            if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
+        } }
+        Text("No account is required. Profile and preferences stay on this device and aren't included in the backup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Restore backup?") }, text = { Text("This replaces your current habits, history and tasks. Export a backup first if needed.") }, confirmButton = { TextButton(onClick = { confirm = false; import.launch(arrayOf("application/json", "text/*")) }) { Text("Choose file") } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+}
+@Composable fun AchievementCard(achievement: Achievement) {
+    val progress = achievement.progress.coerceIn(0, achievement.target)
+    val container = if (achievement.unlocked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = container), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (achievement.unlocked) "✦" else "○", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { Text(achievement.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold); Text(achievement.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Spacer(Modifier.width(8.dp)); Text(if (achievement.unlocked) "Earned" else "$progress/${achievement.target}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            LinearProgressIndicator(progress = { progress.toFloat() / achievement.target }, modifier = Modifier.fillMaxWidth().height(5.dp), trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f))
+            if (!achievement.unlocked && achievement.id == "week") Text("Requires at least 7 days of habit history.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 private fun nullableLong(o: JSONObject, key: String): Long? = if (o.isNull(key)) null else o.getLong(key)
 private fun nullableInt(o: JSONObject, key: String): Int? = if (o.isNull(key)) null else o.getInt(key)

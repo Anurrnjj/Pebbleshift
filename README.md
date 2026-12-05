@@ -1,20 +1,22 @@
 # PebbleShift
 
-Offline-first Android habit and task tracker. Completed tasks appear in an expanded, collapsible Completed section and can be unchecked. This revision has not been built or device-tested.
+Offline-first Android habit and task tracker. The Gradle 8.9 wrapper is included. This revision has not been built or device-tested.
 
 ## Structure
-- `data/Database.kt`: Room entities, DAOs and version 2 database. Version 1 to 2 migration preserves data and adds the archived flag.
+- `data/Database.kt`: Room entities, DAOs and version 2 database; the v1→v2 migration adds an archived flag.
 - `data/Repository.kt`: IO data operations.
-- `ui/HabitViewModel.kt`: StateFlow, statistics and schedule-aware streaks.
-- `ui/Screens.kt`: dates, progress, habits, tasks and statistics.
-- `ui/Profile.kt`: local profile/settings, achievements and JSON backup/restore.
-- `reminders/Reminders.kt`: notifications, alarms and reboot rescheduling.
+- `ui/HabitViewModel.kt`: reactive stats, schedule-aware streaks, and achievement calculations on a background dispatcher.
+- `ui/Screens.kt` and `ui/Components.kt`: habits, tasks, stats and shared components.
+- `ui/Profile.kt`: local settings, milestones and transactional JSON backup/restore.
+- `reminders/Reminders.kt`: local alarms and notifications.
 
-A habit has a weekday mask (Monday bit 0), optional reminder time and creation date. HabitEntry uses (habit ID, epoch day) as primary key: 1 is complete, 2 is legacy failed, absent is pending. Tasks are separate. Habit removal cascades to entries.
+## Metric definitions
+Only active habits count in the Stats overview, per-habit breakdown and achievement badges. Completion rate is completed scheduled habit-days divided by scheduled habit-days through today. Charts show seven individual days or six five-day blocks. A block with no scheduled habits displays 0%. Current and best streak cards show the highest individual habit streak. A streak counts consecutive scheduled occurrences; a pending today doesn't break it until the day passes. The Never Miss Twice indicator considers consecutive days with at least one scheduled habit where not all were completed; it resets when a scheduled day is fully completed.
 
-Streaks count consecutive **scheduled occurrences**, skipping non-scheduled days. A pending today does not break a streak until the day has passed. Each habit's best streak is calculated from its creation date; schedule changes are applied retroactively. The dashboard's best is the maximum individual best streak. Existing aggregate stats use all-scheduled-habits-completed days. Archived habits are excluded from aggregate daily scheduling; their history remains available for restoration.
-
-The included Gradle 8.9 wrapper downloads Gradle on first use. Use JDK 17 and Android SDK 35. Run `./gradlew assembleDebug` or `gradlew.bat assembleDebug`. Building requires internet access; the app itself works offline.
+Achievements are calculated from the current active-habit history, not permanent awards. Edits, archiving and deletion can change badges. A perfect week requires at least seven calendar days of history, at least one scheduled occurrence in the last seven days, and completion of every occurrence in that period. Schedule edits currently apply retroactively. Archived habits and their history remain available for restoration, but are excluded from the statistics and milestones until restored.
 
 ## Limitations
-Daily progress reminders and achievement notifications are not implemented. Account/cloud features are not included. Schedule edits apply retroactively. JSON restore replaces existing habit and task data.
+Daily progress reminders and achievement notifications are not implemented. Account/cloud features are not included. JSON restore replaces existing habit and task data; it does not include profile/preferences. Exact alarms and notifications are controlled by Android and can be delayed.
+
+## Typography
+Manrope is bundled locally in four static weights for offline use. The font is licensed under the SIL Open Font License; see `licenses/Manrope-OFL.txt`. Android supplies fallback glyphs and native date/time pickers use the system font. Text sizes use scalable `sp` units.

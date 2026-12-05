@@ -38,6 +38,6 @@ class MainActivity : ComponentActivity() {
             surface = Color(0xFFFCFAF8), onSurface = Color(0xFF241B1B),
             surfaceVariant = Color(0xFFF3EEEB), onSurfaceVariant = Color(0xFF675956),
             outline = Color(0xFFAD9B96)
-        )) { AppRoot(viewModel()) }
+        ), typography = PebbleTypography) { AppRoot(viewModel()) }
     } }
 }
