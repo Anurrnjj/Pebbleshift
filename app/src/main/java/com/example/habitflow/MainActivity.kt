@@ -1,6 +1,7 @@
 package com.example.habitflow
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.content.Context
@@ -9,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,7 +21,11 @@ import com.example.habitflow.ui.*
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); enableEdgeToEdge(); setContent {
         val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-        LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        LaunchedEffect(Unit) {
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
         val prefs = remember { getSharedPreferences("settings", Context.MODE_PRIVATE) }
         var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
         DisposableEffect(prefs) { val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "theme") mode = prefs.getString("theme", "system") ?: "system" }; prefs.registerOnSharedPreferenceChangeListener(listener); onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) } }

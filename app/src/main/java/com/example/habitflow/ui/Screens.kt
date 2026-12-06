@@ -26,15 +26,28 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habitflow.data.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.*
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun AppRoot(vm: HabitViewModel) {
-    var tab by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, vm) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.refreshDate()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
         listOf("Habits", "To-Do", "Stats", "Profile").forEachIndexed { i, label ->
             NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(when(i) { 0 -> Icons.Default.Favorite; 1 -> Icons.Default.CheckCircle; 2 -> Icons.Default.BarChart; else -> Icons.Default.Person }, label) }, label = { Text(label, style = MaterialTheme.typography.labelSmall) }, colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary))
@@ -43,13 +56,24 @@ import java.time.format.DateTimeFormatter
 }
 @Composable fun HabitsScreen(vm: HabitViewModel) {
     val habits by vm.habits.collectAsStateWithLifecycle(); val entries by vm.entries.collectAsStateWithLifecycle()
-    val today = LocalDate.now(); var selected by remember { mutableStateOf(today) }
+    val today by vm.today.collectAsStateWithLifecycle()
+    var selected by rememberSaveable { mutableStateOf(today) }
+    var trackedToday by rememberSaveable { mutableStateOf(today) }
+    LaunchedEffect(today) {
+        if (selected == trackedToday) selected = today
+        trackedToday = today
+    }
     var editing by remember { mutableStateOf<Habit?>(null) }; var sheet by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf<Habit?>(null) }; var delete by remember { mutableStateOf<Habit?>(null) }
     val visible = remember(habits, selected) { habits.filter { !it.archived && scheduled(it, selected) } }
     val lookup = remember(entries) { entries.associate { (it.habitId to it.epochDay) to it.status } }
     val overrides = remember { mutableStateMapOf<Pair<Long, Long>, Boolean>() }
-    LaunchedEffect(entries) { overrides.toMap().forEach { (key, value) -> if ((lookup[key] == 1) == value) overrides.remove(key) } }
+    LaunchedEffect(entries, habits) {
+        val activeIds = habits.asSequence().filterNot { it.archived }.map { it.id }.toSet()
+        overrides.toMap().forEach { (key, value) ->
+            if (key.first !in activeIds || (lookup[key] == 1) == value) overrides.remove(key)
+        }
+    }
     val completed = visible.count { overrides[it.id to selected.toEpochDay()] ?: (lookup[it.id to selected.toEpochDay()] == 1) }
     val streaks by vm.streaks.collectAsStateWithLifecycle()
     val best = habits.filterNot { it.archived }.maxOfOrNull { streaks[it.id]?.best ?: 0 } ?: 0
@@ -76,12 +100,20 @@ import java.time.format.DateTimeFormatter
                 }
             } }
         }
-        item(key = "progress", contentType = "progress") { ProgressCard(completed, visible.size, best, selected) }
+        item(key = "progress", contentType = "progress") { ProgressCard(completed, visible.size, best, selected, today) }
         item(key = "heading", contentType = "heading") { Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(selected.format(DateTimeFormatter.ofPattern("EEEE, MMM d")), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Spacer(Modifier.width(8.dp)); Text(if (selected.isAfter(today)) "Upcoming" else "$completed / ${visible.size}", color = MaterialTheme.colorScheme.primary) } }
         if (visible.isEmpty()) item(key = "empty", contentType = "empty") { EmptyState("A little room to grow", "No habits scheduled for this day. Tap + to build a new ritual.", "✦") }
         items(visible, key = { "habit-${it.id}" }, contentType = { "habit" }) { h ->
             val key = h.id to selected.toEpochDay(); val done = overrides[key] ?: (lookup[key] == 1)
-            HabitCard(h, done, selected.isAfter(today), streaks[h.id]?.current ?: 0, onToggle = { overrides[key] = !done; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.setDone(h.id, key.second, !done) }, onEdit = { editing = h; sheet = true }, onHistory = { history = h }, onArchive = { vm.saveHabit(h.copy(archived = true)) }, onDelete = { delete = h })
+            HabitCard(h, done, selected.isAfter(today), streaks[h.id]?.current ?: 0, onToggle = {
+                if (!selected.isAfter(LocalDate.now())) {
+                    overrides[key] = !done
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    vm.setDone(h.id, key.second, !done)
+                } else {
+                    vm.refreshDate()
+                }
+            }, onEdit = { editing = h; sheet = true }, onHistory = { history = h }, onArchive = { vm.saveHabit(h.copy(archived = true)) }, onDelete = { delete = h })
         }
       }
     }
@@ -89,13 +121,13 @@ import java.time.format.DateTimeFormatter
     history?.let { h -> AlertDialog(onDismissRequest = { history = null }, title = { Text("${h.emoji} ${h.name}") }, text = { Column { Text("Last 30 days", style = MaterialTheme.typography.titleSmall); Spacer(Modifier.height(12.dp)); Heatmap(h, lookup, today) } }, confirmButton = { TextButton(onClick = { history = null }) { Text("Done") } }) }
     delete?.let { h -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("Delete habit?") }, text = { Text("${h.name} and its history will be permanently deleted.") }, confirmButton = { TextButton(onClick = { vm.deleteHabit(h); delete = null }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } }) }
 }
-@Composable fun ProgressCard(completed: Int, total: Int, best: Int, selected: LocalDate) {
+@Composable fun ProgressCard(completed: Int, total: Int, best: Int, selected: LocalDate, today: LocalDate = LocalDate.now()) {
     val progress = if (total == 0) 0f else completed.toFloat() / total
     val animatedProgress by animateFloatAsState(progress, label = "daily progress")
     AccentPanel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                SectionLabel(if (selected == LocalDate.now()) "Today's rhythm" else "Daily rhythm")
+                SectionLabel(if (selected == today) "Today's rhythm" else "Daily rhythm")
                 Spacer(Modifier.height(9.dp))
                 Text(if (total > 0 && completed == total) "All done for now." else "Keep showing up.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
                 Spacer(Modifier.height(5.dp))
@@ -104,7 +136,7 @@ import java.time.format.DateTimeFormatter
             Spacer(Modifier.width(12.dp))
             Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxSize(), strokeWidth = 7.dp, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .10f))
-                Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -151,7 +183,7 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
         OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Cue or two-minute version (optional)") })
         Text("Repeat", style = MaterialTheme.typography.titleSmall); FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, day -> FilterChip(selected = mask and (1 shl i) != 0, onClick = { mask = mask xor (1 shl i) }, label = { Text(day) }) } }; Text(if (mask == 127) "Daily" else "Selected days", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = { val m = minutes ?: 540; TimePickerDialog(context, { _, hour, min -> minutes = hour * 60 + min }, m / 60, m % 60, true).show() }) { Text(minutes?.let { "Reminder %02d:%02d".format(it / 60, it % 60) } ?: "Set reminder") }; if (minutes != null) TextButton(onClick = { minutes = null }) { Text("Clear") } }
-        Button(onClick = { onSave((existing ?: Habit(name = "")).copy(name = name.trim(), note = note.trim(), emoji = emoji.ifBlank { "🌱" }, daysMask = mask, reminderMinutes = minutes)) }, enabled = name.isNotBlank() && mask != 0, modifier = Modifier.fillMaxWidth()) { Text("Save habit") }
+        Button(onClick = { onSave((existing ?: Habit(name = "")).copy(name = name.trim(), note = note.trim(), emoji = emoji.trim().ifBlank { "🌱" }, daysMask = mask, reminderMinutes = minutes)) }, enabled = name.isNotBlank() && mask != 0, modifier = Modifier.fillMaxWidth()) { Text("Save habit") }
         if (existing != null) TextButton(onClick = { onDelete(existing) }) { Text("Delete habit", color = MaterialTheme.colorScheme.error) }
     } }
 }
@@ -181,6 +213,7 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
     val deleteTask: (Task) -> Unit = { task ->
         vm.deleteTask(task)
         scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
             if (snackbar.showSnackbar("Task deleted", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.saveTask(task)
         }
     }
@@ -194,6 +227,8 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
                 // Page heading, optional empty-state row, active rows, then the completed header.
                 val itemIndex = 1 + (if (active.isEmpty()) 1 else 0) + active.size + 1 + index
                 listState.animateScrollToItem(itemIndex)
+                scrollToCompletedId = null
+            } else if (tasks.none { it.id == id }) {
                 scrollToCompletedId = null
             }
         }
@@ -214,7 +249,11 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun TaskRow(task: Task, onDelete: () -> Unit, onCheckedChange: (Boolean) -> Unit) {
-    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value -> if (value != SwipeToDismissBoxValue.Settled) onDelete(); false })
+    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { it != SwipeToDismissBoxValue.Settled })
+    val currentOnDelete by rememberUpdatedState(onDelete)
+    LaunchedEffect(task.id, dismiss.currentValue) {
+        if (dismiss.currentValue != SwipeToDismissBoxValue.Settled) currentOnDelete()
+    }
     val color by animateColorAsState(if (task.completed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, label = "task capsule")
     SwipeToDismissBox(state = dismiss, backgroundContent = {
         Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(50)).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -243,18 +282,26 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun TaskSheet(onDismiss: () -> Unit, onSave: (Task) -> Unit) {
     var title by remember { mutableStateOf("") }; var due by remember { mutableStateOf<Long?>(null) }; var reminder by remember { mutableStateOf<Long?>(null) }; val context = LocalContext.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(reminder) {
+        now = System.currentTimeMillis()
+        while (reminder != null && reminder!! > now) {
+            delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
     fun chooseDateTime(initial: Long?, set: (Long) -> Unit) { val z = Instant.ofEpochMilli(initial ?: System.currentTimeMillis()).atZone(ZoneId.systemDefault()); DatePickerDialog(context, { _, y, m, d -> TimePickerDialog(context, { _, h, min -> set(LocalDateTime.of(y, m + 1, d, h, min).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()) }, z.hour, z.minute, true).show() }, z.year, z.monthValue - 1, z.dayOfMonth).show() }
     fun format(v: Long?) = v?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm")) }
     ModalBottomSheet(onDismissRequest = onDismiss) { Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("New task", style = MaterialTheme.typography.headlineSmall); OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("What needs doing?") }, singleLine = true)
         Row(verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = { chooseDateTime(due) { due = it } }, modifier = Modifier.weight(1f)) { Text(format(due)?.let { "Due: $it" } ?: "Set due date & time") }; if (due != null) TextButton(onClick = { due = null }) { Text("Clear") } }
-        Row(verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = { chooseDateTime(reminder) { reminder = it } }, modifier = Modifier.weight(1f)) { Text(format(reminder)?.let { "Remind: $it" } ?: "Set reminder") }; if (reminder != null) TextButton(onClick = { reminder = null }) { Text("Clear") } }
-        if (reminder != null && reminder!! <= System.currentTimeMillis()) Text("Choose a future reminder time.", color = MaterialTheme.colorScheme.error)
-        Button(onClick = { onSave(Task(title = title.trim(), dueAt = due, reminderAt = reminder)) }, enabled = title.isNotBlank() && (reminder == null || reminder!! > System.currentTimeMillis()), modifier = Modifier.fillMaxWidth()) { Text("Add task") }
+        Row(verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = { chooseDateTime(reminder) { reminder = it; now = System.currentTimeMillis() } }, modifier = Modifier.weight(1f)) { Text(format(reminder)?.let { "Remind: $it" } ?: "Set reminder") }; if (reminder != null) TextButton(onClick = { reminder = null }) { Text("Clear") } }
+        if (reminder != null && reminder!! <= now) Text("Choose a future reminder time.", color = MaterialTheme.colorScheme.error)
+        Button(onClick = { val current = System.currentTimeMillis(); if (reminder == null || reminder!! > current) onSave(Task(title = title.trim(), dueAt = due, reminderAt = reminder)) else now = current }, enabled = title.isNotBlank() && (reminder == null || reminder!! > now), modifier = Modifier.fillMaxWidth()) { Text("Add task") }
     } }
 }
 @Composable fun StatsScreen(vm: HabitViewModel) {
     val habits by vm.habits.collectAsStateWithLifecycle(); val entries by vm.entries.collectAsStateWithLifecycle(); val stats by vm.stats.collectAsStateWithLifecycle()
-    var monthly by rememberSaveable { mutableStateOf(false) }; val today = LocalDate.now()
+    var monthly by rememberSaveable { mutableStateOf(false) }; val today by vm.today.collectAsStateWithLifecycle()
     val active = remember(habits) { habits.filterNot { it.archived } }
     val lookup = remember(entries) { entries.associate { (it.habitId to it.epochDay) to it.status } }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -276,7 +323,7 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
                 Text(if (monthly) "Six consecutive 5-day periods" else "Last 7 days · oldest to newest", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val values = if (monthly) stats.monthly else stats.weekly
                 BarChart(values)
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { values.forEach { value -> Text("${(value * 100).toInt()}%", Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1) } }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { values.forEach { value -> Text("${(value * 100).roundToInt()}%", Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1) } }
                 Text("Periods with no scheduled habits are shown as 0%.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } } }
             item(key = "breakdown", contentType = "heading") { Text("By habit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }

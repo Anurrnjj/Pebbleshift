@@ -45,7 +45,12 @@ class Reminders(private val context: Context) {
     suspend fun reschedule() = withContext(Dispatchers.IO) { val db = (context.applicationContext as HabitApp).db; db.habits().all().forEach(::habit); db.tasks().active().forEach(::task) }
     fun notify(type: String, id: Long, title: String) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val launch = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val launch = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val n = NotificationCompat.Builder(context, "reminders").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(if (type == "habit") "Time for your habit" else "Task reminder").setContentText(title).setContentIntent(launch).setAutoCancel(true).build()
         context.getSystemService(NotificationManager::class.java).notify("$type:$id", 0, n)
     }

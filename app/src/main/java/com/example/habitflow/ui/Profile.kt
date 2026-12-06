@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
 import com.example.habitflow.HabitApp
 import com.example.habitflow.data.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,8 +42,8 @@ import java.time.LocalDate
     val scope = rememberCoroutineScope(); val habits by vm.habits.collectAsStateWithLifecycle()
     val achievements by vm.achievements.collectAsStateWithLifecycle()
     val unlocked = achievements.count { it.unlocked }
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) scope.launch { message = try { withContext(Dispatchers.IO) { exportBackup(app, uri) }; "Backup exported." } catch (e: Exception) { "Export failed: ${e.localizedMessage}" } } }
-    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) scope.launch { message = try { withContext(Dispatchers.IO) { importBackup(app, uri) }; "Backup restored." } catch (e: Exception) { "Restore failed: ${e.localizedMessage}" } } }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) scope.launch { message = try { withContext(Dispatchers.IO) { exportBackup(app, uri) }; "Backup exported." } catch (e: Exception) { if (e is CancellationException) throw e; "Export failed: ${e.localizedMessage}" } } }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) scope.launch { message = try { withContext(Dispatchers.IO) { importBackup(app, uri) }; "Backup restored." } catch (e: Exception) { if (e is CancellationException) throw e; "Restore failed: ${e.localizedMessage}" } } }
     fun openSettings(intent: Intent) { try { context.startActivity(intent) } catch (_: Exception) { message = "Couldn't open system settings. Open them from your device settings." } }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenHeading("Your space", "Profile & settings", "Make PebbleShift feel like you.")
@@ -100,6 +101,8 @@ import java.time.LocalDate
         }
     }
 }
+private const val MIN_BACKUP_EPOCH_DAY = -25567L // 1900-01-01
+private const val MAX_BACKUP_EPOCH_DAY = 73050L  // 2170-01-01
 private fun nullableLong(o: JSONObject, key: String): Long? = if (o.isNull(key)) null else o.getLong(key)
 private fun nullableInt(o: JSONObject, key: String): Int? = if (o.isNull(key)) null else o.getInt(key)
 suspend fun exportBackup(app: HabitApp, uri: Uri) {
@@ -120,9 +123,14 @@ suspend fun importBackup(app: HabitApp, uri: Uri) {
     val habits = (0 until hs.length()).map { hs.getJSONObject(it).let { o -> Habit(o.getLong("id"), o.getString("name"), o.getString("emoji"), o.getString("note"), o.getInt("daysMask"), nullableInt(o, "reminderMinutes"), o.getLong("createdEpochDay"), o.getBoolean("archived")) } }
     val entries = (0 until es.length()).map { es.getJSONObject(it).let { o -> HabitEntry(o.getLong("habitId"), o.getLong("epochDay"), o.getInt("status")) } }
     val tasks = (0 until ts.length()).map { ts.getJSONObject(it).let { o -> Task(o.getLong("id"), o.getString("title"), o.getBoolean("completed"), nullableLong(o, "dueAt"), nullableLong(o, "reminderAt")) } }
-    require(habits.all { it.id > 0 && it.name.isNotBlank() && it.daysMask in 1..127 && (it.reminderMinutes == null || it.reminderMinutes in 0..1439) } && habits.map { it.id }.distinct().size == habits.size) { "Invalid habits" }
-    require(entries.all { e -> habits.any { it.id == e.habitId } && e.status in 1..2 } && tasks.all { it.id > 0 && it.title.isNotBlank() } && tasks.map { it.id }.distinct().size == tasks.size) { "Invalid entries or tasks" }
-    val db = app.db; val oldHabits = db.habits().all(); val oldTasks = db.tasks().all()
-    db.withTransaction { db.habits().clearAll(); db.tasks().clearAll(); habits.forEach { db.habits().save(it) }; entries.forEach { db.habits().setEntry(it) }; tasks.forEach { db.tasks().save(it) } }
+    require(habits.all { it.id > 0 && it.name.isNotBlank() && it.daysMask in 1..127 && it.createdEpochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY && (it.reminderMinutes == null || it.reminderMinutes in 0..1439) } && habits.map { it.id }.distinct().size == habits.size) { "Invalid habits" }
+    require(entries.all { e -> habits.any { it.id == e.habitId } && e.epochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY && e.status in 1..2 } && tasks.all { it.id > 0 && it.title.isNotBlank() } && tasks.map { it.id }.distinct().size == tasks.size) { "Invalid entries or tasks" }
+    val db = app.db
+    val (oldHabits, oldTasks) = db.withTransaction {
+        val prevHabits = db.habits().all()
+        val prevTasks = db.tasks().all()
+        db.habits().clearAll(); db.tasks().clearAll(); habits.forEach { db.habits().save(it) }; entries.forEach { db.habits().setEntry(it) }; tasks.forEach { db.tasks().save(it) }
+        prevHabits to prevTasks
+    }
     oldHabits.forEach { app.reminders.cancel("habit", it.id) }; oldTasks.forEach { app.reminders.cancel("task", it.id) }; app.reminders.reschedule()
 }
