@@ -1,0 +1,189 @@
+package com.example.habitflow.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+/** Placeholder categories for upcoming Atomic Habits quotes, tips, steps, and reminders. */
+enum class MindsetCategory(val label: String) {
+    QUOTES("Famous Quotes"),
+    TIPS("Tips & Tricks"),
+    STEPS("4 Laws & Steps"),
+    REMINDERS("Mindset Reminders")
+}
+
+data class MindsetItem(
+    val category: MindsetCategory,
+    val title: String,
+    val body: String,
+    val source: String = "Atomic Habits"
+)
+
+private data class MindsetPreview(
+    val category: MindsetCategory,
+    val icon: ImageVector,
+    val description: String
+)
+
+private val upcomingMindsetSections = listOf(
+    MindsetPreview(
+        category = MindsetCategory.QUOTES,
+        icon = Icons.Default.FormatQuote,
+        description = "Memorable quotes from Atomic Habits and habit science to keep you grounded on tough days."
+    ),
+    MindsetPreview(
+        category = MindsetCategory.TIPS,
+        icon = Icons.Default.Lightbulb,
+        description = "Practical tricks like habit stacking, environment design, temptation bundling, and the 2-minute rule."
+    ),
+    MindsetPreview(
+        category = MindsetCategory.STEPS,
+        icon = Icons.Default.Checklist,
+        description = "Clear step-by-step playbooks for the 4 Laws: Obvious, Attractive, Easy, and Satisfying."
+    ),
+    MindsetPreview(
+        category = MindsetCategory.REMINDERS,
+        icon = Icons.Default.Notifications,
+        description = "Quick daily mindset cues like the 1% better rule, identity votes, and never missing twice."
+    )
+)
+
+@Composable fun MindsetScreen() {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item(key = "mindset-title", contentType = "title") {
+            ScreenHeading(
+                eyebrow = "Atomic Habits",
+                title = "Mindset",
+                subtitle = "Quotes, insights, and mental reminders for lasting habits."
+            )
+        }
+
+        item(key = "mindset-coming-soon", contentType = "hero") {
+            AccentPanel {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                "COMING SOON",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Your habit mindset library is on the way",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Soon this space will feature curated Atomic Habits quotes, practical tips & tricks, step-by-step laws, and daily mindset reminders.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        item(key = "mindset-upcoming-heading", contentType = "heading") {
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionLabel("What's planned")
+                Text("Inside Mindset", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        items(upcomingMindsetSections, key = { it.category.name }, contentType = { "preview" }) { section ->
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            section.icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(section.category.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.background.copy(alpha = 0.75f)
+                            ) {
+                                Text(
+                                    "Soon",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            section.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "mindset-footer", contentType = "empty") {
+            EmptyState(
+                title = "Data & daily feed coming soon",
+                description = "Quotes, tips, tricks, and actionable steps will appear here once added.",
+                symbol = "✦"
+            )
+        }
+    }
+}

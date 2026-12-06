@@ -4,7 +4,18 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
 // Weekday mask uses ISO day numbers: Monday = bit 0, Sunday = bit 6.
-@Entity data class Habit(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val emoji: String = "🌱", val note: String = "", val daysMask: Int = 127, val reminderMinutes: Int? = null, val createdEpochDay: Long = java.time.LocalDate.now().toEpochDay(), @ColumnInfo(defaultValue = "0") val archived: Boolean = false)
+@Entity data class Habit(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val emoji: String = "🌱",
+    val note: String = "",
+    val daysMask: Int = 127,
+    val reminderMinutes: Int? = null,
+    val createdEpochDay: Long = java.time.LocalDate.now().toEpochDay(),
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "") val cue: String = "",
+    @ColumnInfo(defaultValue = "") val identity: String = ""
+)
 @Entity(primaryKeys = ["habitId", "epochDay"], foreignKeys = [ForeignKey(entity = Habit::class, parentColumns = ["id"], childColumns = ["habitId"], onDelete = ForeignKey.CASCADE)], indices = [Index("habitId")])
 data class HabitEntry(val habitId: Long, val epochDay: Long, val status: Int) // 1 DONE, 2 FAILED; absence is NONE
 @Entity data class Task(@PrimaryKey(autoGenerate = true) val id: Long = 0, val title: String, val completed: Boolean = false, val dueAt: Long? = null, val reminderAt: Long? = null)
@@ -30,5 +41,5 @@ data class HabitEntry(val habitId: Long, val epochDay: Long, val status: Int) //
     @Upsert suspend fun save(task: Task): Long
     @Delete suspend fun delete(task: Task)
 }
-@Database(entities = [Habit::class, HabitEntry::class, Task::class], version = 2, exportSchema = false)
+@Database(entities = [Habit::class, HabitEntry::class, Task::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() { abstract fun habits(): HabitDao; abstract fun tasks(): TaskDao }

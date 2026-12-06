@@ -7,14 +7,25 @@ import android.provider.Settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,13 +42,58 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
+private val avatarChoices = listOf("", "🌱", "🦊", "🦉", "🐼", "🚀", "🌟", "🎯", "🧘", "🌊", "🔥")
+
+internal fun profileInitials(name: String): String =
+    name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
+        .joinToString("") { it.first().uppercaseChar().toString() }
+
+@Composable fun ProfileAvatar(
+    name: String,
+    avatar: String,
+    size: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    val initials = remember(name) { profileInitials(name) }
+    Surface(
+        modifier = modifier.size(size).clip(CircleShape).let { if (onClick != null) it.clickable(onClick = onClick) else it },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            when {
+                avatar.isNotBlank() -> Text(avatar, fontSize = (size.value * 0.46f).sp)
+                initials.isNotEmpty() -> Text(
+                    initials,
+                    fontSize = (size.value * 0.36f).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                else -> Icon(
+                    Icons.Default.Person,
+                    contentDescription = "Profile",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(size * 0.52f)
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun ProfileScreen(vm: HabitViewModel) {
+@Composable fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     val context = LocalContext.current; val app = context.applicationContext as HabitApp
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var name by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
+    var bio by remember { mutableStateOf(prefs.getString("bio", "") ?: "") }
+    var avatar by remember { mutableStateOf(prefs.getString("avatar", "") ?: "") }
+    var editingProfile by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
+    var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
+    var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
     var message by remember { mutableStateOf("") }; var confirm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope(); val habits by vm.habits.collectAsStateWithLifecycle()
     val achievements by vm.achievements.collectAsStateWithLifecycle()
@@ -45,16 +101,113 @@ import java.time.LocalDate
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) scope.launch { message = try { withContext(Dispatchers.IO) { exportBackup(app, uri) }; "Backup exported." } catch (e: Exception) { if (e is CancellationException) throw e; "Export failed: ${e.localizedMessage}" } } }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) scope.launch { message = try { withContext(Dispatchers.IO) { importBackup(app, uri) }; "Backup restored." } catch (e: Exception) { if (e is CancellationException) throw e; "Restore failed: ${e.localizedMessage}" } } }
     fun openSettings(intent: Intent) { try { context.startActivity(intent) } catch (_: Exception) { message = "Couldn't open system settings. Open them from your device settings." } }
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        ScreenHeading("Your space", "Profile & settings", "Make PebbleShift feel like you.")
-        Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(name, { name = it; prefs.edit().putString("name", it).apply() }, label = { Text("Display name") }, supportingText = { Text("Stored only on this device") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        } }
-        Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) -> FilterChip(selected = mode == value, onClick = { mode = value; prefs.edit().putString("theme", value).apply() }, label = { Text(label) }) } }
-        } }
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalIconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Column(Modifier.weight(1f)) {
+                    SectionLabel("Your space")
+                    Text("Profile & settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = { editingProfile = !editingProfile }) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (editingProfile) "Done" else "Edit")
+                }
+            }
+
+            AccentPanel {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ProfileAvatar(name = name, avatar = avatar, size = 68.dp, onClick = { editingProfile = !editingProfile })
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            name.trim().ifEmpty { "PebbleShift Explorer" },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            bio.trim().ifEmpty { "Tap Edit to personalize your name, avatar, and motto." },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (editingProfile || name.isBlank()) {
+                Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Edit profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Avatar icon", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(avatarChoices, key = { it.ifEmpty { "initials" } }) { choice ->
+                                val selected = avatar == choice
+                                Surface(
+                                    onClick = { avatar = choice; prefs.edit().putString("avatar", choice).apply() },
+                                    shape = CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                                    modifier = Modifier.size(46.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (choice.isBlank()) {
+                                            val init = profileInitials(name)
+                                            if (init.isNotEmpty()) Text(init, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            else Icon(Icons.Default.Person, "Default icon", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                        } else {
+                                            Text(choice, fontSize = 21.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            name,
+                            { name = it; prefs.edit().putString("name", it).apply() },
+                            label = { Text("Display name") },
+                            placeholder = { Text("Your name") },
+                            supportingText = { Text("Stored only on this device") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            bio,
+                            { bio = it; prefs.edit().putString("bio", it).apply() },
+                            label = { Text("Identity motto (optional)") },
+                            placeholder = { Text("e.g. 1% better every day") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Appearance & preferences", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Theme", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) -> FilterChip(selected = mode == value, onClick = { mode = value; prefs.edit().putString("theme", value).apply() }, label = { Text(label) }) } }
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Haptic feedback"); Text("Subtle vibration when checking off habits.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Switch(checked = haptics, onCheckedChange = { haptics = it; prefs.edit().putBoolean("haptics", it).apply() })
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Completion sound"); Text("Chime when marking a to-do task complete.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Switch(checked = sound, onCheckedChange = { sound = it; prefs.edit().putBoolean("sound", it).apply() })
+                }
+            } }
         Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Notifications", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Habit and task reminders"); Text("Individual reminder times are set on each item.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Switch(checked = notifications, onCheckedChange = { notifications = it; prefs.edit().putBoolean("notifications", it).apply(); scope.launch { app.reminders.reschedule() } }) }
@@ -82,6 +235,7 @@ import java.time.LocalDate
         } }
         Text("No account is required. Profile and preferences stay on this device and aren't included in the backup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
+        }
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Restore backup?") }, text = { Text("This replaces your current habits, history and tasks. Export a backup first if needed.") }, confirmButton = { TextButton(onClick = { confirm = false; import.launch(arrayOf("application/json", "text/*")) }) { Text("Choose file") } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
@@ -108,7 +262,7 @@ private fun nullableInt(o: JSONObject, key: String): Int? = if (o.isNull(key)) n
 suspend fun exportBackup(app: HabitApp, uri: Uri) {
     val db = app.db
     val root = db.withTransaction {
-        val hs = JSONArray(); db.habits().all().forEach { h -> hs.put(JSONObject().put("id", h.id).put("name", h.name).put("emoji", h.emoji).put("note", h.note).put("daysMask", h.daysMask).put("reminderMinutes", h.reminderMinutes ?: JSONObject.NULL).put("createdEpochDay", h.createdEpochDay).put("archived", h.archived)) }
+        val hs = JSONArray(); db.habits().all().forEach { h -> hs.put(JSONObject().put("id", h.id).put("name", h.name).put("emoji", h.emoji).put("note", h.note).put("daysMask", h.daysMask).put("reminderMinutes", h.reminderMinutes ?: JSONObject.NULL).put("createdEpochDay", h.createdEpochDay).put("archived", h.archived).put("cue", h.cue).put("identity", h.identity)) }
         val es = JSONArray(); db.habits().allEntries().forEach { e -> es.put(JSONObject().put("habitId", e.habitId).put("epochDay", e.epochDay).put("status", e.status)) }
         val ts = JSONArray(); db.tasks().all().forEach { t -> ts.put(JSONObject().put("id", t.id).put("title", t.title).put("completed", t.completed).put("dueAt", t.dueAt ?: JSONObject.NULL).put("reminderAt", t.reminderAt ?: JSONObject.NULL)) }
         JSONObject().put("format", 1).put("habits", hs).put("entries", es).put("tasks", ts)
@@ -120,7 +274,7 @@ suspend fun importBackup(app: HabitApp, uri: Uri) {
     val text = app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot open file")
     val root = JSONObject(text); require(root.getInt("format") == 1) { "Unsupported backup format" }
     val hs = root.getJSONArray("habits"); val es = root.getJSONArray("entries"); val ts = root.getJSONArray("tasks")
-    val habits = (0 until hs.length()).map { hs.getJSONObject(it).let { o -> Habit(o.getLong("id"), o.getString("name"), o.getString("emoji"), o.getString("note"), o.getInt("daysMask"), nullableInt(o, "reminderMinutes"), o.getLong("createdEpochDay"), o.getBoolean("archived")) } }
+    val habits = (0 until hs.length()).map { hs.getJSONObject(it).let { o -> Habit(id = o.getLong("id"), name = o.getString("name"), emoji = o.getString("emoji"), note = o.getString("note"), daysMask = o.getInt("daysMask"), reminderMinutes = nullableInt(o, "reminderMinutes"), createdEpochDay = o.getLong("createdEpochDay"), archived = o.getBoolean("archived"), cue = o.optString("cue", ""), identity = o.optString("identity", "")) } }
     val entries = (0 until es.length()).map { es.getJSONObject(it).let { o -> HabitEntry(o.getLong("habitId"), o.getLong("epochDay"), o.getInt("status")) } }
     val tasks = (0 until ts.length()).map { ts.getJSONObject(it).let { o -> Task(o.getLong("id"), o.getString("title"), o.getBoolean("completed"), nullableLong(o, "dueAt"), nullableLong(o, "reminderAt")) } }
     require(habits.all { it.id > 0 && it.name.isNotBlank() && it.daysMask in 1..127 && it.createdEpochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY && (it.reminderMinutes == null || it.reminderMinutes in 0..1439) } && habits.map { it.id }.distinct().size == habits.size) { "Invalid habits" }
