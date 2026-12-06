@@ -49,13 +49,34 @@ import androidx.compose.ui.unit.sp
 }
 
 /** An expandable capsule: the row may grow for long labels or larger font sizes. */
-@Composable fun PebblePill(color: Color, content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = color,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .18f)),
-        content = content
-    )
+@Composable fun PebblePill(
+    color: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val shape = RoundedCornerShape(50)
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .18f))
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier.fillMaxWidth(),
+            color = color,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = shape,
+            border = border,
+            content = content
+        )
+    } else {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = color,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = shape,
+            border = border,
+            content = content
+        )
+    }
 }

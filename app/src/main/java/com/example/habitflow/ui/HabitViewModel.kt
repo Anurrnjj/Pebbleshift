@@ -31,7 +31,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val stats = combine(repo.habits, repo.entries, todayFlow) { h, e, currentDay -> calculateStats(h, e, currentDay) }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Stats())
     fun refreshDate() { val now = LocalDate.now(); if (todayFlow.value != now) todayFlow.value = now }
-    fun setDone(id: Long, day: Long, done: Boolean) { refreshDate(); if (day <= LocalDate.now().toEpochDay()) viewModelScope.launch { habitMutex.withLock { repo.setDone(id, day, done) } } }
+    fun setDone(id: Long, day: Long, done: Boolean) { refreshDate(); if (day <= LocalDate.now().toEpochDay()) viewModelScope.launch { habitMutex.withLock { repo.setDone(id, day, done); if (done && day == LocalDate.now().toEpochDay()) application.reminders.dismiss("habit", id) } } }
     fun saveHabit(h: Habit) { viewModelScope.launch { habitMutex.withLock { val id = repo.saveHabit(h); application.reminders.habit(h.copy(id = if (h.id == 0L) id else h.id)) } } }
     fun deleteHabit(h: Habit) { viewModelScope.launch { habitMutex.withLock { repo.deleteHabit(h); application.reminders.cancel("habit", h.id) } } }
     fun saveTask(t: Task) { viewModelScope.launch { taskMutex.withLock { val id = repo.saveTask(t); application.reminders.task(t.copy(id = if (t.id == 0L) id else t.id)) } } }

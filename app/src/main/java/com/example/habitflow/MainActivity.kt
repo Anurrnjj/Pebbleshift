@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 permission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
+            (applicationContext as HabitApp).reminders.reschedule()
         }
         val prefs = remember { getSharedPreferences("settings", Context.MODE_PRIVATE) }
         var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
