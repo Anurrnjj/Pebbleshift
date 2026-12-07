@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
@@ -170,6 +172,7 @@ private fun CreatorBottomInputBar(
     onValueChange: (String) -> Unit,
     placeholder: String,
     canProceed: Boolean,
+    isFinalTextStep: Boolean = false,
     onNext: () -> Unit
 ) {
     val palette = PebbleTheme.palette
@@ -205,8 +208,11 @@ private fun CreatorBottomInputBar(
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.pureWhite),
                     cursorBrush = SolidColor(palette.accentOrange),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(onNext = { if (canProceed) onNext() }),
+                    keyboardOptions = KeyboardOptions(imeAction = if (isFinalTextStep) ImeAction.Done else ImeAction.Next),
+                    keyboardActions = KeyboardActions(
+                        onNext = { if (canProceed) onNext() },
+                        onDone = { if (canProceed) onNext() }
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -303,6 +309,14 @@ fun HabitCreatorScreen(
     val timeFormatter = remember { DateTimeFormatter.ofPattern("h:mm a") }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy") }
     val reminderPresets = remember { listOf(420 to "7:00 AM", 540 to "9:00 AM", 750 to "12:30 PM", 1080 to "6:00 PM", 1260 to "9:00 PM") }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(step) {
+        if (step >= 3) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+    }
 
     BackHandler {
         if (step > 0) step-- else onDismiss()
@@ -488,6 +502,7 @@ fun HabitCreatorScreen(
                             },
                             placeholder = when (step) { 0 -> "habit"; 1 -> "time/location"; else -> "type of person I want to be" },
                             canProceed = step != 0 || name.isNotBlank(),
+                            isFinalTextStep = step == 2,
                             onNext = {
                                 if (step < 3 && (step != 0 || name.isNotBlank())) step++
                             }
@@ -802,6 +817,15 @@ fun TaskCreatorScreen(
     fun tomorrowAt(hour: Int, minute: Int = 0): Long =
         LocalDate.now().plusDays(1).atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(step) {
+        if (step > 0) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+    }
+
     BackHandler {
         if (step > 0) step-- else onDismiss()
     }
@@ -935,6 +959,7 @@ fun TaskCreatorScreen(
                             onValueChange = { title = it },
                             placeholder = "task",
                             canProceed = title.isNotBlank(),
+                            isFinalTextStep = true,
                             onNext = { if (title.isNotBlank()) step = 1 }
                         )
                     }
@@ -969,14 +994,19 @@ fun TaskCreatorScreen(
                                 }
                                 if (due != null) TextButton(onClick = { due = null }) { Text("Clear", color = palette.textSecondary) }
                             }
+                            val dueDate = due?.let { zoned(it).toLocalDate() }
+                            val dueTime = due?.let { zoned(it).toLocalTime() }
+                            val todayDate = LocalDate.now()
+                            val tomorrowDate = todayDate.plusDays(1)
+                            val isTomorrow6Pm = dueDate == tomorrowDate && dueTime?.hour == 18 && dueTime.minute == 0
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item(key = "due-today") {
-                                    LiquidGlassPill(selected = false, onClick = { due = withDate(due, LocalDate.now(), 20) }) {
+                                    LiquidGlassPill(selected = dueDate == todayDate, onClick = { due = withDate(due, todayDate, 20) }) {
                                         Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                                 item(key = "due-tmw") {
-                                    LiquidGlassPill(selected = false, onClick = { due = withDate(due, LocalDate.now().plusDays(1), 9) }) {
+                                    LiquidGlassPill(selected = dueDate == tomorrowDate && !isTomorrow6Pm, onClick = { due = withDate(due, tomorrowDate, 9) }) {
                                         Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
@@ -986,7 +1016,7 @@ fun TaskCreatorScreen(
                                     }
                                 }
                                 item(key = "due-tmw-pm") {
-                                    LiquidGlassPill(selected = false, onClick = { due = tomorrowAt(18) }) {
+                                    LiquidGlassPill(selected = isTomorrow6Pm, onClick = { due = tomorrowAt(18) }) {
                                         Text("Tomorrow 6 PM", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }

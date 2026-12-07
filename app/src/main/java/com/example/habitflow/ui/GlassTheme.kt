@@ -7,8 +7,26 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
+enum class GlassColorTheme(
+    val id: String,
+    val label: String,
+    val swatchStart: Color,
+    val swatchEnd: Color
+) {
+    RED("red", "Crimson", Color(0xFFE03131), Color(0xFF7A0B16)),
+    ORANGE("orange", "Ember", Color(0xFFE6761C), Color(0xFF9C1B16)),
+    BLUE("blue", "Sapphire", Color(0xFF2F81F7), Color(0xFF0B2559)),
+    EMERALD("emerald", "Emerald", Color(0xFF10B981), Color(0xFF064E3B)),
+    VIOLET("violet", "Amethyst", Color(0xFF8B5CF6), Color(0xFF3B0764)),
+    MONO("mono", "Titanium", Color(0xFF4B5563), Color(0xFF111827));
+
+    companion object {
+        fun fromId(id: String?): GlassColorTheme = entries.firstOrNull { it.id == id } ?: RED
+    }
+}
+
 /**
- * Color & surface tokens inspired by liquid glass over warm orange-red gradients paired with obsidian black.
+ * Color & surface tokens inspired by liquid glass over saturated gradients paired with obsidian black.
  */
 @Immutable
 data class PebblePalette(
@@ -24,6 +42,9 @@ data class PebblePalette(
     val accentOrange: Color,
     val accentRed: Color,
     val accentAmber: Color,
+    val materialPrimaryLight: Color,
+    val materialContainerLight: Color,
+    val materialContainerDark: Color,
     val glassFill: Brush,
     val glassStrongFill: Brush,
     val glassSmokedFill: Brush,
@@ -36,169 +57,173 @@ data class PebblePalette(
     val scrim: Color
 )
 
-private val SignatureOrangeRedPalette = PebblePalette(
-    isDark = false,
-    screenGradient = Brush.verticalGradient(
-        listOf(
-            Color(0xFFE6761C),
-            Color(0xFFD65117),
-            Color(0xFFBC2E17),
-            Color(0xFF9C1B16)
-        )
-    ),
-    modalGradient = Brush.verticalGradient(
-        listOf(
-            Color(0xFF33110B),
-            Color(0xFF160A09),
-            Color(0xFF09080A)
-        )
-    ),
-    doneGradient = Brush.linearGradient(
-        listOf(
-            Color(0xFFFF8C3B),
-            Color(0xFFE63B19)
-        )
-    ),
-    badgeGradient = Brush.linearGradient(
-        listOf(
-            Color(0xFFFFA336),
-            Color(0xFFE84F1C)
-        )
-    ),
-    dockBlack = Color(0xFF050507),
-    obsidian = Color(0xFF0B0B0E),
-    pureWhite = Color(0xFFFFFFFF),
-    ambientGlow = Color(0xFFFFBD59).copy(alpha = 0.24f),
-    accentOrange = Color(0xFFFF8C3B),
-    accentRed = Color(0xFFE5391A),
-    accentAmber = Color(0xFFFFD166),
-    glassFill = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.26f),
-            Color.White.copy(alpha = 0.12f)
-        )
-    ),
-    glassStrongFill = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.34f),
-            Color.White.copy(alpha = 0.16f)
-        )
-    ),
-    glassSmokedFill = Brush.linearGradient(
-        listOf(
-            Color(0xFF210C08).copy(alpha = 0.44f),
-            Color(0xFF0D0809).copy(alpha = 0.62f)
-        )
-    ),
-    glassBorder = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.56f),
-            Color.White.copy(alpha = 0.14f),
-            Color.White.copy(alpha = 0.32f)
-        )
-    ),
-    glassSubtleBorder = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.38f),
-            Color.White.copy(alpha = 0.10f),
-            Color.White.copy(alpha = 0.22f)
-        )
-    ),
-    accentRimBorder = Brush.linearGradient(
-        listOf(
-            Color(0xFFFF9248).copy(alpha = 0.72f),
-            Color(0xFFE03319).copy(alpha = 0.35f),
-            Color.White.copy(alpha = 0.24f)
-        )
-    ),
-    textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color.White.copy(alpha = 0.82f),
-    textMuted = Color.White.copy(alpha = 0.62f),
-    scrim = Color.Black.copy(alpha = 0.52f)
+private data class ThemeSpec(
+    val lightStops: List<Color>,
+    val darkStops: List<Color>,
+    val modalStops: List<Color>,
+    val accentBright: Color,
+    val accentDeep: Color,
+    val highlight: Color,
+    val ambient: Color,
+    val smokedTopLight: Color,
+    val smokedTopDark: Color,
+    val materialPrimaryLight: Color,
+    val materialContainerLight: Color,
+    val materialContainerDark: Color
 )
 
-private val EmberDarkPalette = PebblePalette(
-    isDark = true,
-    screenGradient = Brush.verticalGradient(
-        listOf(
-            Color(0xFF6B220F),
-            Color(0xFF3E120D),
-            Color(0xFF1B0B0B),
-            Color(0xFF0D0809)
-        )
-    ),
-    modalGradient = Brush.verticalGradient(
-        listOf(
-            Color(0xFF260D09),
-            Color(0xFF110909),
-            Color(0xFF070709)
-        )
-    ),
-    doneGradient = Brush.linearGradient(
-        listOf(
-            Color(0xFFFF7D2E),
-            Color(0xFFD42819)
-        )
-    ),
-    badgeGradient = Brush.linearGradient(
-        listOf(
-            Color(0xFFFF9233),
-            Color(0xFFE03A19)
-        )
-    ),
-    dockBlack = Color(0xFF050507),
-    obsidian = Color(0xFF0B0B0E),
-    pureWhite = Color(0xFFFFFFFF),
-    ambientGlow = Color(0xFFFF6D28).copy(alpha = 0.20f),
-    accentOrange = Color(0xFFFF7D2E),
-    accentRed = Color(0xFFE6391C),
-    accentAmber = Color(0xFFFFCA5C),
-    glassFill = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.16f),
-            Color.White.copy(alpha = 0.07f)
-        )
-    ),
-    glassStrongFill = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.22f),
-            Color.White.copy(alpha = 0.10f)
-        )
-    ),
-    glassSmokedFill = Brush.linearGradient(
-        listOf(
-            Color(0xFF22110F).copy(alpha = 0.66f),
-            Color(0xFF0E090A).copy(alpha = 0.80f)
-        )
-    ),
-    glassBorder = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.38f),
-            Color.White.copy(alpha = 0.10f),
-            Color.White.copy(alpha = 0.20f)
-        )
-    ),
-    glassSubtleBorder = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = 0.26f),
-            Color.White.copy(alpha = 0.08f),
-            Color.White.copy(alpha = 0.16f)
-        )
-    ),
-    accentRimBorder = Brush.linearGradient(
-        listOf(
-            Color(0xFFFF8838).copy(alpha = 0.65f),
-            Color(0xFFD92B1C).copy(alpha = 0.30f),
-            Color.White.copy(alpha = 0.18f)
-        )
-    ),
-    textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color.White.copy(alpha = 0.78f),
-    textMuted = Color.White.copy(alpha = 0.56f),
-    scrim = Color.Black.copy(alpha = 0.65f)
-)
+private fun specFor(theme: GlassColorTheme): ThemeSpec = when (theme) {
+    GlassColorTheme.RED -> ThemeSpec(
+        lightStops = listOf(Color(0xFFD92B2B), Color(0xFFB81C24), Color(0xFF91101C), Color(0xFF6B0915)),
+        darkStops = listOf(Color(0xFF641117), Color(0xFF3A0B0F), Color(0xFF1A0709), Color(0xFF0B0708)),
+        modalStops = listOf(Color(0xFF2D0A0E), Color(0xFF140809), Color(0xFF080709)),
+        accentBright = Color(0xFFFF5A4E),
+        accentDeep = Color(0xFFD61E29),
+        highlight = Color(0xFFFFD166),
+        ambient = Color(0xFFFF6B5B),
+        smokedTopLight = Color(0xFF1E080A),
+        smokedTopDark = Color(0xFF200C0E),
+        materialPrimaryLight = Color(0xFFC41E28),
+        materialContainerLight = Color(0xFFFFE2E4),
+        materialContainerDark = Color(0xFF4A1217)
+    )
+    GlassColorTheme.ORANGE -> ThemeSpec(
+        lightStops = listOf(Color(0xFFE6761C), Color(0xFFD65117), Color(0xFFBC2E17), Color(0xFF9C1B16)),
+        darkStops = listOf(Color(0xFF6B220F), Color(0xFF3E120D), Color(0xFF1B0B0B), Color(0xFF0D0809)),
+        modalStops = listOf(Color(0xFF33110B), Color(0xFF160A09), Color(0xFF09080A)),
+        accentBright = Color(0xFFFF8C3B),
+        accentDeep = Color(0xFFE5391A),
+        highlight = Color(0xFFFFD166),
+        ambient = Color(0xFFFFBD59),
+        smokedTopLight = Color(0xFF210C08),
+        smokedTopDark = Color(0xFF22110F),
+        materialPrimaryLight = Color(0xFFD64B18),
+        materialContainerLight = Color(0xFFFFE5D6),
+        materialContainerDark = Color(0xFF47180E)
+    )
+    GlassColorTheme.BLUE -> ThemeSpec(
+        lightStops = listOf(Color(0xFF1F6FEB), Color(0xFF1850B5), Color(0xFF113782), Color(0xFF0A2052)),
+        darkStops = listOf(Color(0xFF0E2F66), Color(0xFF0A1D42), Color(0xFF081024), Color(0xFF070910)),
+        modalStops = listOf(Color(0xFF0B2147), Color(0xFF081224), Color(0xFF07080D)),
+        accentBright = Color(0xFF53A8FF),
+        accentDeep = Color(0xFF1D5CE0),
+        highlight = Color(0xFF93C5FD),
+        ambient = Color(0xFF60A5FA),
+        smokedTopLight = Color(0xFF081429),
+        smokedTopDark = Color(0xFF0C182E),
+        materialPrimaryLight = Color(0xFF1A5CD8),
+        materialContainerLight = Color(0xFFDFEAFF),
+        materialContainerDark = Color(0xFF0E2958)
+    )
+    GlassColorTheme.EMERALD -> ThemeSpec(
+        lightStops = listOf(Color(0xFF139164), Color(0xFF0D7152), Color(0xFF08523E), Color(0xFF05382B)),
+        darkStops = listOf(Color(0xFF0B4D38), Color(0xFF082E23), Color(0xFF061A14), Color(0xFF060C0A)),
+        modalStops = listOf(Color(0xFF0A3325), Color(0xFF071A14), Color(0xFF060A09)),
+        accentBright = Color(0xFF34D399),
+        accentDeep = Color(0xFF059669),
+        highlight = Color(0xFFA7F3D0),
+        ambient = Color(0xFF6EE7B7),
+        smokedTopLight = Color(0xFF061E16),
+        smokedTopDark = Color(0xFF0A2119),
+        materialPrimaryLight = Color(0xFF0E7A55),
+        materialContainerLight = Color(0xFFD8F7EA),
+        materialContainerDark = Color(0xFF0B3D2C)
+    )
+    GlassColorTheme.VIOLET -> ThemeSpec(
+        lightStops = listOf(Color(0xFF7C3AED), Color(0xFF6125C9), Color(0xFF47189B), Color(0xFF300E6E)),
+        darkStops = listOf(Color(0xFF3D1975), Color(0xFF230E47), Color(0xFF130924), Color(0xFF08070E)),
+        modalStops = listOf(Color(0xFF28104D), Color(0xFF140926), Color(0xFF08070C)),
+        accentBright = Color(0xFFA78BFA),
+        accentDeep = Color(0xFF7C3AED),
+        highlight = Color(0xFFDDD6FE),
+        ambient = Color(0xFFC4B5FD),
+        smokedTopLight = Color(0xFF160829),
+        smokedTopDark = Color(0xFF1A0D2E),
+        materialPrimaryLight = Color(0xFF6B2EDB),
+        materialContainerLight = Color(0xFFEDE5FF),
+        materialContainerDark = Color(0xFF2E145C)
+    )
+    GlassColorTheme.MONO -> ThemeSpec(
+        lightStops = listOf(Color(0xFF3A3F4B), Color(0xFF272A33), Color(0xFF181A20), Color(0xFF0E1014)),
+        darkStops = listOf(Color(0xFF262930), Color(0xFF181A1F), Color(0xFF0F1014), Color(0xFF08090B)),
+        modalStops = listOf(Color(0xFF1D2026), Color(0xFF101216), Color(0xFF07080A)),
+        accentBright = Color(0xFFFF5A4E),
+        accentDeep = Color(0xFFD62828),
+        highlight = Color(0xFFE2E8F0),
+        ambient = Color(0xFFFFFFFF),
+        smokedTopLight = Color(0xFF121418),
+        smokedTopDark = Color(0xFF14161B),
+        materialPrimaryLight = Color(0xFFC41E28),
+        materialContainerLight = Color(0xFFE9ECF1),
+        materialContainerDark = Color(0xFF2B2F38)
+    )
+}
 
-val LocalPebblePalette = staticCompositionLocalOf { SignatureOrangeRedPalette }
+fun pebblePalette(theme: GlassColorTheme, darkTheme: Boolean): PebblePalette {
+    val spec = specFor(theme)
+    return PebblePalette(
+        isDark = darkTheme,
+        screenGradient = Brush.verticalGradient(if (darkTheme) spec.darkStops else spec.lightStops),
+        modalGradient = Brush.verticalGradient(spec.modalStops),
+        doneGradient = Brush.linearGradient(listOf(spec.accentBright, spec.accentDeep)),
+        badgeGradient = Brush.linearGradient(listOf(spec.accentBright, spec.accentDeep)),
+        dockBlack = Color(0xFF050507),
+        obsidian = Color(0xFF0B0B0E),
+        pureWhite = Color(0xFFFFFFFF),
+        ambientGlow = spec.ambient.copy(alpha = if (darkTheme) 0.20f else 0.24f),
+        accentOrange = spec.accentBright,
+        accentRed = spec.accentDeep,
+        accentAmber = spec.highlight,
+        materialPrimaryLight = spec.materialPrimaryLight,
+        materialContainerLight = spec.materialContainerLight,
+        materialContainerDark = spec.materialContainerDark,
+        glassFill = Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = if (darkTheme) 0.16f else 0.24f),
+                Color.White.copy(alpha = if (darkTheme) 0.07f else 0.11f)
+            )
+        ),
+        glassStrongFill = Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = if (darkTheme) 0.22f else 0.34f),
+                Color.White.copy(alpha = if (darkTheme) 0.10f else 0.16f)
+            )
+        ),
+        glassSmokedFill = Brush.linearGradient(
+            listOf(
+                (if (darkTheme) spec.smokedTopDark else spec.smokedTopLight).copy(alpha = if (darkTheme) 0.66f else 0.44f),
+                Color(0xFF0B0809).copy(alpha = if (darkTheme) 0.80f else 0.62f)
+            )
+        ),
+        glassBorder = Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = if (darkTheme) 0.38f else 0.56f),
+                Color.White.copy(alpha = if (darkTheme) 0.10f else 0.14f),
+                Color.White.copy(alpha = if (darkTheme) 0.20f else 0.32f)
+            )
+        ),
+        glassSubtleBorder = Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = if (darkTheme) 0.26f else 0.38f),
+                Color.White.copy(alpha = if (darkTheme) 0.08f else 0.10f),
+                Color.White.copy(alpha = if (darkTheme) 0.16f else 0.22f)
+            )
+        ),
+        accentRimBorder = Brush.linearGradient(
+            listOf(
+                spec.accentBright.copy(alpha = if (darkTheme) 0.65f else 0.72f),
+                spec.accentDeep.copy(alpha = if (darkTheme) 0.30f else 0.35f),
+                Color.White.copy(alpha = if (darkTheme) 0.18f else 0.24f)
+            )
+        ),
+        textPrimary = Color(0xFFFFFFFF),
+        textSecondary = Color.White.copy(alpha = if (darkTheme) 0.78f else 0.82f),
+        textMuted = Color.White.copy(alpha = if (darkTheme) 0.56f else 0.62f),
+        scrim = Color.Black.copy(alpha = if (darkTheme) 0.65f else 0.52f)
+    )
+}
+
+val LocalPebblePalette = staticCompositionLocalOf { pebblePalette(GlassColorTheme.RED, darkTheme = false) }
 
 object PebbleTheme {
     val palette: PebblePalette
@@ -207,9 +232,10 @@ object PebbleTheme {
 
 @Composable
 fun PebbleGlassTheme(
+    colorTheme: GlassColorTheme = GlassColorTheme.RED,
     darkTheme: Boolean,
     content: @Composable () -> Unit
 ) {
-    val palette = if (darkTheme) EmberDarkPalette else SignatureOrangeRedPalette
+    val palette = pebblePalette(colorTheme, darkTheme)
     CompositionLocalProvider(LocalPebblePalette provides palette, content = content)
 }

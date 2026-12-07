@@ -2,6 +2,7 @@ package com.example.habitflow.ui
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
@@ -27,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +55,41 @@ private val avatarChoices = listOf("", "🌱", "🦊", "🦉", "🐼", "🚀", "
 internal fun profileInitials(name: String): String =
     name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
         .joinToString("") { it.first().uppercaseChar().toString() }
+
+data class ProfileIdentity(
+    val name: String,
+    val avatar: String,
+    val bio: String
+)
+
+@Composable
+fun rememberProfileIdentity(): ProfileIdentity {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    var identity by remember {
+        mutableStateOf(
+            ProfileIdentity(
+                name = prefs.getString("name", "") ?: "",
+                avatar = prefs.getString("avatar", "") ?: "",
+                bio = prefs.getString("bio", "") ?: ""
+            )
+        )
+    }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "name" || key == "avatar" || key == "bio") {
+                identity = ProfileIdentity(
+                    name = prefs.getString("name", "") ?: "",
+                    avatar = prefs.getString("avatar", "") ?: "",
+                    bio = prefs.getString("bio", "") ?: ""
+                )
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return identity
+}
 
 @Composable
 fun ProfileAvatar(
@@ -162,6 +200,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     var avatar by remember { mutableStateOf(prefs.getString("avatar", "") ?: "") }
     var editingProfile by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+    var colorTheme by remember { mutableStateOf(GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
     var exactAllowed by remember { mutableStateOf(app.reminders.canScheduleExact()) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -233,6 +272,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                     .fillMaxSize()
                     .background(palette.modalGradient, sheetShape)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -384,8 +424,52 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 Spacer(Modifier.height(4.dp))
                 SectionLabel("Settings", color = palette.accentAmber)
                 LiquidGlassCard(shape = RoundedCornerShape(20.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Color theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                            Text(colorTheme.label, style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(GlassColorTheme.entries, key = { it.id }) { option ->
+                                val selected = colorTheme == option
+                                LiquidGlassPill(
+                                    selected = selected,
+                                    onClick = {
+                                        colorTheme = option
+                                        prefs.edit().putString("color_theme", option.id).apply()
+                                    },
+                                    contentPadding = PaddingValues(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.linearGradient(listOf(option.swatchStart, option.swatchEnd))),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = palette.pureWhite,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(option.label, style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
+                                }
+                            }
+                        }
+                    }
+                }
+                LiquidGlassCard(shape = RoundedCornerShape(20.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                        Text("Appearance", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
                                 LiquidGlassPill(

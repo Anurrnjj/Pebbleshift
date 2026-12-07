@@ -69,8 +69,9 @@ private val upcomingMindsetSections = listOf(
 )
 
 @Composable
-fun MindsetScreen() {
+fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
     val palette = PebbleTheme.palette
+    val profile = rememberProfileIdentity()
     val pulseTransition = rememberInfiniteTransition(label = "mindset sparkle")
     val sparkleScale by pulseTransition.animateFloat(
         initialValue = 0.92f,
@@ -87,11 +88,26 @@ fun MindsetScreen() {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "mindset-title", contentType = "title") {
-            ScreenHeading(
-                eyebrow = "Atomic Habits",
-                title = "Mindset",
-                subtitle = "Quotes, insights, and mental reminders for lasting habits."
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(Modifier.weight(1f)) {
+                    ScreenHeading(
+                        eyebrow = "Atomic Habits",
+                        title = "Mindset",
+                        subtitle = "Quotes, insights, and mental reminders for lasting habits."
+                    )
+                }
+                ProfileAvatar(
+                    name = profile.name,
+                    avatar = profile.avatar,
+                    size = 44.dp,
+                    glassStyle = true,
+                    onClick = onOpenProfile
+                )
+            }
         }
 
         item(key = "mindset-coming-soon", contentType = "hero") {

@@ -137,21 +137,34 @@ fun AppRoot(vm: HabitViewModel) {
                     label = "root tab transition"
                 ) { currentTab ->
                     stateHolder.SaveableStateProvider(currentTab) {
+                        val openProfileSafe = { if (!showHabitCreator && !showTaskCreator) showProfile = true }
                         when (currentTab) {
                             0 -> HabitsScreen(
                                 vm = vm,
-                                onOpenProfile = { showProfile = true },
-                                onOpenHabitCreator = { editingHabit = it; habitSessionId++; showHabitCreator = true }
+                                onOpenProfile = openProfileSafe,
+                                onOpenHabitCreator = {
+                                    if (!showProfile && !showTaskCreator) {
+                                        editingHabit = it
+                                        habitSessionId++
+                                        showHabitCreator = true
+                                    }
+                                }
                             )
                             1 -> TasksScreen(
                                 vm = vm,
-                                onOpenTaskCreator = { taskSessionId++; showTaskCreator = true }
+                                onOpenProfile = openProfileSafe,
+                                onOpenTaskCreator = {
+                                    if (!showProfile && !showHabitCreator) {
+                                        taskSessionId++
+                                        showTaskCreator = true
+                                    }
+                                }
                             )
                             2 -> StatsScreen(
                                 vm = vm,
-                                onOpenProfile = { showProfile = true }
+                                onOpenProfile = openProfileSafe
                             )
-                            else -> MindsetScreen()
+                            else -> MindsetScreen(onOpenProfile = openProfileSafe)
                         }
                     }
                 }
@@ -320,17 +333,14 @@ fun HabitsScreen(
     onOpenHabitCreator: (Habit?) -> Unit = {}
 ) {
     val palette = PebbleTheme.palette
+    val profile = rememberProfileIdentity()
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
-    var profileName by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
-    var profileAvatar by remember { mutableStateOf(prefs.getString("avatar", "") ?: "") }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
     var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
-                "name" -> profileName = prefs.getString("name", "") ?: ""
-                "avatar" -> profileAvatar = prefs.getString("avatar", "") ?: ""
                 "haptics" -> hapticsEnabled = prefs.getBoolean("haptics", true)
                 "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
             }
@@ -393,8 +403,8 @@ fun HabitsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     ProfileAvatar(
-                        name = profileName,
-                        avatar = profileAvatar,
+                        name = profile.name,
+                        avatar = profile.avatar,
                         size = 46.dp,
                         glassStyle = true,
                         onClick = onOpenProfile
@@ -431,7 +441,7 @@ fun HabitsScreen(
             }
 
             item(key = "home-greeting", contentType = "title") {
-                val greetingName = profileName.trim().ifEmpty { "Explorer" }
+                val greetingName = profile.name.trim().ifEmpty { "Explorer" }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = buildAnnotatedString {
@@ -798,6 +808,12 @@ fun HabitCard(
         animationSpec = tween(240),
         label = "habit action bg"
     )
+    val streakBadgeContentColor by animateColorAsState(
+        targetValue = if (done) palette.obsidian else palette.pureWhite,
+        animationSpec = tween(240),
+        label = "compact streak content"
+    )
+    val cardAlpha = if (future && !done) 0.84f else 1f
     val identityText = h.identity.ifBlank { h.cue.ifBlank { "A better me" } }
 
     if (compact) {
@@ -811,7 +827,7 @@ fun HabitCard(
             shadowElevation = if (done) 4.dp else 0.dp,
             modifier = modifier
                 .fillMaxWidth()
-                .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
+                .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value; alpha = cardAlpha }
         ) {
             Box(
                 Modifier
@@ -839,14 +855,14 @@ fun HabitCard(
                             Icon(
                                 Icons.Default.Bolt,
                                 contentDescription = "Streak",
-                                tint = if (done) palette.obsidian else palette.pureWhite,
+                                tint = streakBadgeContentColor,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 "$streak",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (done) palette.obsidian else palette.pureWhite
+                                color = streakBadgeContentColor
                             )
                         }
                     }
@@ -928,7 +944,7 @@ fun HabitCard(
             modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp)
-                .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
+                .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value; alpha = cardAlpha }
         ) {
             Surface(
                 onClick = onToggle,
@@ -1081,20 +1097,23 @@ val emojiGroups = linkedMapOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TasksScreen(vm: HabitViewModel, onOpenTaskCreator: () -> Unit = {}) {
+fun TasksScreen(
+    vm: HabitViewModel,
+    onOpenProfile: () -> Unit = {},
+    onOpenTaskCreator: () -> Unit = {}
+) {
     val palette = PebbleTheme.palette
+    val profile = rememberProfileIdentity()
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
     var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
-    var identityMotto by remember { mutableStateOf(prefs.getString("bio", "") ?: "") }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 "sound" -> soundEnabled = prefs.getBoolean("sound", true)
                 "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
-                "bio" -> identityMotto = prefs.getString("bio", "") ?: ""
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -1152,21 +1171,28 @@ fun TasksScreen(vm: HabitViewModel, onOpenTaskCreator: () -> Unit = {}) {
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Column(Modifier.weight(1f)) {
                             ScreenHeading(
                                 "Make space",
                                 "To-do list",
-                                if (identityMotto.isNotBlank()) "Becoming: $identityMotto" else "Every action is a vote for who you become."
+                                if (profile.bio.isNotBlank()) "Becoming: ${profile.bio}" else "Every action is a vote for who you become."
                             )
                         }
+                        ProfileAvatar(
+                            name = profile.name,
+                            avatar = profile.avatar,
+                            size = 44.dp,
+                            glassStyle = true,
+                            onClick = onOpenProfile
+                        )
                         LiquidGlassIconCircle(
                             icon = Icons.Default.Add,
                             contentDescription = "Add task",
                             onClick = onOpenTaskCreator,
                             solidBlack = true,
-                            size = 48.dp,
+                            size = 46.dp,
                             iconSize = 22.dp
                         )
                     }
@@ -1210,7 +1236,7 @@ fun TasksScreen(vm: HabitViewModel, onOpenTaskCreator: () -> Unit = {}) {
                 TaskRow(
                     task = task,
                     compact = compactMode,
-                    identityMotto = identityMotto,
+                    identityMotto = profile.bio,
                     modifier = Modifier.animateItem(),
                     onDelete = { deleteTask(task) }
                 ) { checked ->
@@ -1257,7 +1283,7 @@ fun TasksScreen(vm: HabitViewModel, onOpenTaskCreator: () -> Unit = {}) {
                     TaskRow(
                         task = task,
                         compact = compactMode,
-                        identityMotto = identityMotto,
+                        identityMotto = profile.bio,
                         modifier = Modifier.animateItem(),
                         onDelete = { deleteTask(task) }
                     ) { checked ->
@@ -1495,20 +1521,8 @@ fun PebbleTimePickerDialog(
 @Composable
 fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
     val palette = PebbleTheme.palette
+    val profile = rememberProfileIdentity()
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
-    var profileName by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
-    var profileAvatar by remember { mutableStateOf(prefs.getString("avatar", "") ?: "") }
-    DisposableEffect(prefs) {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            when (key) {
-                "name" -> profileName = prefs.getString("name", "") ?: ""
-                "avatar" -> profileAvatar = prefs.getString("avatar", "") ?: ""
-            }
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
 
     val habits by vm.habits.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
@@ -1528,7 +1542,7 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
     ) {
         item(key = "title", contentType = "title") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ProfileAvatar(name = profileName, avatar = profileAvatar, size = 46.dp, glassStyle = true, onClick = onOpenProfile)
+                ProfileAvatar(name = profile.name, avatar = profile.avatar, size = 46.dp, glassStyle = true, onClick = onOpenProfile)
                 Text(
                     "Habit progress",
                     style = MaterialTheme.typography.headlineMedium,
@@ -1572,7 +1586,7 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                         modifier = Modifier
                             .offset(x = pillOffset)
                             .width(pillWidth)
-                            .height(42.dp)
+                            .height(46.dp)
                     ) {}
                     Row(Modifier.fillMaxWidth()) {
                         listOf("Progress", "Milestones").forEachIndexed { index, label ->
@@ -1585,7 +1599,7 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(42.dp)
+                                    .height(46.dp)
                                     .clip(RoundedCornerShape(50))
                                     .clickable { subTab = index },
                                 contentAlignment = Alignment.Center
@@ -1595,6 +1609,8 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     color = textColor,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     textAlign = TextAlign.Center
                                 )
                             }

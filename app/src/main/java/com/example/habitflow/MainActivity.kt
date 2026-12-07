@@ -25,8 +25,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.habitflow.ui.AppRoot
+import com.example.habitflow.ui.GlassColorTheme
 import com.example.habitflow.ui.PebbleGlassTheme
 import com.example.habitflow.ui.PebbleTypography
+import com.example.habitflow.ui.pebblePalette
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,9 +47,13 @@ class MainActivity : ComponentActivity() {
             }
             val prefs = remember { getSharedPreferences("settings", Context.MODE_PRIVATE) }
             var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+            var colorThemeId by remember { mutableStateOf(prefs.getString("color_theme", GlassColorTheme.RED.id) ?: GlassColorTheme.RED.id) }
             DisposableEffect(prefs) {
                 val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                    if (key == "theme") mode = prefs.getString("theme", "system") ?: "system"
+                    when (key) {
+                        "theme" -> mode = prefs.getString("theme", "system") ?: "system"
+                        "color_theme" -> colorThemeId = prefs.getString("color_theme", GlassColorTheme.RED.id) ?: GlassColorTheme.RED.id
+                    }
                 }
                 prefs.registerOnSharedPreferenceChangeListener(listener)
                 onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
@@ -57,15 +63,17 @@ class MainActivity : ComponentActivity() {
                 "light" -> false
                 else -> isSystemInDarkTheme()
             }
+            val colorTheme = GlassColorTheme.fromId(colorThemeId)
+            val activePalette = pebblePalette(colorTheme, dark)
             MaterialTheme(
                 colorScheme = if (dark) {
                     darkColorScheme(
-                        primary = Color(0xFFFF7D2E),
-                        onPrimary = Color(0xFF1A0704),
-                        primaryContainer = Color(0xFF47180E),
-                        onPrimaryContainer = Color(0xFFFFDFCE),
-                        secondary = Color(0xFFFFB25C),
-                        onSecondary = Color(0xFF1B0E04),
+                        primary = activePalette.accentOrange,
+                        onPrimary = Color(0xFF140808),
+                        primaryContainer = activePalette.materialContainerDark,
+                        onPrimaryContainer = Color(0xFFF9F3F0),
+                        secondary = activePalette.accentAmber,
+                        onSecondary = Color(0xFF140808),
                         background = Color(0xFF0E0809),
                         onBackground = Color(0xFFFAF3F0),
                         surface = Color(0xFF140D0D),
@@ -82,10 +90,10 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     lightColorScheme(
-                        primary = Color(0xFFD64B18),
+                        primary = activePalette.materialPrimaryLight,
                         onPrimary = Color.White,
-                        primaryContainer = Color(0xFFFFE5D6),
-                        onPrimaryContainer = Color(0xFF4B1505),
+                        primaryContainer = activePalette.materialContainerLight,
+                        onPrimaryContainer = Color(0xFF1C1311),
                         secondary = Color(0xFF141112),
                         onSecondary = Color.White,
                         background = Color(0xFFFFF8F4),
@@ -105,7 +113,7 @@ class MainActivity : ComponentActivity() {
                 },
                 typography = PebbleTypography
             ) {
-                PebbleGlassTheme(darkTheme = dark) {
+                PebbleGlassTheme(colorTheme = colorTheme, darkTheme = dark) {
                     AppRoot(viewModel())
                 }
             }
