@@ -22,11 +22,36 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug
+      - name: Prepare consistent signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.PEBBLE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.PEBBLE_KEYSTORE_PASSWORD }}
+          ALIAS_NAME: ${{ secrets.PEBBLE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.PEBBLE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$ALIAS_NAME" ] && [ -n "$KEY_PASS" ]; then
+            RAW_KS="${{ runner.temp }}/raw-signing.p12"
+            FINAL_KS="${{ runner.temp }}/pebble-signing.jks"
+            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$RAW_KS"
+            FIRST_ALIAS=$(keytool -J-Duser.language=en -list -keystore "$RAW_KS" -storepass "$KEYSTORE_PASS" 2>/dev/null | awk -F',' '/PrivateKeyEntry/{print $1; exit}')
+            if [ -n "$FIRST_ALIAS" ] && [ "$FIRST_ALIAS" != "$ALIAS_NAME" ]; then
+              keytool -J-Duser.language=en -changealias -alias "$FIRST_ALIAS" -destalias "$ALIAS_NAME" -keystore "$RAW_KS" -storepass "$KEYSTORE_PASS" -keypass "$KEY_PASS"
+            fi
+            cp "$RAW_KS" "$FINAL_KS"
+            echo "KEYSTORE_FILE=$FINAL_KS" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run Unit Tests & Build Debug APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: "1.0.${{ github.run_number }}"
+          KEYSTORE_PASSWORD: ${{ secrets.PEBBLE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PEBBLE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PEBBLE_KEY_PASSWORD }}
+        run: ./gradlew testDebugUnitTest assembleDebug
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: upload-artifact@v4
         with:
           name: habit-tracker-debug-apk
           path: app/build/outputs/apk/debug/*.apk
