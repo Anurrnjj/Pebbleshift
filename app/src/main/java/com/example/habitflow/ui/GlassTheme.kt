@@ -74,13 +74,13 @@ private data class ThemeSpec(
 
 private fun specFor(theme: GlassColorTheme): ThemeSpec = when (theme) {
     GlassColorTheme.RED -> ThemeSpec(
-        lightStops = listOf(Color(0xFFD92B2B), Color(0xFFB81C24), Color(0xFF91101C), Color(0xFF6B0915)),
+        lightStops = listOf(Color(0xFFD91E2A), Color(0xFFB3121E), Color(0xFF8C0B16), Color(0xFF63060E)),
         darkStops = listOf(Color(0xFF641117), Color(0xFF3A0B0F), Color(0xFF1A0709), Color(0xFF0B0708)),
         modalStops = listOf(Color(0xFF2D0A0E), Color(0xFF140809), Color(0xFF080709)),
-        accentBright = Color(0xFFFF5A4E),
-        accentDeep = Color(0xFFD61E29),
-        highlight = Color(0xFFFFD166),
-        ambient = Color(0xFFFF6B5B),
+        accentBright = Color(0xFFFF2B3A),
+        accentDeep = Color(0xFFB80E1E),
+        highlight = Color(0xFFFFD6DA),
+        ambient = Color(0xFFFF3644),
         smokedTopLight = Color(0xFF1E080A),
         smokedTopDark = Color(0xFF200C0E),
         materialPrimaryLight = Color(0xFFC41E28),
@@ -147,13 +147,13 @@ private fun specFor(theme: GlassColorTheme): ThemeSpec = when (theme) {
         lightStops = listOf(Color(0xFF3A3F4B), Color(0xFF272A33), Color(0xFF181A20), Color(0xFF0E1014)),
         darkStops = listOf(Color(0xFF262930), Color(0xFF181A1F), Color(0xFF0F1014), Color(0xFF08090B)),
         modalStops = listOf(Color(0xFF1D2026), Color(0xFF101216), Color(0xFF07080A)),
-        accentBright = Color(0xFFFF5A4E),
-        accentDeep = Color(0xFFD62828),
-        highlight = Color(0xFFE2E8F0),
+        accentBright = Color(0xFFE2E8F0),
+        accentDeep = Color(0xFF94A3B8),
+        highlight = Color(0xFFF8FAFC),
         ambient = Color(0xFFFFFFFF),
         smokedTopLight = Color(0xFF121418),
         smokedTopDark = Color(0xFF14161B),
-        materialPrimaryLight = Color(0xFFC41E28),
+        materialPrimaryLight = Color(0xFF334155),
         materialContainerLight = Color(0xFFE9ECF1),
         materialContainerDark = Color(0xFF2B2F38)
     )
@@ -192,7 +192,7 @@ fun pebblePalette(theme: GlassColorTheme, darkTheme: Boolean): PebblePalette {
         glassSmokedFill = Brush.linearGradient(
             listOf(
                 (if (darkTheme) spec.smokedTopDark else spec.smokedTopLight).copy(alpha = if (darkTheme) 0.66f else 0.44f),
-                Color(0xFF0B0809).copy(alpha = if (darkTheme) 0.80f else 0.62f)
+                Color(0xFF0A0A0D).copy(alpha = if (darkTheme) 0.80f else 0.62f)
             )
         ),
         glassBorder = Brush.linearGradient(

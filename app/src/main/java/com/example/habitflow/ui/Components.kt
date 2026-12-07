@@ -42,9 +42,9 @@ fun ScreenHeading(eyebrow: String, title: String, subtitle: String? = null) {
         SectionLabel(eyebrow, color = palette.accentAmber.copy(alpha = 0.92f))
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.4).sp,
+            letterSpacing = (-0.6).sp,
             color = palette.textPrimary
         )
         if (subtitle != null) {
@@ -54,6 +54,33 @@ fun ScreenHeading(eyebrow: String, title: String, subtitle: String? = null) {
                 color = palette.textSecondary
             )
         }
+    }
+}
+
+@Composable
+fun TabTopBar(
+    profile: ProfileIdentity,
+    onOpenProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {}
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ProfileAvatar(
+            name = profile.name,
+            avatar = profile.avatar,
+            size = 46.dp,
+            onClick = onOpenProfile,
+            glassStyle = true
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            content = trailing
+        )
     }
 }
 
@@ -74,6 +101,7 @@ fun LiquidGlassCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(shape)
                 .background(fill, shape)
                 .background(
                     Brush.verticalGradient(

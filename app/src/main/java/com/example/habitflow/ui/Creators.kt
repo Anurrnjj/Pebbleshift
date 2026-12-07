@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -55,10 +56,6 @@ import com.example.habitflow.data.Task
 import kotlinx.coroutines.delay
 import java.time.*
 import java.time.format.DateTimeFormatter
-
-private val GoldUnderline = Color(0xFFFFD166)
-private val WhiteUnderline = Color(0xFFFFFFFF)
-private val PeachUnderline = Color(0xFFFFB5A7)
 
 private data class BlankSegment(
     val prefix: String,
@@ -180,12 +177,13 @@ private fun CreatorBottomInputBar(
         Modifier
             .fillMaxWidth()
             .background(palette.dockBlack)
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(2.dp)
-                .background(Brush.horizontalGradient(listOf(GoldUnderline, palette.accentOrange, palette.accentRed)))
+                .background(Brush.horizontalGradient(listOf(palette.accentAmber, palette.accentOrange, palette.accentRed)))
         )
         Row(
             Modifier
@@ -233,21 +231,78 @@ private fun CreatorBottomInputBar(
 }
 
 @Composable
-private fun creatorFieldColors(): TextFieldColors {
+private fun creatorFieldColors(borderless: Boolean = false): TextFieldColors {
     val palette = PebbleTheme.palette
     return OutlinedTextFieldDefaults.colors(
         focusedTextColor = palette.pureWhite,
         unfocusedTextColor = palette.pureWhite,
-        focusedContainerColor = Color(0xFF160A08).copy(alpha = 0.45f),
-        unfocusedContainerColor = Color(0xFF160A08).copy(alpha = 0.30f),
-        focusedBorderColor = palette.pureWhite,
-        unfocusedBorderColor = Color.White.copy(alpha = 0.34f),
+        focusedContainerColor = if (borderless) Color.Transparent else palette.obsidian.copy(alpha = 0.45f),
+        unfocusedContainerColor = if (borderless) Color.Transparent else palette.obsidian.copy(alpha = 0.30f),
+        focusedBorderColor = if (borderless) Color.Transparent else palette.pureWhite,
+        unfocusedBorderColor = if (borderless) Color.Transparent else Color.White.copy(alpha = 0.34f),
         focusedLabelColor = palette.accentAmber,
         unfocusedLabelColor = palette.textSecondary,
         focusedPlaceholderColor = palette.textMuted,
         unfocusedPlaceholderColor = palette.textMuted,
         cursorColor = palette.accentAmber
     )
+}
+
+@Composable
+private fun CompactGlassActionPill(
+    label: String,
+    selected: Boolean = false,
+    onClick: () -> Unit
+) {
+    val palette = PebbleTheme.palette
+    LiquidGlassPill(
+        selected = selected,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.pureWhite
+        )
+    }
+}
+
+@Composable
+private fun ScheduleCardHeader(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    subtitleHighlighted: Boolean,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val palette = PebbleTheme.palette
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (subtitleHighlighted) palette.accentAmber else palette.textSecondary
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            content = actions
+        )
+    }
 }
 
 private data class CreatorHabitHint(val emoji: String, val label: String)
@@ -304,6 +359,7 @@ fun HabitCreatorScreen(
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
 
     val hintEmojis = remember { habitCreatorHints.map { it.emoji }.toSet() + "🌱" }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("h:mm a") }
@@ -311,6 +367,7 @@ fun HabitCreatorScreen(
     val reminderPresets = remember { listOf(420 to "7:00 AM", 540 to "9:00 AM", 750 to "12:30 PM", 1080 to "6:00 PM", 1260 to "9:00 PM") }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    var submitted by remember { mutableStateOf(false) }
     LaunchedEffect(step) {
         if (step >= 3) {
             focusManager.clearFocus()
@@ -339,9 +396,8 @@ fun HabitCreatorScreen(
         Column(
             Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
         ) {
             Row(
                 Modifier
@@ -360,16 +416,12 @@ fun HabitCreatorScreen(
                             onClick = { step-- }
                         )
                     }
-                    Text(
-                        when {
-                            step < 3 && existing == null -> "DEFINE YOUR HABIT"
-                            step < 3 -> "EDIT YOUR HABIT"
-                            else -> "SCHEDULE & REMINDERS"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        letterSpacing = 1.0.sp,
-                        color = palette.textSecondary,
-                        fontWeight = FontWeight.Bold
+                    SectionLabel(
+                        text = when {
+                            step < 3 && existing == null -> "Define your habit"
+                            step < 3 -> "Edit your habit"
+                            else -> "Schedule & reminders"
+                        }
                     )
                 }
                 LiquidGlassIconCircle(
@@ -395,9 +447,9 @@ fun HabitCreatorScreen(
                 if (sentenceStage) {
                     Column(Modifier.fillMaxSize()) {
                         val segments = listOf(
-                            BlankSegment("I will ", name, "habit", GoldUnderline, 0),
-                            BlankSegment(", ", cue, "time/location", WhiteUnderline, 1),
-                            BlankSegment(" so that I can become ", identity, "type of person I want to be", PeachUnderline, 2)
+                            BlankSegment("I will ", name, "habit", palette.accentAmber, 0),
+                            BlankSegment(", ", cue, "time/location", palette.pureWhite, 1),
+                            BlankSegment(" so that I can become ", identity, "type of person I want to be", palette.accentOrange, 2)
                         )
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             Column(
@@ -512,6 +564,7 @@ fun HabitCreatorScreen(
                     Column(
                         Modifier
                             .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 18.dp)
                             .padding(bottom = 24.dp),
@@ -576,33 +629,29 @@ fun HabitCreatorScreen(
                     }
 
                     LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Repeat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Repeat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LiquidGlassPill(
-                                        selected = mask == 127,
-                                        onClick = { mask = 127 },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Text("Daily", style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
-                                    }
-                                    LiquidGlassPill(
-                                        selected = mask == 31,
-                                        onClick = { mask = 31 },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Text("Weekdays", style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
-                                    }
+                                    CompactGlassActionPill(label = "Daily", selected = mask == 127) { mask = 127 }
+                                    CompactGlassActionPill(label = "Weekdays", selected = mask == 31) { mask = 31 }
                                 }
                             }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, day ->
                                     val selected = mask and (1 shl i) != 0
                                     LiquidGlassPill(
                                         selected = selected,
                                         onClick = { mask = mask xor (1 shl i) },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                        contentPadding = PaddingValues(0.dp),
+                                        modifier = Modifier.weight(1f).height(38.dp)
                                     ) {
                                         Text(day, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = palette.pureWhite)
                                     }
@@ -611,64 +660,79 @@ fun HabitCreatorScreen(
                             Text(
                                 when (mask) { 0 -> "Select at least one day"; 127 -> "Every day"; 31 -> "Monday – Friday"; else -> "Selected days" },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (mask == 0) Color(0xFFFFB4AE) else palette.textSecondary
+                                color = if (mask == 0) Color(0xFFFFD6DA) else palette.textSecondary
                             )
                         }
                     }
 
                     LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Event, null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Start date", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                                    Text(startDate.format(dateFormatter), style = MaterialTheme.typography.bodySmall, color = palette.accentAmber)
+                        val todayDate = LocalDate.now()
+                        val tomorrowDate = todayDate.plusDays(1)
+                        val customStart = startDate != todayDate && startDate != tomorrowDate
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ScheduleCardHeader(
+                                icon = Icons.Default.Event,
+                                title = "Start date",
+                                subtitle = startDate.format(dateFormatter),
+                                subtitleHighlighted = true
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                LiquidGlassPill(
+                                    selected = startDate == todayDate,
+                                    onClick = { startDate = todayDate },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
-                            }
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                item(key = "start-today") {
-                                    val t = LocalDate.now()
-                                    LiquidGlassPill(selected = startDate == t, onClick = { startDate = t }) {
-                                        Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
-                                    }
+                                LiquidGlassPill(
+                                    selected = startDate == tomorrowDate,
+                                    onClick = { startDate = tomorrowDate },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
-                                item(key = "start-tmw") {
-                                    val t = LocalDate.now().plusDays(1)
-                                    LiquidGlassPill(selected = startDate == t, onClick = { startDate = t }) {
-                                        Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
-                                    }
-                                }
-                                item(key = "start-pick") {
-                                    LiquidGlassPill(selected = false, onClick = { pickDate = true }) {
-                                        Text("Pick date", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
-                                    }
+                                LiquidGlassPill(
+                                    selected = customStart,
+                                    onClick = { pickDate = true },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                             }
                         }
                     }
 
                     LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Notifications, null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Reminder", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                                    Text(
-                                        minutes?.let { LocalTime.of(it / 60, it % 60).format(timeFormatter) } ?: "No reminder",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (minutes != null) palette.accentAmber else palette.textSecondary
-                                    )
-                                }
-                                TextButton(onClick = { pickTime = true }) {
-                                    Text(if (minutes != null) "Change" else "Pick time", color = palette.pureWhite)
-                                }
-                                if (minutes != null) TextButton(onClick = { minutes = null }) {
-                                    Text("Clear", color = palette.textSecondary)
+                        Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.padding(horizontal = 16.dp)) {
+                                ScheduleCardHeader(
+                                    icon = Icons.Default.Notifications,
+                                    title = "Reminder",
+                                    subtitle = minutes?.let { LocalTime.of(it / 60, it % 60).format(timeFormatter) } ?: "No reminder",
+                                    subtitleHighlighted = minutes != null
+                                ) {
+                                    CompactGlassActionPill(
+                                        label = if (minutes != null) "Change" else "Pick time",
+                                        selected = minutes != null && reminderPresets.none { it.first == minutes }
+                                    ) {
+                                        pickTime = true
+                                    }
+                                    if (minutes != null) {
+                                        CompactGlassActionPill(label = "Clear") { minutes = null }
+                                    }
                                 }
                             }
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 items(reminderPresets, key = { it.first }) { (mins, label) ->
                                     LiquidGlassPill(
                                         selected = minutes == mins,
@@ -681,32 +745,43 @@ fun HabitCreatorScreen(
                         }
                     }
 
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Extra note (optional)") },
-                        placeholder = { Text("Any helpful cue or detail") },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = creatorFieldColors()
-                    )
+                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        OutlinedTextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            label = { Text("Extra note (optional)") },
+                            placeholder = { Text("Any helpful cue or detail") },
+                            minLines = 1,
+                            maxLines = 4,
+                            shape = RoundedCornerShape(24.dp),
+                            colors = creatorFieldColors(borderless = true)
+                        )
+                    }
 
                     BlackActionPill(
                         onClick = {
-                            onSave(
-                                (existing ?: Habit(name = "")).copy(
-                                    name = name.trim(),
-                                    cue = cue.trim(),
-                                    identity = identity.trim(),
-                                    note = note.trim(),
-                                    emoji = emoji.trim().ifBlank { "🌱" },
-                                    daysMask = mask,
-                                    reminderMinutes = minutes,
-                                    createdEpochDay = startDate.toEpochDay()
+                            if (!submitted) {
+                                submitted = true
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                                onSave(
+                                    (existing ?: Habit(name = "")).copy(
+                                        name = name.trim(),
+                                        cue = cue.trim(),
+                                        identity = identity.trim(),
+                                        note = note.trim(),
+                                        emoji = emoji.trim().ifBlank { "🌱" },
+                                        daysMask = mask,
+                                        reminderMinutes = minutes,
+                                        createdEpochDay = startDate.toEpochDay()
+                                    )
                                 )
-                            )
+                            }
                         },
-                        enabled = name.isNotBlank() && mask != 0,
+                        enabled = name.isNotBlank() && mask != 0 && !submitted,
                         modifier = Modifier.fillMaxWidth().height(54.dp)
                     ) {
                         Text(
@@ -718,7 +793,7 @@ fun HabitCreatorScreen(
 
                     if (existing != null) {
                         TextButton(onClick = { onDelete(existing) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                            Text("Delete habit", color = Color(0xFFFFB4AE), fontWeight = FontWeight.SemiBold)
+                            Text("Delete habit", color = Color(0xFFFFD6DA), fontWeight = FontWeight.SemiBold)
                         }
                     }
                     }
@@ -819,6 +894,7 @@ fun TaskCreatorScreen(
 
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    var submitted by remember { mutableStateOf(false) }
     LaunchedEffect(step) {
         if (step > 0) {
             focusManager.clearFocus()
@@ -847,9 +923,8 @@ fun TaskCreatorScreen(
         Column(
             Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
         ) {
             Row(
                 Modifier
@@ -868,12 +943,8 @@ fun TaskCreatorScreen(
                             onClick = { step-- }
                         )
                     }
-                    Text(
-                        if (step == 0) "DEFINE YOUR TASK" else "DATE, TIME & REMINDERS",
-                        style = MaterialTheme.typography.labelLarge,
-                        letterSpacing = 1.0.sp,
-                        color = palette.textSecondary,
-                        fontWeight = FontWeight.Bold
+                    SectionLabel(
+                        text = if (step == 0) "Define your task" else "Date, time & reminders"
                     )
                 }
                 LiquidGlassIconCircle(
@@ -899,9 +970,9 @@ fun TaskCreatorScreen(
                 if (currentStep == 0) {
                     Column(Modifier.fillMaxSize()) {
                         val segments = listOf(
-                            BlankSegment("I need to ", title, "task", GoldUnderline, 0),
-                            BlankSegment(", due ", format(due) ?: "", "date & time", WhiteUnderline, 1),
-                            BlankSegment(", remind ", format(reminder) ?: "", "reminder", PeachUnderline, 1)
+                            BlankSegment("I need to ", title, "task", palette.accentAmber, 0),
+                            BlankSegment(", due ", format(due) ?: "", "date & time", palette.pureWhite, 1),
+                            BlankSegment(", remind ", format(reminder) ?: "", "reminder", palette.accentOrange, 1)
                         )
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             Column(
@@ -967,6 +1038,7 @@ fun TaskCreatorScreen(
                     Column(
                         Modifier
                             .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 18.dp)
                             .padding(bottom = 24.dp),
@@ -980,26 +1052,27 @@ fun TaskCreatorScreen(
                     }
 
                     LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Event, null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Due date & time", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                                    Text(
-                                        format(due) ?: "Optional deadline",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (due != null) palette.accentAmber else palette.textSecondary
-                                    )
+                        Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.padding(horizontal = 16.dp)) {
+                                ScheduleCardHeader(
+                                    icon = Icons.Default.Event,
+                                    title = "Due date & time",
+                                    subtitle = format(due) ?: "Optional deadline",
+                                    subtitleHighlighted = due != null
+                                ) {
+                                    if (due != null) CompactGlassActionPill("Clear") { due = null }
                                 }
-                                if (due != null) TextButton(onClick = { due = null }) { Text("Clear", color = palette.textSecondary) }
                             }
                             val dueDate = due?.let { zoned(it).toLocalDate() }
                             val dueTime = due?.let { zoned(it).toLocalTime() }
                             val todayDate = LocalDate.now()
                             val tomorrowDate = todayDate.plusDays(1)
                             val isTomorrow6Pm = dueDate == tomorrowDate && dueTime?.hour == 18 && dueTime.minute == 0
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 item(key = "due-today") {
                                     LiquidGlassPill(selected = dueDate == todayDate, onClick = { due = withDate(due, todayDate, 20) }) {
                                         Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
@@ -1021,7 +1094,10 @@ fun TaskCreatorScreen(
                                     }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 LiquidGlassPill(selected = false, onClick = { pickDueDate = true }, modifier = Modifier.weight(1f)) {
                                     Icon(Icons.Default.Event, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -1037,19 +1113,16 @@ fun TaskCreatorScreen(
                     }
 
                     LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Notifications, null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Reminder", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                                    Text(
-                                        format(reminder) ?: "No reminder set",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (reminder != null) palette.accentAmber else palette.textSecondary
-                                    )
+                        Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.padding(horizontal = 16.dp)) {
+                                ScheduleCardHeader(
+                                    icon = Icons.Default.Notifications,
+                                    title = "Reminder",
+                                    subtitle = format(reminder) ?: "No reminder set",
+                                    subtitleHighlighted = reminder != null
+                                ) {
+                                    if (reminder != null) CompactGlassActionPill("Clear") { reminder = null }
                                 }
-                                if (reminder != null) TextButton(onClick = { reminder = null }) { Text("Clear", color = palette.textSecondary) }
                             }
                             val duePresets = remember(due, now) {
                                 val d = due
@@ -1060,7 +1133,11 @@ fun TaskCreatorScreen(
                                     "1 hour before" to (d - 3_600_000L)
                                 ).filter { it.second > now }
                             }
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 items(duePresets, key = { "rel-${it.first}" }) { (label, target) ->
                                     LiquidGlassPill(
                                         selected = reminder == target,
@@ -1085,7 +1162,10 @@ fun TaskCreatorScreen(
                                     }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 LiquidGlassPill(selected = false, onClick = { pickRemDate = true }, modifier = Modifier.weight(1f)) {
                                     Icon(Icons.Default.Event, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -1098,7 +1178,12 @@ fun TaskCreatorScreen(
                                 }
                             }
                             if (reminder != null && reminder!! <= now) {
-                                Text("Choose a future reminder time.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFB4AE))
+                                Text(
+                                    "Choose a future reminder time.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFFFD6DA),
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
                             }
                         }
                     }
@@ -1106,13 +1191,16 @@ fun TaskCreatorScreen(
                     BlackActionPill(
                         onClick = {
                             val current = System.currentTimeMillis()
-                            if (reminder == null || reminder!! > current) {
+                            if (!submitted && (reminder == null || reminder!! > current)) {
+                                submitted = true
+                                focusManager.clearFocus()
+                                keyboard?.hide()
                                 onSave(Task(title = title.trim(), dueAt = due, reminderAt = reminder))
-                            } else {
+                            } else if (reminder != null && reminder!! <= current) {
                                 now = current
                             }
                         },
-                        enabled = title.isNotBlank() && (reminder == null || reminder!! > now),
+                        enabled = title.isNotBlank() && !submitted && (reminder == null || reminder!! > now),
                         modifier = Modifier.fillMaxWidth().height(54.dp)
                     ) {
                         Text("Add task", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

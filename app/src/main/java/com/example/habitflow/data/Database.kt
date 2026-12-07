@@ -34,7 +34,7 @@ data class HabitEntry(val habitId: Long, val epochDay: Long, val status: Int) //
 }
 @Dao interface TaskDao {
     @Query("DELETE FROM Task") suspend fun clearAll()
-    @Query("SELECT * FROM Task ORDER BY completed, COALESCE(dueAt, 9223372036854775807), id DESC") fun observe(): Flow<List<Task>>
+    @Query("SELECT * FROM Task ORDER BY COALESCE(dueAt, 9223372036854775807), id DESC") fun observe(): Flow<List<Task>>
     @Query("SELECT * FROM Task") suspend fun all(): List<Task>
     @Query("SELECT * FROM Task WHERE completed = 0") suspend fun active(): List<Task>
     @Query("SELECT * FROM Task WHERE id = :id") suspend fun get(id: Long): Task?

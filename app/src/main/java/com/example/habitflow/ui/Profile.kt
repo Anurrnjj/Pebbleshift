@@ -281,8 +281,8 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 Modifier
                     .fillMaxSize()
                     .background(palette.modalGradient, sheetShape)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                    .imePadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -340,21 +340,25 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
 
                 if (editingProfile || name.isBlank()) {
                     LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
-                                Modifier.fillMaxWidth(),
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Edit profile", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                                Text("Edit profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                                 if (name.isNotBlank()) {
                                     TextButton(onClick = { editingProfile = false }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                                         Text("Done", color = palette.accentAmber)
                                     }
                                 }
                             }
-                            Text("Avatar", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Avatar", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary, modifier = Modifier.padding(horizontal = 16.dp))
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 items(avatarChoices, key = { it.ifEmpty { "initials" } }) { choice ->
                                     val selected = avatar == choice
                                     Surface(
@@ -384,7 +388,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = glassOutlinedFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                             )
                             OutlinedTextField(
                                 value = bio,
@@ -394,7 +398,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = glassOutlinedFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                             )
                         }
                     }
@@ -434,16 +438,20 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 Spacer(Modifier.height(4.dp))
                 SectionLabel("Settings", color = palette.accentAmber)
                 LiquidGlassCard(shape = RoundedCornerShape(20.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("Color theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
                             Text(colorTheme.label, style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
                         }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             items(GlassColorTheme.entries, key = { it.id }) { option ->
                                 val selected = colorTheme == option
                                 LiquidGlassPill(

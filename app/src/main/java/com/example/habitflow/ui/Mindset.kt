@@ -84,28 +84,16 @@ fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
     )
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "mindset-title", contentType = "title") {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(Modifier.weight(1f)) {
-                    ScreenHeading(
-                        eyebrow = "Atomic Habits",
-                        title = "Mindset",
-                        subtitle = "Quotes, insights, and mental reminders for lasting habits."
-                    )
-                }
-                ProfileAvatar(
-                    name = profile.name,
-                    avatar = profile.avatar,
-                    size = 44.dp,
-                    glassStyle = true,
-                    onClick = onOpenProfile
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TabTopBar(profile = profile, onOpenProfile = onOpenProfile)
+                ScreenHeading(
+                    eyebrow = "Atomic Habits",
+                    title = "Mindset",
+                    subtitle = "Quotes, insights, and mental reminders for lasting habits."
                 )
             }
         }
@@ -203,7 +191,7 @@ fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
                         ) {
                             Text(
                                 section.category.label,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.textPrimary
                             )
