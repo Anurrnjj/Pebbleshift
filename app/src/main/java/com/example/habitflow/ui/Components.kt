@@ -146,7 +146,7 @@ fun LiquidGlassIconCircle(
                     .padding(2.dp)
                     .size(10.dp)
                     .clip(CircleShape)
-                    .background(palette.badgeYellow)
+                    .background(palette.accentAmber)
             )
         }
     }
