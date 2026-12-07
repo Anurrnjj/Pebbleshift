@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 private val avatarChoices = listOf("", "🌱", "🦊", "🦉", "🐼", "🚀", "🌟", "🎯", "🧘", "🌊", "🔥")
@@ -226,8 +227,8 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             message = try {
-                withContext(Dispatchers.IO) { exportBackup(app, uri) }
-                "Backup exported."
+                val summary = withContext(Dispatchers.IO) { exportBackup(app, uri) }
+                "Backup exported (${summary.first} habits, ${summary.second} tasks)."
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 "Export failed: ${e.localizedMessage}"
@@ -237,8 +238,17 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             message = try {
-                withContext(Dispatchers.IO) { importBackup(app, uri) }
-                "Backup restored."
+                val summary = withContext(Dispatchers.IO) { importBackup(app, uri) }
+                name = prefs.getString("name", "") ?: ""
+                bio = prefs.getString("bio", "") ?: ""
+                avatar = prefs.getString("avatar", "") ?: ""
+                mode = prefs.getString("theme", "system") ?: "system"
+                colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))
+                notifications = prefs.getBoolean("notifications", true)
+                compactMode = prefs.getBoolean("compact_mode", false)
+                haptics = prefs.getBoolean("haptics", true)
+                sound = prefs.getBoolean("sound", true)
+                "Backup restored (${summary.first} habits, ${summary.second} tasks)."
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 "Restore failed: ${e.localizedMessage}"
@@ -535,13 +545,13 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 SectionLabel("Data & Backup", color = palette.accentAmber)
                 ProfileTile(
                     title = "Export backup",
-                    subtitle = "Save local JSON backup of habits and tasks",
+                    subtitle = "Save habits, history, tasks, and profile settings",
                     onClick = { export.launch("pebbleshift-backup.json") },
                     trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary) }
                 )
                 ProfileTile(
                     title = "Restore backup",
-                    subtitle = "Replace current habits, history, and tasks",
+                    subtitle = "Restore from a JSON backup (supports older & current versions)",
                     onClick = { confirm = true },
                     trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary) }
                 )
@@ -551,7 +561,29 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
 
                 Spacer(Modifier.height(4.dp))
                 SectionLabel("App Version", color = palette.accentAmber)
-                ProfileTile(title = "Version 1.0")
+                val appVersionText = remember {
+                    try {
+                        val info = if (Build.VERSION.SDK_INT >= 33) {
+                            context.packageManager.getPackageInfo(
+                                context.packageName,
+                                android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                            )
+                        } else {
+                            @Suppress("DEPRECATION")
+                            context.packageManager.getPackageInfo(context.packageName, 0)
+                        }
+                        val code = if (Build.VERSION.SDK_INT >= 28) {
+                            info.longVersionCode
+                        } else {
+                            @Suppress("DEPRECATION")
+                            info.versionCode.toLong()
+                        }
+                        "Version ${info.versionName ?: "1.0"} (build $code)"
+                    } catch (_: Exception) {
+                        "Version 1.0"
+                    }
+                }
+                ProfileTile(title = appVersionText)
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -560,45 +592,203 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Restore backup?") },
-            text = { Text("This replaces your current habits, history and tasks. Export a backup first if needed.") },
-            confirmButton = { TextButton(onClick = { confirm = false; import.launch(arrayOf("application/json", "text/*")) }) { Text("Choose file") } },
+            text = { Text("This replaces your current habits, history, tasks, and restored settings. Export a backup first if needed.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirm = false
+                        import.launch(arrayOf("application/json", "text/*", "application/octet-stream", "*/*"))
+                    }
+                ) { Text("Choose file") }
+            },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
         )
     }
 }
 
-private const val MIN_BACKUP_EPOCH_DAY = -25567L // 1900-01-01
-private const val MAX_BACKUP_EPOCH_DAY = 73050L  // 2170-01-01
 private fun nullableLong(o: JSONObject, key: String): Long? = if (o.isNull(key)) null else o.getLong(key)
 private fun nullableInt(o: JSONObject, key: String): Int? = if (o.isNull(key)) null else o.getInt(key)
 
-suspend fun exportBackup(app: HabitApp, uri: Uri) {
+private fun readCurrentSettings(app: HabitApp): BackupSettings {
+    val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    return BackupSettings(
+        name = prefs.getString("name", "") ?: "",
+        avatar = prefs.getString("avatar", "") ?: "",
+        bio = prefs.getString("bio", "") ?: "",
+        themeMode = normalizeThemeMode(prefs.getString("theme", "system")),
+        colorThemeId = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id)).id,
+        compactMode = prefs.getBoolean("compact_mode", false),
+        notifications = prefs.getBoolean("notifications", true),
+        sound = prefs.getBoolean("sound", true),
+        haptics = prefs.getBoolean("haptics", true)
+    )
+}
+
+private fun applyRestoredSettings(app: HabitApp, settings: BackupSettings) {
+    app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+        .putString("name", settings.name)
+        .putString("avatar", settings.avatar)
+        .putString("bio", settings.bio)
+        .putString("theme", normalizeThemeMode(settings.themeMode))
+        .putString("color_theme", GlassColorTheme.fromId(settings.colorThemeId).id)
+        .putBoolean("compact_mode", settings.compactMode)
+        .putBoolean("notifications", settings.notifications)
+        .putBoolean("sound", settings.sound)
+        .putBoolean("haptics", settings.haptics)
+        .apply()
+}
+
+suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
     val db = app.db
-    val root = db.withTransaction {
-        val hs = JSONArray(); db.habits().all().forEach { h -> hs.put(JSONObject().put("id", h.id).put("name", h.name).put("emoji", h.emoji).put("note", h.note).put("daysMask", h.daysMask).put("reminderMinutes", h.reminderMinutes ?: JSONObject.NULL).put("createdEpochDay", h.createdEpochDay).put("archived", h.archived).put("cue", h.cue).put("identity", h.identity)) }
-        val es = JSONArray(); db.habits().allEntries().forEach { e -> es.put(JSONObject().put("habitId", e.habitId).put("epochDay", e.epochDay).put("status", e.status)) }
-        val ts = JSONArray(); db.tasks().all().forEach { t -> ts.put(JSONObject().put("id", t.id).put("title", t.title).put("completed", t.completed).put("dueAt", t.dueAt ?: JSONObject.NULL).put("reminderAt", t.reminderAt ?: JSONObject.NULL)) }
-        JSONObject().put("format", 1).put("habits", hs).put("entries", es).put("tasks", ts)
+    val settings = readCurrentSettings(app)
+    val (habitCount, taskCount, root) = db.withTransaction {
+        val habitsList = db.habits().all()
+        val entriesList = db.habits().allEntries()
+        val tasksList = db.tasks().all()
+        val hs = JSONArray().apply {
+            habitsList.forEach { h ->
+                put(
+                    JSONObject()
+                        .put("id", h.id)
+                        .put("name", h.name)
+                        .put("emoji", h.emoji)
+                        .put("note", h.note)
+                        .put("daysMask", h.daysMask)
+                        .put("reminderMinutes", h.reminderMinutes ?: JSONObject.NULL)
+                        .put("createdEpochDay", h.createdEpochDay)
+                        .put("archived", h.archived)
+                        .put("cue", h.cue)
+                        .put("identity", h.identity)
+                )
+            }
+        }
+        val es = JSONArray().apply {
+            entriesList.forEach { e ->
+                put(
+                    JSONObject()
+                        .put("habitId", e.habitId)
+                        .put("epochDay", e.epochDay)
+                        .put("status", e.status)
+                )
+            }
+        }
+        val ts = JSONArray().apply {
+            tasksList.forEach { t ->
+                put(
+                    JSONObject()
+                        .put("id", t.id)
+                        .put("title", t.title)
+                        .put("completed", t.completed)
+                        .put("dueAt", t.dueAt ?: JSONObject.NULL)
+                        .put("reminderAt", t.reminderAt ?: JSONObject.NULL)
+                )
+            }
+        }
+        val settingsObj = JSONObject()
+            .put("name", settings.name)
+            .put("avatar", settings.avatar)
+            .put("bio", settings.bio)
+            .put("theme", settings.themeMode)
+            .put("color_theme", settings.colorThemeId)
+            .put("compact_mode", settings.compactMode)
+            .put("notifications", settings.notifications)
+            .put("sound", settings.sound)
+            .put("haptics", settings.haptics)
+        val payloadObj = JSONObject()
+            .put("format", BACKUP_FORMAT_V2)
+            .put("exportedAt", System.currentTimeMillis())
+            .put("habits", hs)
+            .put("entries", es)
+            .put("tasks", ts)
+            .put("settings", settingsObj)
+        Triple(habitsList.size, tasksList.size, payloadObj)
     }
     val output = app.contentResolver.openOutputStream(uri) ?: error("Cannot open file")
     output.bufferedWriter().use { it.write(root.toString(2)) }
+    return habitCount to taskCount
 }
 
-suspend fun importBackup(app: HabitApp, uri: Uri) {
+suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
     val text = app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot open file")
-    val root = JSONObject(text); require(root.getInt("format") == 1) { "Unsupported backup format" }
-    val hs = root.getJSONArray("habits"); val es = root.getJSONArray("entries"); val ts = root.getJSONArray("tasks")
-    val habits = (0 until hs.length()).map { hs.getJSONObject(it).let { o -> Habit(id = o.getLong("id"), name = o.getString("name"), emoji = o.getString("emoji"), note = o.getString("note"), daysMask = o.getInt("daysMask"), reminderMinutes = nullableInt(o, "reminderMinutes"), createdEpochDay = o.getLong("createdEpochDay"), archived = o.getBoolean("archived"), cue = o.optString("cue", ""), identity = o.optString("identity", "")) } }
-    val entries = (0 until es.length()).map { es.getJSONObject(it).let { o -> HabitEntry(o.getLong("habitId"), o.getLong("epochDay"), o.getInt("status")) } }
-    val tasks = (0 until ts.length()).map { ts.getJSONObject(it).let { o -> Task(o.getLong("id"), o.getString("title"), o.getBoolean("completed"), nullableLong(o, "dueAt"), nullableLong(o, "reminderAt")) } }
-    require(habits.all { it.id > 0 && it.name.isNotBlank() && it.daysMask in 1..127 && it.createdEpochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY && (it.reminderMinutes == null || it.reminderMinutes in 0..1439) } && habits.map { it.id }.distinct().size == habits.size) { "Invalid habits" }
-    require(entries.all { e -> habits.any { it.id == e.habitId } && e.epochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY && e.status in 1..2 } && tasks.all { it.id > 0 && it.title.isNotBlank() } && tasks.map { it.id }.distinct().size == tasks.size) { "Invalid entries or tasks" }
+    val root = try {
+        JSONObject(text)
+    } catch (_: JSONException) {
+        error("Selected file is not a valid PebbleShift backup JSON.")
+    }
+    val format = root.optInt("format", -1)
+    require(format in BACKUP_FORMAT_V1..BACKUP_FORMAT_V2) {
+        "Unsupported backup format ($format). Please update PebbleShift."
+    }
+    val hs = root.optJSONArray("habits") ?: error("Backup missing habits list.")
+    val es = root.optJSONArray("entries") ?: JSONArray()
+    val ts = root.optJSONArray("tasks") ?: JSONArray()
+    val habits = (0 until hs.length()).map {
+        val o = hs.getJSONObject(it)
+        Habit(
+            id = o.getLong("id"),
+            name = o.getString("name"),
+            emoji = o.optString("emoji", "🌱").ifBlank { "🌱" },
+            note = o.optString("note", ""),
+            daysMask = o.optInt("daysMask", 127),
+            reminderMinutes = nullableInt(o, "reminderMinutes"),
+            createdEpochDay = o.getLong("createdEpochDay"),
+            archived = o.optBoolean("archived", false),
+            cue = o.optString("cue", ""),
+            identity = o.optString("identity", "")
+        )
+    }
+    val entries = (0 until es.length()).map {
+        val o = es.getJSONObject(it)
+        HabitEntry(
+            habitId = o.getLong("habitId"),
+            epochDay = o.getLong("epochDay"),
+            status = o.getInt("status")
+        )
+    }
+    val tasks = (0 until ts.length()).map {
+        val o = ts.getJSONObject(it)
+        Task(
+            id = o.getLong("id"),
+            title = o.getString("title"),
+            completed = o.optBoolean("completed", false),
+            dueAt = nullableLong(o, "dueAt"),
+            reminderAt = nullableLong(o, "reminderAt")
+        )
+    }
+    val settings = root.optJSONObject("settings")?.let { s ->
+        BackupSettings(
+            name = s.optString("name", ""),
+            avatar = s.optString("avatar", ""),
+            bio = s.optString("bio", ""),
+            themeMode = normalizeThemeMode(s.optString("theme", "system")),
+            colorThemeId = GlassColorTheme.fromId(s.optString("color_theme", GlassColorTheme.RED.id)).id,
+            compactMode = s.optBoolean("compact_mode", false),
+            notifications = s.optBoolean("notifications", true),
+            sound = s.optBoolean("sound", true),
+            haptics = s.optBoolean("haptics", true)
+        )
+    }
+    val payload = BackupPayload(format = format, habits = habits, entries = entries, tasks = tasks, settings = settings)
+    validateBackupPayload(payload)
+
     val db = app.db
     val (oldHabits, oldTasks) = db.withTransaction {
         val prevHabits = db.habits().all()
         val prevTasks = db.tasks().all()
-        db.habits().clearAll(); db.tasks().clearAll(); habits.forEach { db.habits().save(it) }; entries.forEach { db.habits().setEntry(it) }; tasks.forEach { db.tasks().save(it) }
+        db.habits().clearAll()
+        db.tasks().clearAll()
+        habits.forEach { db.habits().save(it) }
+        entries.forEach { db.habits().setEntry(it) }
+        tasks.forEach { db.tasks().save(it) }
         prevHabits to prevTasks
     }
-    oldHabits.forEach { app.reminders.cancel("habit", it.id) }; oldTasks.forEach { app.reminders.cancel("task", it.id) }; app.reminders.reschedule()
+    if (settings != null) {
+        withContext(Dispatchers.Main) {
+            applyRestoredSettings(app, settings)
+        }
+    }
+    oldHabits.forEach { app.reminders.cancel("habit", it.id) }
+    oldTasks.forEach { app.reminders.cancel("task", it.id) }
+    app.reminders.reschedule()
+    return habits.size to tasks.size
 }

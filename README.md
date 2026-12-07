@@ -16,7 +16,7 @@ Only active habits count in the Stats overview, per-habit breakdown and achievem
 Achievements are calculated from the current active-habit history, not permanent awards. Edits, archiving and deletion can change badges. A perfect week requires at least seven calendar days of history, at least one scheduled occurrence in the last seven days, and completion of every occurrence in that period. Schedule edits currently apply retroactively. Archived habits and their history remain available for restoration, but are excluded from the statistics and milestones until restored.
 
 ## Limitations
-Daily progress reminders and achievement notifications are not implemented. Account/cloud features are not included. JSON restore replaces existing habit and task data; it does not include profile/preferences. Exact alarms and notifications are controlled by Android and can be delayed.
+Daily progress reminders and achievement notifications are not implemented. Account/cloud features are not included. JSON restore (format v2) replaces existing habit, task, and profile/settings data while remaining compatible with older v1 backups. Exact alarms and notifications are controlled by Android and can be delayed.
 
 ## Typography
 Manrope is bundled locally in four static weights for offline use. The font is licensed under the SIL Open Font License; see `licenses/Manrope-OFL.txt`. Android supplies fallback glyphs and native date/time pickers use the system font. Text sizes use scalable `sp` units.
