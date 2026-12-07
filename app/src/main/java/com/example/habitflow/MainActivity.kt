@@ -66,7 +66,51 @@ class MainActivity : ComponentActivity() {
             val colorTheme = GlassColorTheme.fromId(colorThemeId)
             val activePalette = pebblePalette(colorTheme, dark)
             MaterialTheme(
-                colorScheme = if (dark) {
+                colorScheme = if (activePalette.isHover2D && dark) {
+                    darkColorScheme(
+                        primary = activePalette.accentOrange,
+                        onPrimary = activePalette.hoverWhiteContent,
+                        primaryContainer = activePalette.materialContainerDark,
+                        onPrimaryContainer = Color(0xFFFFEFF2),
+                        secondary = activePalette.accentAmber,
+                        onSecondary = activePalette.hoverWhiteContent,
+                        background = Color(0xFF170B21),
+                        onBackground = Color(0xFFFFFFFF),
+                        surface = Color(0xFF231131),
+                        onSurface = Color(0xFFFFFFFF),
+                        surfaceVariant = Color(0xFF39204C),
+                        onSurfaceVariant = Color(0xFFE0D1EB),
+                        surfaceContainer = Color(0xFF291538),
+                        surfaceContainerHigh = Color(0xFF321B44),
+                        surfaceContainerHighest = Color(0xFF3E2353),
+                        outline = Color(0xFF7D5D96),
+                        error = Color(0xFFFF7A85),
+                        errorContainer = Color(0xFF5D192B),
+                        onErrorContainer = Color(0xFFFFDCE0)
+                    )
+                } else if (activePalette.isHover2D) {
+                    lightColorScheme(
+                        primary = activePalette.materialPrimaryLight,
+                        onPrimary = Color.White,
+                        primaryContainer = activePalette.materialContainerLight,
+                        onPrimaryContainer = Color(0xFF210F2E),
+                        secondary = Color(0xFF2A153B),
+                        onSecondary = Color.White,
+                        background = Color(0xFFFBF9FD),
+                        onBackground = Color(0xFF1D0D29),
+                        surface = Color(0xFFFBF9FD),
+                        onSurface = Color(0xFF1D0D29),
+                        surfaceVariant = Color(0xFFEFE9F5),
+                        onSurfaceVariant = Color(0xFF5A456B),
+                        surfaceContainer = Color(0xFFF6F2FA),
+                        surfaceContainerHigh = Color(0xFFEDE7F4),
+                        surfaceContainerHighest = Color(0xFFE4DCEE),
+                        outline = Color(0xFF9C89AD),
+                        error = Color(0xFFC62839),
+                        errorContainer = Color(0xFFFFDAD9),
+                        onErrorContainer = Color(0xFF5D0C17)
+                    )
+                } else if (dark) {
                     darkColorScheme(
                         primary = activePalette.accentOrange,
                         onPrimary = Color(0xFF0B0B0E),

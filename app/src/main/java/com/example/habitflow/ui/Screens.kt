@@ -30,6 +30,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
@@ -130,15 +131,7 @@ fun AppRoot(vm: HabitViewModel) {
                     .fillMaxWidth()
                     .clip(screenCurveShape)
                     .background(palette.screenGradient)
-                    .drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(palette.ambientGlow, Color.Transparent),
-                                center = Offset(size.width * 0.20f, size.height * 0.06f),
-                                radius = size.width * 0.90f
-                            )
-                        )
-                    }
+                    .marsCosmicBackdrop(palette)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             ) {
                 val stateHolder = rememberSaveableStateHolder()
@@ -288,8 +281,14 @@ private fun CurvedBlackBottomBar(
                     .padding(top = 4.dp)
                     .offset(x = indicatorOffset)
                     .size(44.dp)
+                    .hoverShadow2D(
+                        enabled = palette.isHover2D,
+                        isCircle = true,
+                        elevation = 7.dp,
+                        shadowColor = Color(0xFF040108)
+                    )
                     .clip(CircleShape)
-                    .background(palette.pureWhite)
+                    .background(if (palette.isHover2D) palette.hoverWhiteSurface else palette.pureWhite)
             )
 
             Row(
@@ -304,8 +303,9 @@ private fun CurvedBlackBottomBar(
                         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
                         label = "nav icon scale"
                     )
+                    val unselectedTint = if (palette.isHover2D) Color(0xFFA992BC) else palette.pureWhite.copy(alpha = 0.68f)
                     val iconTint by animateColorAsState(
-                        targetValue = if (selected) palette.obsidian else palette.pureWhite.copy(alpha = 0.68f),
+                        targetValue = if (selected) palette.obsidian else unselectedTint,
                         animationSpec = tween(220),
                         label = "nav icon tint"
                     )
@@ -315,8 +315,9 @@ private fun CurvedBlackBottomBar(
                         2 -> if (selected) Icons.Filled.BarChart else Icons.Outlined.BarChart
                         else -> if (selected) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
                     }
+                    val unselectedLabelColor = if (palette.isHover2D) Color(0xFF937BA8) else palette.pureWhite.copy(alpha = 0.50f)
                     val labelColor by animateColorAsState(
-                        targetValue = if (selected) palette.pureWhite else palette.pureWhite.copy(alpha = 0.50f),
+                        targetValue = if (selected) palette.pureWhite else unselectedLabelColor,
                         animationSpec = tween(220),
                         label = "nav label color"
                     )
@@ -435,14 +436,14 @@ fun HabitsScreen(
                         exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.85f)
                     ) {
                         LiquidGlassPill(
-                            selected = false,
+                            selected = palette.isHover2D,
                             onClick = { selected = today }
                         ) {
                             Text(
                                 "Today",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = palette.pureWhite
+                                color = LocalContentColor.current
                             )
                         }
                     }
@@ -492,15 +493,22 @@ fun HabitsScreen(
                             } else {
                                 "${selected.format(DateTimeFormatter.ofPattern("EEE, MMM d"))} · $completed/${visible.size}"
                             },
-                            color = palette.textSecondary
+                            color = if (palette.isHover2D) palette.eyebrowColor else palette.textSecondary
                         )
                     }
                     Surface(
                         shape = CircleShape,
-                        color = palette.obsidian,
-                        border = BorderStroke(1.dp, palette.glassBorder),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.size(60.dp)
+                        color = if (palette.isHover2D) palette.cardSurfaceElevated else palette.obsidian,
+                        border = if (palette.isHover2D) BorderStroke(1.dp, palette.cardBorderColor) else BorderStroke(1.dp, palette.glassBorder),
+                        shadowElevation = if (palette.isHover2D) 0.dp else 4.dp,
+                        modifier = Modifier
+                            .size(60.dp)
+                            .hoverShadow2D(
+                                enabled = palette.isHover2D,
+                                isCircle = true,
+                                elevation = 8.dp,
+                                shadowColor = palette.shadowColor
+                            )
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize().padding(5.dp),
@@ -512,7 +520,7 @@ fun HabitsScreen(
                                 strokeWidth = 4.5.dp,
                                 strokeCap = StrokeCap.Round,
                                 color = palette.accentOrange,
-                                trackColor = Color.White.copy(alpha = 0.16f)
+                                trackColor = Color.White.copy(alpha = if (palette.isHover2D) 0.14f else 0.16f)
                             )
                             Text(
                                 text = "${(animatedProgress * 100).roundToInt()}%",
@@ -528,11 +536,20 @@ fun HabitsScreen(
             }
 
             item(key = "week-dates", contentType = "week-dates") {
-                LazyRow(state = dayListState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    state = dayListState,
+                    contentPadding = if (palette.isHover2D) PaddingValues(top = 4.dp, bottom = 10.dp) else PaddingValues(0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     items(days, key = { it.toEpochDay() }, contentType = { "date" }) { date ->
                         val chosen = date == selected
                         val bgColor by animateColorAsState(
-                            targetValue = if (chosen) palette.obsidian else Color.Transparent,
+                            targetValue = when {
+                                palette.isHover2D && chosen -> palette.hoverWhiteSurface
+                                palette.isHover2D -> palette.cardSurface
+                                chosen -> palette.obsidian
+                                else -> Color.Transparent
+                            },
                             animationSpec = tween(220),
                             label = "date pill background"
                         )
@@ -546,35 +563,53 @@ fun HabitsScreen(
                             onClick = { selected = date },
                             shape = pillShape,
                             color = bgColor,
-                            contentColor = palette.pureWhite,
-                            border = BorderStroke(1.dp, if (chosen) palette.accentRimBorder else palette.glassSubtleBorder),
-                            shadowElevation = if (chosen) 3.dp else 0.dp,
+                            contentColor = if (palette.isHover2D && chosen) palette.hoverWhiteContent else palette.pureWhite,
+                            border = when {
+                                palette.isHover2D && chosen -> null
+                                palette.isHover2D -> BorderStroke(1.dp, palette.cardBorderColor)
+                                else -> BorderStroke(1.dp, if (chosen) palette.accentRimBorder else palette.glassSubtleBorder)
+                            },
+                            shadowElevation = if (!palette.isHover2D && chosen) 3.dp else 0.dp,
                             modifier = Modifier
                                 .widthIn(min = 54.dp)
+                                .hoverShadow2D(
+                                    enabled = palette.isHover2D,
+                                    cornerRadius = 50.dp,
+                                    elevation = if (chosen) 8.dp else 4.dp,
+                                    shadowColor = palette.shadowColor
+                                )
                                 .graphicsLayer { scaleX = pillScale; scaleY = pillScale }
                         ) {
                             Column(
                                 modifier = Modifier
-                                    .then(if (chosen) Modifier else Modifier.background(palette.glassFill, pillShape))
+                                    .then(if (chosen || palette.isHover2D) Modifier else Modifier.background(palette.glassFill, pillShape))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
                                     date.format(DateTimeFormatter.ofPattern("EEE")),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (chosen) palette.pureWhite.copy(alpha = 0.85f) else palette.textSecondary
+                                    color = when {
+                                        palette.isHover2D && chosen -> palette.hoverWhiteMuted
+                                        chosen -> palette.pureWhite.copy(alpha = 0.85f)
+                                        else -> palette.textSecondary
+                                    }
                                 )
                                 Spacer(Modifier.height(3.dp))
                                 Text(
                                     "${date.dayOfMonth}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = palette.pureWhite
+                                    color = if (palette.isHover2D && chosen) palette.hoverWhiteContent else palette.pureWhite
                                 )
                                 Text(
                                     if (date == today) "●" else " ",
                                     fontSize = 8.sp,
-                                    color = if (chosen) palette.accentOrange else palette.accentAmber
+                                    color = when {
+                                        palette.isHover2D && chosen -> palette.accentRed
+                                        chosen -> palette.accentOrange
+                                        else -> palette.accentAmber
+                                    }
                                 )
                             }
                         }
@@ -656,17 +691,32 @@ fun HabitsScreen(
             }
         }
 
+        val fabInteraction = remember { MutableInteractionSource() }
+        val fabPressed by fabInteraction.collectIsPressedAsState()
+        val fabDropY by animateDpAsState(
+            targetValue = if (palette.isHover2D && fabPressed) 2.5.dp else 0.dp,
+            animationSpec = spring(stiffness = Spring.StiffnessHigh),
+            label = "fab hover press"
+        )
         Surface(
             onClick = { onOpenHabitCreator(null) },
+            interactionSource = fabInteraction,
             shape = CircleShape,
-            color = palette.obsidian,
-            contentColor = palette.pureWhite,
-            border = BorderStroke(1.2.dp, palette.accentRimBorder),
-            shadowElevation = 8.dp,
+            color = if (palette.isHover2D) palette.hoverWhiteSurface else palette.obsidian,
+            contentColor = if (palette.isHover2D) palette.hoverWhiteContent else palette.pureWhite,
+            border = if (palette.isHover2D) null else BorderStroke(1.2.dp, palette.accentRimBorder),
+            shadowElevation = if (palette.isHover2D) 0.dp else 8.dp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = 22.dp)
                 .size(58.dp)
+                .hoverShadow2D(
+                    enabled = palette.isHover2D,
+                    isCircle = true,
+                    elevation = if (fabPressed) 4.dp else 11.dp,
+                    shadowColor = palette.shadowColor
+                )
+                .graphicsLayer { translationY = fabDropY.toPx() }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Add, contentDescription = "Add habit", modifier = Modifier.size(26.dp))
@@ -742,8 +792,16 @@ private fun HabitEmojiTile(
     val corner = if (compact) 14.dp else 15.dp
     Surface(
         shape = RoundedCornerShape(corner),
-        color = palette.obsidian.copy(alpha = if (done) 0.94f else 0.56f),
-        border = BorderStroke(1.dp, if (done) palette.accentRimBorder else palette.glassSubtleBorder),
+        color = when {
+            palette.isHover2D && done -> palette.cardSurfaceElevated
+            palette.isHover2D -> palette.cardSurfaceCalm.copy(alpha = 0.85f)
+            else -> palette.obsidian.copy(alpha = if (done) 0.94f else 0.56f)
+        },
+        border = when {
+            palette.isHover2D && done -> BorderStroke(1.dp, palette.accentRimBorder)
+            palette.isHover2D -> BorderStroke(1.dp, palette.cardBorderColor)
+            else -> BorderStroke(1.dp, if (done) palette.accentRimBorder else palette.glassSubtleBorder)
+        },
         modifier = Modifier.size(tileSize)
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -762,7 +820,11 @@ private fun HabitStreakBadge(
 ) {
     val palette = PebbleTheme.palette
     val bgColor by animateColorAsState(
-        targetValue = if (done) palette.pureWhite else palette.obsidian.copy(alpha = 0.78f),
+        targetValue = when {
+            done -> palette.pureWhite
+            palette.isHover2D -> palette.cardSurfaceElevated
+            else -> palette.obsidian.copy(alpha = 0.78f)
+        },
         animationSpec = tween(220),
         label = "streak badge bg"
     )
@@ -774,7 +836,17 @@ private fun HabitStreakBadge(
     Surface(
         shape = RoundedCornerShape(50),
         color = bgColor,
-        border = if (done) null else BorderStroke(1.dp, palette.accentRimBorder)
+        border = when {
+            done -> null
+            palette.isHover2D -> BorderStroke(1.dp, palette.cardBorderColor)
+            else -> BorderStroke(1.dp, palette.accentRimBorder)
+        },
+        modifier = Modifier.hoverShadow2D(
+            enabled = palette.isHover2D && done,
+            cornerRadius = 50.dp,
+            elevation = 4.dp,
+            shadowColor = palette.shadowColor
+        )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -807,17 +879,31 @@ private fun HabitCompletionOrb(
 ) {
     val palette = PebbleTheme.palette
     val bgColor by animateColorAsState(
-        targetValue = if (done) palette.pureWhite else Color.White.copy(alpha = 0.14f),
+        targetValue = when {
+            done -> palette.pureWhite
+            palette.isHover2D -> palette.cardSurfaceElevated
+            else -> Color.White.copy(alpha = 0.14f)
+        },
         animationSpec = tween(240),
         label = "habit orb bg"
     )
     Surface(
         shape = CircleShape,
         color = bgColor,
-        border = if (done) null else BorderStroke(1.5.dp, palette.accentRimBorder),
-        shadowElevation = if (done) 4.dp else 0.dp,
+        border = when {
+            done -> null
+            palette.isHover2D -> BorderStroke(1.5.dp, palette.accentOrange.copy(alpha = 0.78f))
+            else -> BorderStroke(1.5.dp, palette.accentRimBorder)
+        },
+        shadowElevation = if (!palette.isHover2D && done) 4.dp else 0.dp,
         modifier = Modifier
             .size(size)
+            .hoverShadow2D(
+                enabled = palette.isHover2D,
+                isCircle = true,
+                elevation = if (done) 6.dp else 3.dp,
+                shadowColor = palette.shadowColor
+            )
             .graphicsLayer { scaleX = scale; scaleY = scale }
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -863,8 +949,16 @@ private fun HabitMenuButton(
         Surface(
             onClick = { menu = true },
             shape = CircleShape,
-            color = if (compact) Color.Transparent else Color.White.copy(alpha = 0.13f),
-            border = if (compact) null else BorderStroke(1.dp, palette.glassSubtleBorder),
+            color = when {
+                compact -> Color.Transparent
+                palette.isHover2D -> palette.cardSurfaceElevated
+                else -> Color.White.copy(alpha = 0.13f)
+            },
+            border = when {
+                compact -> null
+                palette.isHover2D -> BorderStroke(1.dp, palette.cardBorderColor)
+                else -> BorderStroke(1.dp, palette.glassSubtleBorder)
+            },
             modifier = Modifier.size(if (compact) 30.dp else 34.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -937,41 +1031,82 @@ fun HabitCard(
     val reminderLabel = remember(h.reminderMinutes) {
         h.reminderMinutes?.let { LocalTime.of(it / 60, it % 60).format(habitTimeFormatter) }
     }
+    val cardInteraction = remember { MutableInteractionSource() }
+    val cardPressed by cardInteraction.collectIsPressedAsState()
+    val cardDropY by animateDpAsState(
+        targetValue = if (palette.isHover2D && !future && cardPressed) 2.dp else 0.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        label = "habit card press"
+    )
 
     Surface(
         onClick = onToggle,
         enabled = !future,
+        interactionSource = cardInteraction,
         shape = cardShape,
         color = Color.Transparent,
-        border = BorderStroke(if (done) 1.2.dp else 1.dp, if (done) palette.accentRimBorder else palette.glassBorder),
-        shadowElevation = if (done) 5.dp else 0.dp,
+        border = when {
+            done -> BorderStroke(1.2.dp, palette.accentRimBorder)
+            palette.isHover2D -> BorderStroke(1.dp, palette.cardBorderColor)
+            else -> BorderStroke(1.dp, palette.glassBorder)
+        },
+        shadowElevation = if (!palette.isHover2D && done) 5.dp else 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value; alpha = cardAlpha }
+            .hoverShadow2D(
+                enabled = palette.isHover2D,
+                cornerRadius = cornerRadius,
+                elevation = when {
+                    cardPressed && !future -> 3.dp
+                    done -> 5.dp
+                    else -> 9.dp
+                },
+                shadowColor = palette.shadowColor
+            )
+            .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value; alpha = cardAlpha; translationY = cardDropY.toPx() }
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
                 .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
-                .background(palette.glassSmokedFill, cardShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            palette.accentOrange.copy(alpha = if (done) 0.14f else 0.22f),
-                            Color.Transparent
-                        ),
-                        center = Offset(72f, 64f),
-                        radius = if (compact) 260f else 440f
-                    )
+                .then(
+                    if (palette.isHover2D) {
+                        Modifier
+                            .background(palette.cardSurface, cardShape)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        palette.accentOrange.copy(alpha = 0.11f * (1f - doneFraction)),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(72f, 64f),
+                                    radius = if (compact) 240f else 420f
+                                )
+                            )
+                            .background(palette.cardSurfaceCalm.copy(alpha = doneFraction * 0.96f), cardShape)
+                    } else {
+                        Modifier
+                            .background(palette.glassSmokedFill, cardShape)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        palette.accentOrange.copy(alpha = if (done) 0.14f else 0.22f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(72f, 64f),
+                                    radius = if (compact) 260f else 440f
+                                )
+                            )
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = 0.11f * (1f - doneFraction)), Color.Transparent)
+                                ),
+                                cardShape
+                            )
+                            .background(palette.obsidian.copy(alpha = doneFraction * 0.92f), cardShape)
+                    }
                 )
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.11f * (1f - doneFraction)), Color.Transparent)
-                    ),
-                    cardShape
-                )
-                .background(palette.obsidian.copy(alpha = doneFraction * 0.92f), cardShape)
         ) {
             if (compact) {
                 Row(
@@ -1092,8 +1227,16 @@ fun HabitCard(
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = Color.White.copy(alpha = if (done) 0.055f else 0.085f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = if (done) 0.10f else 0.15f)),
+                        color = if (palette.isHover2D) {
+                            palette.cardSurfaceCalm.copy(alpha = if (done) 0.72f else 0.84f)
+                        } else {
+                            Color.White.copy(alpha = if (done) 0.055f else 0.085f)
+                        },
+                        border = if (palette.isHover2D) {
+                            BorderStroke(1.dp, palette.cardBorderColor.copy(alpha = if (done) 0.45f else 0.72f))
+                        } else {
+                            BorderStroke(1.dp, Color.White.copy(alpha = if (done) 0.10f else 0.15f))
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1117,8 +1260,8 @@ fun HabitCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.1.sp,
-                                    color = palette.accentAmber.copy(alpha = 0.90f)
+                                    letterSpacing = if (palette.isHover2D) 1.4.sp else 1.1.sp,
+                                    color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber.copy(alpha = 0.90f)
                                 )
                                 Text(
                                     text = identityText,
@@ -1287,15 +1430,21 @@ fun TasksScreen(
                         val badgeShape = RoundedCornerShape(50)
                         Surface(
                             shape = badgeShape,
-                            color = Color.Transparent,
-                            border = BorderStroke(1.dp, palette.glassBorder)
+                            color = if (palette.isHover2D) palette.cardSurfaceElevated else Color.Transparent,
+                            border = if (palette.isHover2D) BorderStroke(1.dp, palette.cardBorderColor) else BorderStroke(1.dp, palette.glassBorder),
+                            modifier = Modifier.hoverShadow2D(
+                                enabled = palette.isHover2D,
+                                cornerRadius = 50.dp,
+                                elevation = 4.dp,
+                                shadowColor = palette.shadowColor
+                            )
                         ) {
                             Text(
                                 "$activeCount open · $doneCount done",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.pureWhite,
                                 modifier = Modifier
-                                    .background(palette.glassFill, badgeShape)
+                                    .then(if (palette.isHover2D) Modifier else Modifier.background(palette.glassFill, badgeShape))
                                     .padding(horizontal = 16.dp, vertical = 10.dp)
                             )
                         }
@@ -1348,7 +1497,7 @@ fun TasksScreen(
             Snackbar(
                 snackbarData = data,
                 shape = RoundedCornerShape(50),
-                containerColor = palette.obsidian,
+                containerColor = if (palette.isHover2D) palette.cardSurfaceElevated else palette.obsidian,
                 contentColor = palette.pureWhite,
                 actionColor = palette.accentOrange
             )
@@ -1388,7 +1537,11 @@ fun TaskRow(
         label = "task done morph"
     )
     val circleColor by animateColorAsState(
-        targetValue = if (task.completed) palette.pureWhite else Color.White.copy(alpha = 0.16f),
+        targetValue = when {
+            task.completed -> palette.pureWhite
+            palette.isHover2D -> palette.cardSurfaceElevated
+            else -> Color.White.copy(alpha = 0.16f)
+        },
         animationSpec = tween(240),
         label = "task circle color"
     )
@@ -1397,7 +1550,15 @@ fun TaskRow(
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
         label = "task check scale"
     )
-    val cardShape = RoundedCornerShape(if (compact) 24.dp else 30.dp)
+    val cardCorner = if (compact) 24.dp else 30.dp
+    val cardShape = RoundedCornerShape(cardCorner)
+    val taskInteraction = remember { MutableInteractionSource() }
+    val taskPressed by taskInteraction.collectIsPressedAsState()
+    val taskDropY by animateDpAsState(
+        targetValue = if (palette.isHover2D && taskPressed) 2.dp else 0.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        label = "task hover press"
+    )
     SwipeToDismissBox(
         state = dismiss,
         modifier = modifier,
@@ -1417,20 +1578,44 @@ fun TaskRow(
     ) {
         Surface(
             onClick = { onCheckedChange(!task.completed) },
+            interactionSource = taskInteraction,
             shape = cardShape,
             color = Color.Transparent,
-            border = BorderStroke(1.dp, if (task.completed) palette.accentRimBorder else palette.glassBorder),
-            shadowElevation = if (task.completed) 4.dp else 0.dp,
+            border = when {
+                task.completed -> BorderStroke(1.dp, palette.accentRimBorder)
+                palette.isHover2D -> BorderStroke(1.dp, palette.cardBorderColor)
+                else -> BorderStroke(1.dp, palette.glassBorder)
+            },
+            shadowElevation = if (!palette.isHover2D && task.completed) 4.dp else 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
+                .hoverShadow2D(
+                    enabled = palette.isHover2D,
+                    cornerRadius = cardCorner,
+                    elevation = when {
+                        taskPressed -> 3.dp
+                        task.completed -> 4.dp
+                        else -> 8.dp
+                    },
+                    shadowColor = palette.shadowColor
+                )
+                .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value; translationY = taskDropY.toPx() }
         ) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(palette.glassSmokedFill, cardShape)
-                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f * (1f - doneFraction)), Color.Transparent)), cardShape)
-                    .background(palette.obsidian.copy(alpha = doneFraction), cardShape)
+                    .then(
+                        if (palette.isHover2D) {
+                            Modifier
+                                .background(palette.cardSurface, cardShape)
+                                .background(palette.cardSurfaceCalm.copy(alpha = doneFraction * 0.96f), cardShape)
+                        } else {
+                            Modifier
+                                .background(palette.glassSmokedFill, cardShape)
+                                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f * (1f - doneFraction)), Color.Transparent)), cardShape)
+                                .background(palette.obsidian.copy(alpha = doneFraction), cardShape)
+                        }
+                    )
             ) {
                 Row(
                     Modifier
@@ -1442,9 +1627,22 @@ fun TaskRow(
                     Box(
                         Modifier
                             .size(38.dp)
+                            .hoverShadow2D(
+                                enabled = palette.isHover2D,
+                                isCircle = true,
+                                elevation = if (task.completed) 5.dp else 2.dp,
+                                shadowColor = palette.shadowColor
+                            )
                             .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                             .clip(CircleShape)
-                            .background(circleColor),
+                            .background(circleColor)
+                            .then(
+                                if (palette.isHover2D && !task.completed) {
+                                    Modifier.border(1.2.dp, palette.accentOrange.copy(alpha = 0.72f), CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         AnimatedContent(
@@ -1476,7 +1674,7 @@ fun TaskRow(
                             Text(
                                 "I want to become $identityMotto",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = palette.accentAmber.copy(alpha = 0.92f)
+                                color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber.copy(alpha = 0.92f)
                             )
                         }
                         task.dueAt?.let {
@@ -1601,14 +1799,21 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
             val containerShape = RoundedCornerShape(50)
             Surface(
                 shape = containerShape,
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, palette.glassBorder),
-                modifier = Modifier.fillMaxWidth()
+                color = if (palette.isHover2D) palette.cardSurface else Color.Transparent,
+                border = if (palette.isHover2D) BorderStroke(1.dp, palette.cardBorderColor) else BorderStroke(1.dp, palette.glassBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .hoverShadow2D(
+                        enabled = palette.isHover2D,
+                        cornerRadius = 50.dp,
+                        elevation = 6.dp,
+                        shadowColor = palette.shadowColor
+                    )
             ) {
                 BoxWithConstraints(
                     Modifier
                         .fillMaxWidth()
-                        .background(palette.glassFill, containerShape)
+                        .then(if (palette.isHover2D) Modifier else Modifier.background(palette.glassFill, containerShape))
                         .padding(4.dp)
                 ) {
                     val pillWidth = maxWidth / 2
@@ -1619,19 +1824,29 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                     )
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = palette.obsidian,
-                        border = BorderStroke(1.dp, palette.accentRimBorder),
-                        shadowElevation = 2.dp,
+                        color = if (palette.isHover2D) palette.hoverWhiteSurface else palette.obsidian,
+                        border = if (palette.isHover2D) null else BorderStroke(1.dp, palette.accentRimBorder),
+                        shadowElevation = if (palette.isHover2D) 0.dp else 2.dp,
                         modifier = Modifier
                             .offset(x = pillOffset)
                             .width(pillWidth)
                             .height(46.dp)
+                            .hoverShadow2D(
+                                enabled = palette.isHover2D,
+                                cornerRadius = 50.dp,
+                                elevation = 6.dp,
+                                shadowColor = palette.shadowColor
+                            )
                     ) {}
                     Row(Modifier.fillMaxWidth()) {
                         listOf("Progress", "Milestones").forEachIndexed { index, label ->
                             val selected = subTab == index
                             val textColor by animateColorAsState(
-                                targetValue = if (selected) palette.pureWhite else palette.textSecondary,
+                                targetValue = when {
+                                    palette.isHover2D && selected -> palette.hoverWhiteContent
+                                    selected -> palette.pureWhite
+                                    else -> palette.textSecondary
+                                },
                                 animationSpec = tween(200),
                                 label = "subtab text"
                             )
@@ -1667,12 +1882,18 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        SectionLabel("Your milestones", color = palette.accentAmber)
+                        SectionLabel("Your milestones", color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber)
                         Text("Milestones", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     }
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = palette.pureWhite
+                        color = palette.pureWhite,
+                        modifier = Modifier.hoverShadow2D(
+                            enabled = palette.isHover2D,
+                            cornerRadius = 50.dp,
+                            elevation = 5.dp,
+                            shadowColor = palette.shadowColor
+                        )
                     ) {
                         Text(
                             "$unlocked / ${milestones.size}",
@@ -1724,16 +1945,23 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                                 try { context.startActivity(Intent.createChooser(shareIntent, "Share progress")) } catch (_: Exception) {}
                             },
                             shape = RoundedCornerShape(50),
-                            color = palette.obsidian,
-                            border = BorderStroke(1.dp, palette.accentRimBorder)
+                            color = if (palette.isHover2D) palette.hoverWhiteSurface else palette.obsidian,
+                            border = if (palette.isHover2D) null else BorderStroke(1.dp, palette.accentRimBorder),
+                            modifier = Modifier.hoverShadow2D(
+                                enabled = palette.isHover2D,
+                                cornerRadius = 50.dp,
+                                elevation = 5.dp,
+                                shadowColor = palette.shadowColor
+                            )
                         ) {
                             Row(
                                 Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("Share", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.pureWhite)
-                                Icon(Icons.Default.Share, contentDescription = "Share progress", tint = palette.pureWhite, modifier = Modifier.size(16.dp))
+                                val shareTint = if (palette.isHover2D) palette.hoverWhiteContent else palette.pureWhite
+                                Text("Share", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = shareTint)
+                                Icon(Icons.Default.Share, contentDescription = "Share progress", tint = shareTint, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -1753,26 +1981,69 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                         color = palette.textPrimary
                     )
                     Spacer(Modifier.height(14.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(70.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(palette.doneGradient)
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = palette.pureWhite,
-                            modifier = Modifier.align(Alignment.BottomEnd)
-                        ) {
-                            Text(
-                                "${stats.completed}",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.obsidian,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    if (palette.isHover2D) {
+                        Box(Modifier.fillMaxWidth().height(98.dp)) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(78.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(palette.cardSurfaceCalm)
+                                    .border(1.dp, palette.cardBorderColor, RoundedCornerShape(22.dp))
+                                    .drawBehind {
+                                        drawMarsGradientOrb(
+                                            palette = palette,
+                                            center = Offset(size.width * 0.48f, size.height * 0.95f),
+                                            radius = size.width * 0.42f,
+                                            alpha = 0.96f
+                                        )
+                                    }
                             )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = palette.hoverWhiteSurface,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 14.dp, bottom = 9.dp)
+                                    .hoverShadow2D(
+                                        enabled = true,
+                                        cornerRadius = 14.dp,
+                                        elevation = 7.dp,
+                                        shadowColor = palette.shadowColor
+                                    )
+                            ) {
+                                Text(
+                                    text = voteText.uppercase(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    color = palette.hoverWhiteContent,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(70.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(palette.doneGradient)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = palette.pureWhite,
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                            ) {
+                                Text(
+                                    "${stats.completed}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.obsidian,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -1781,8 +2052,8 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                             val count = stats.perHabit[h.id]?.first ?: 0
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = Color.White.copy(alpha = 0.09f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                                color = if (palette.isHover2D) palette.cardSurfaceElevated.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.09f),
+                                border = if (palette.isHover2D) BorderStroke(1.dp, palette.cardBorderColor) else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1822,8 +2093,14 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                     )
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = palette.obsidian,
-                        border = BorderStroke(1.dp, palette.accentRimBorder)
+                        color = if (palette.isHover2D) palette.cardSurfaceElevated else palette.obsidian,
+                        border = if (palette.isHover2D) BorderStroke(1.dp, palette.cardBorderColor) else BorderStroke(1.dp, palette.accentRimBorder),
+                        modifier = Modifier.hoverShadow2D(
+                            enabled = palette.isHover2D,
+                            cornerRadius = 50.dp,
+                            elevation = 5.dp,
+                            shadowColor = palette.shadowColor
+                        )
                     ) {
                         Text(
                             if (stats.neverMissTwice) "✦ Never miss twice: on track" else "✦ Two scheduled days missed — a fresh start is one check away",
@@ -1841,10 +2118,10 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                         Text("Completion trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LiquidGlassPill(selected = !monthly, onClick = { monthly = false }) {
-                                Text("7 days", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
+                                Text("7 days", style = MaterialTheme.typography.labelLarge, color = LocalContentColor.current)
                             }
                             LiquidGlassPill(selected = monthly, onClick = { monthly = true }) {
-                                Text("30 days", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
+                                Text("30 days", style = MaterialTheme.typography.labelLarge, color = LocalContentColor.current)
                             }
                         }
                         Text(
@@ -1909,10 +2186,17 @@ fun MilestoneCard(milestone: Achievement, modifier: Modifier = Modifier) {
     if (milestone.unlocked) {
         Surface(
             shape = shape,
-            color = palette.obsidian,
+            color = if (palette.isHover2D) palette.cardSurfaceCalm else palette.obsidian,
             border = BorderStroke(1.dp, palette.accentRimBorder),
-            shadowElevation = 4.dp,
-            modifier = modifier.fillMaxWidth()
+            shadowElevation = if (palette.isHover2D) 0.dp else 4.dp,
+            modifier = modifier
+                .fillMaxWidth()
+                .hoverShadow2D(
+                    enabled = palette.isHover2D,
+                    cornerRadius = 24.dp,
+                    elevation = 7.dp,
+                    shadowColor = palette.shadowColor
+                )
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1923,11 +2207,21 @@ fun MilestoneCard(milestone: Achievement, modifier: Modifier = Modifier) {
                         Text(milestone.description, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Surface(shape = RoundedCornerShape(50), color = palette.pureWhite) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = palette.pureWhite,
+                        modifier = Modifier.hoverShadow2D(
+                            enabled = palette.isHover2D,
+                            cornerRadius = 50.dp,
+                            elevation = 4.dp,
+                            shadowColor = palette.shadowColor
+                        )
+                    ) {
                         Text(
-                            "Earned",
+                            if (palette.isHover2D) "EARNED" else "Earned",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
+                            letterSpacing = if (palette.isHover2D) 0.9.sp else 0.1.sp,
                             color = palette.obsidian,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
@@ -1976,8 +2270,9 @@ fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
             Text(
                 label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary,
-                letterSpacing = 0.7.sp
+                fontWeight = if (palette.isHover2D) FontWeight.Bold else FontWeight.Medium,
+                color = if (palette.isHover2D) palette.eyebrowColor else palette.textSecondary,
+                letterSpacing = if (palette.isHover2D) 1.2.sp else 0.7.sp
             )
             Spacer(Modifier.height(10.dp))
             Text(
@@ -2006,9 +2301,13 @@ fun BarChart(values: List<Float>) {
         }
     }
     val barBrush = remember(palette) {
-        Brush.verticalGradient(listOf(palette.pureWhite, palette.accentOrange))
+        if (palette.isHover2D) {
+            Brush.verticalGradient(listOf(palette.orbHighlight, palette.orbMid, palette.orbDeep))
+        } else {
+            Brush.verticalGradient(listOf(palette.pureWhite, palette.accentOrange))
+        }
     }
-    val trackColor = Color.White.copy(alpha = 0.12f)
+    val trackColor = if (palette.isHover2D) palette.cardSurfaceElevated else Color.White.copy(alpha = 0.12f)
     Canvas(Modifier.fillMaxWidth().height(140.dp).padding(top = 12.dp)) {
         if (animatedValues.isNotEmpty()) {
             val slot = size.width / animatedValues.size
@@ -2049,8 +2348,16 @@ fun Heatmap(habit: Habit, lookup: Map<Pair<Long, Long>, Int>, today: LocalDate, 
                         val color = when {
                             status == 1 -> Color(0xFF52D17A)
                             status == 2 -> Color(0xFFE56B6B)
-                            !scheduled(habit, day) -> if (onGlass) Color.White.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surface
-                            else -> if (onGlass) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant
+                            !scheduled(habit, day) -> when {
+                                onGlass && palette.isHover2D -> palette.cardSurfaceCalm
+                                onGlass -> Color.White.copy(alpha = 0.06f)
+                                else -> MaterialTheme.colorScheme.surface
+                            }
+                            else -> when {
+                                onGlass && palette.isHover2D -> palette.cardSurfaceElevated
+                                onGlass -> Color.White.copy(alpha = 0.22f)
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            }
                         }
                         Box(Modifier.size(24.dp).background(color, RoundedCornerShape(6.dp)))
                     }
