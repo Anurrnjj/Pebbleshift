@@ -1,82 +1,343 @@
 package com.example.habitflow.ui
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Shared building blocks keep the visual language consistent across screens. */
-@Composable fun SectionLabel(text: String) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
-        letterSpacing = 1.1.sp, color = MaterialTheme.colorScheme.primary)
+/** Shared Liquid Glass building blocks keep every screen and sheet consistent. */
+
+@Composable
+fun SectionLabel(text: String, color: Color = PebbleTheme.palette.textSecondary) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.2.sp,
+        color = color
+    )
 }
 
-@Composable fun ScreenHeading(eyebrow: String, title: String, subtitle: String? = null) {
+@Composable
+fun ScreenHeading(eyebrow: String, title: String, subtitle: String? = null) {
+    val palette = PebbleTheme.palette
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        SectionLabel(eyebrow)
-        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable fun EmptyState(title: String, description: String, symbol: String = "✦") {
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 28.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                Text(symbol, color = MaterialTheme.colorScheme.primary, fontSize = 22.sp)
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(6.dp))
-            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        SectionLabel(eyebrow, color = palette.accentAmber.copy(alpha = 0.92f))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.4).sp,
+            color = palette.textPrimary
+        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary
+            )
         }
     }
 }
 
-@Composable fun AccentPanel(content: @Composable ColumnScope.() -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(scheme.primaryContainer, scheme.surfaceVariant)), RoundedCornerShape(26.dp)).padding(20.dp), content = content)
-}
-
-/** An expandable capsule: the row may grow for long labels or larger font sizes. */
-@Composable fun PebblePill(
-    color: Color,
+@Composable
+fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(28.dp),
+    smoked: Boolean = true,
     onClick: (() -> Unit)? = null,
-    content: @Composable () -> Unit
+    enabled: Boolean = true,
+    borderBrush: Brush = PebbleTheme.palette.glassBorder,
+    content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(50)
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .18f))
+    val palette = PebbleTheme.palette
+    val fill = if (smoked) palette.glassSmokedFill else palette.glassFill
+    val border = BorderStroke(1.dp, borderBrush)
+    val inner: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(fill, shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.11f), Color.Transparent)
+                    ),
+                    shape
+                ),
+            content = content
+        )
+    }
     if (onClick != null) {
         Surface(
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier.fillMaxWidth(),
-            color = color,
-            contentColor = MaterialTheme.colorScheme.onSurface,
             shape = shape,
+            color = Color.Transparent,
+            contentColor = palette.textPrimary,
             border = border,
-            content = content
+            modifier = modifier.fillMaxWidth(),
+            content = inner
         )
     } else {
         Surface(
-            modifier = modifier.fillMaxWidth(),
-            color = color,
-            contentColor = MaterialTheme.colorScheme.onSurface,
             shape = shape,
+            color = Color.Transparent,
+            contentColor = palette.textPrimary,
             border = border,
+            modifier = modifier.fillMaxWidth(),
+            content = inner
+        )
+    }
+}
+
+@Composable
+fun LiquidGlassIconCircle(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    iconSize: Dp = 20.dp,
+    solidBlack: Boolean = false,
+    badgeDot: Boolean = false
+) {
+    val palette = PebbleTheme.palette
+    Box(modifier = modifier.size(size)) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = if (solidBlack) palette.obsidian else Color.Transparent,
+            contentColor = palette.pureWhite,
+            border = BorderStroke(1.dp, if (solidBlack) palette.glassSubtleBorder else palette.glassBorder),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = if (solidBlack) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxSize().background(palette.glassFill, CircleShape)
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = contentDescription, tint = palette.pureWhite, modifier = Modifier.size(iconSize))
+            }
+        }
+        if (badgeDot) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(2.dp)
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(palette.badgeYellow)
+            )
+        }
+    }
+}
+
+@Composable
+fun LiquidGlassPill(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    val palette = PebbleTheme.palette
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) palette.obsidian else Color.Transparent,
+        label = "glass pill background"
+    )
+    val shape = RoundedCornerShape(50)
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = shape,
+        color = bgColor,
+        contentColor = palette.pureWhite,
+        border = BorderStroke(
+            width = 1.dp,
+            brush = if (selected) palette.accentRimBorder else palette.glassBorder
+        ),
+        shadowElevation = if (selected) 3.dp else 0.dp,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .then(if (selected) Modifier else Modifier.background(palette.glassFill, shape))
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
             content = content
         )
     }
+}
+
+/**
+ * Stacked translucent glass peek cards behind a rounded hero card, inspired by layered glass decks.
+ */
+@Composable
+fun StackedGlassDeck(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 30.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val palette = PebbleTheme.palette
+    val mainShape = RoundedCornerShape(cornerRadius)
+    Box(modifier = modifier.fillMaxWidth()) {
+        // Backmost peek layer
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth(0.78f)
+                .height(26.dp)
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.24f), Color.Transparent)
+                    )
+                )
+        )
+        // Middle peek layer
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 7.dp)
+                .fillMaxWidth(0.90f)
+                .height(26.dp)
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = if (palette.isDark) 0.22f else 0.36f), Color.Transparent)
+                    )
+                )
+        )
+        // Foreground hero card
+        Surface(
+            shape = mainShape,
+            color = Color.Transparent,
+            contentColor = palette.textPrimary,
+            border = BorderStroke(1.dp, palette.glassBorder),
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.glassSmokedFill, mainShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.14f), Color.Transparent)
+                        ),
+                        mainShape
+                    )
+                    .padding(20.dp),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+fun BlackActionPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    val palette = PebbleTheme.palette
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = if (enabled) palette.obsidian else palette.obsidian.copy(alpha = 0.45f),
+        contentColor = if (enabled) palette.pureWhite else palette.pureWhite.copy(alpha = 0.5f),
+        border = BorderStroke(1.dp, if (enabled) palette.accentRimBorder else palette.glassSubtleBorder),
+        shadowElevation = if (enabled) 4.dp else 0.dp,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            content = content
+        )
+    }
+}
+
+@Composable
+fun EmptyState(title: String, description: String, symbol: String = "✦") {
+    val palette = PebbleTheme.palette
+    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = palette.obsidian,
+                border = BorderStroke(1.dp, palette.accentRimBorder),
+                modifier = Modifier.size(50.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(symbol, color = palette.pureWhite, fontSize = 21.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                color = palette.textPrimary
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+fun AccentPanel(content: @Composable ColumnScope.() -> Unit) {
+    StackedGlassDeck(content = content)
+}
+
+@Composable
+fun pebbleSwitchColors(): SwitchColors {
+    val palette = PebbleTheme.palette
+    return SwitchDefaults.colors(
+        checkedThumbColor = palette.pureWhite,
+        checkedTrackColor = palette.obsidian,
+        checkedBorderColor = palette.accentOrange.copy(alpha = 0.7f),
+        uncheckedThumbColor = palette.pureWhite.copy(alpha = 0.88f),
+        uncheckedTrackColor = Color.White.copy(alpha = 0.18f),
+        uncheckedBorderColor = Color.White.copy(alpha = 0.34f)
+    )
 }

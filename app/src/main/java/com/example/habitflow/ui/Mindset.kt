@@ -1,7 +1,12 @@
 package com.example.habitflow.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,8 +15,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,10 +68,22 @@ private val upcomingMindsetSections = listOf(
     )
 )
 
-@Composable fun MindsetScreen() {
+@Composable
+fun MindsetScreen() {
+    val palette = PebbleTheme.palette
+    val pulseTransition = rememberInfiniteTransition(label = "mindset sparkle")
+    val sparkleScale by pulseTransition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sparkle scale"
+    )
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "mindset-title", contentType = "title") {
@@ -75,79 +95,89 @@ private val upcomingMindsetSections = listOf(
         }
 
         item(key = "mindset-coming-soon", contentType = "hero") {
-            AccentPanel {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primary
+            Box(Modifier.animateItem()) {
+                AccentPanel {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = palette.obsidian,
+                            border = BorderStroke(1.dp, palette.accentRimBorder)
                         ) {
-                            Icon(
-                                Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                "COMING SOON",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = palette.accentAmber,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .graphicsLayer { scaleX = sparkleScale; scaleY = sparkleScale }
+                                )
+                                Text(
+                                    "COMING SOON",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.pureWhite
+                                )
+                            }
                         }
                     }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "Your habit mindset library is on the way",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Soon this space will feature curated Atomic Habits quotes, practical tips & tricks, step-by-step laws, and daily mindset reminders.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textSecondary
+                    )
                 }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    "Your habit mindset library is on the way",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Soon this space will feature curated Atomic Habits quotes, practical tips & tricks, step-by-step laws, and daily mindset reminders.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
 
         item(key = "mindset-upcoming-heading", contentType = "heading") {
-            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SectionLabel("What's planned")
-                Text("Inside Mindset", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Column(Modifier.padding(top = 4.dp).animateItem(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionLabel("What's planned", color = palette.accentAmber)
+                Text(
+                    "Inside Mindset",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
             }
         }
 
         items(upcomingMindsetSections, key = { it.category.name }, contentType = { "preview" }) { section ->
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(24.dp), smoked = true) {
                 Row(
                     Modifier.padding(16.dp),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Box(
-                        Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = palette.obsidian,
+                        border = BorderStroke(1.dp, palette.accentRimBorder),
+                        modifier = Modifier.size(44.dp)
                     ) {
-                        Icon(
-                            section.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                section.icon,
+                                contentDescription = null,
+                                tint = palette.accentOrange,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
@@ -155,23 +185,30 @@ private val upcomingMindsetSections = listOf(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(section.category.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                section.category.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
+                            )
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.background.copy(alpha = 0.75f)
+                                color = Color.White.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, palette.glassSubtleBorder)
                             ) {
                                 Text(
                                     "Soon",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.pureWhite,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                                 )
                             }
                         }
                         Text(
                             section.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = palette.textSecondary
                         )
                     }
                 }
@@ -179,11 +216,13 @@ private val upcomingMindsetSections = listOf(
         }
 
         item(key = "mindset-footer", contentType = "empty") {
-            EmptyState(
-                title = "Data & daily feed coming soon",
-                description = "Quotes, tips, tricks, and actionable steps will appear here once added.",
-                symbol = "✦"
-            )
+            Box(Modifier.animateItem()) {
+                EmptyState(
+                    title = "Data & daily feed coming soon",
+                    description = "Quotes, tips, tricks, and actionable steps will appear here once added.",
+                    symbol = "✦"
+                )
+            }
         }
     }
 }

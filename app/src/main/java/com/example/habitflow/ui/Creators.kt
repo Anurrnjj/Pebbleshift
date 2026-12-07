@@ -2,6 +2,17 @@ package com.example.habitflow.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -43,9 +54,9 @@ import kotlinx.coroutines.delay
 import java.time.*
 import java.time.format.DateTimeFormatter
 
-private val AmberAccent = Color(0xFFE5A93B)
-private val CoralAccent = Color(0xFFE07A5F)
-private val PlumAccent = Color(0xFF9B6B9E)
+private val GoldUnderline = Color(0xFFFFD166)
+private val WhiteUnderline = Color(0xFFFFFFFF)
+private val PeachUnderline = Color(0xFFFFB5A7)
 
 private data class BlankSegment(
     val prefix: String,
@@ -61,9 +72,10 @@ private fun UnderlinedSentence(
     activeStep: Int,
     onStepClick: (Int) -> Unit
 ) {
-    val activeTextColor = MaterialTheme.colorScheme.onBackground
-    val filledMutedColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-    val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val palette = PebbleTheme.palette
+    val activeTextColor = palette.pureWhite
+    val filledMutedColor = palette.pureWhite.copy(alpha = 0.88f)
+    val placeholderColor = palette.pureWhite.copy(alpha = 0.50f)
 
     val (annotated, ranges) = remember(segments, activeStep, activeTextColor, filledMutedColor, placeholderColor) {
         val list = mutableListOf<Pair<IntRange, Int>>()
@@ -78,7 +90,7 @@ private fun UnderlinedSentence(
                     seg.stepIndex == activeStep -> placeholderColor
                     else -> activeTextColor.copy(alpha = 0.72f)
                 }
-                val weight = if (seg.value.isNotBlank()) FontWeight.Medium else FontWeight.Normal
+                val weight = if (seg.value.isNotBlank()) FontWeight.Bold else FontWeight.Normal
                 withStyle(SpanStyle(color = color, fontWeight = weight)) { append(display) }
                 val end = length - 1
                 if (end >= start) list.add((start..end) to seg.stepIndex)
@@ -93,7 +105,7 @@ private fun UnderlinedSentence(
         text = annotated,
         style = MaterialTheme.typography.headlineSmall.copy(
             fontSize = 25.sp,
-            lineHeight = 35.sp,
+            lineHeight = 36.sp,
             fontWeight = FontWeight.Normal
         ),
         onTextLayout = { layoutResult = it },
@@ -101,7 +113,7 @@ private fun UnderlinedSentence(
             .fillMaxWidth()
             .drawBehind {
                 val layout = layoutResult ?: return@drawBehind
-                val stroke = 2.dp.toPx()
+                val stroke = 2.2.dp.toPx()
                 val yOffset = 1.dp.toPx()
                 ranges.forEachIndexed { idx, (range, _) ->
                     val accent = segments[idx].accent
@@ -141,22 +153,13 @@ private fun CreatorSuggestionPill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
-        ),
-        shadowElevation = if (selected) 0.dp else 1.dp
-    ) {
+    val palette = PebbleTheme.palette
+    LiquidGlassPill(selected = selected, onClick = onClick) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp)
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = palette.pureWhite
         )
     }
 }
@@ -169,16 +172,17 @@ private fun CreatorBottomInputBar(
     canProceed: Boolean,
     onNext: () -> Unit
 ) {
+    val palette = PebbleTheme.palette
     Column(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(palette.dockBlack)
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(2.dp)
-                .background(Brush.horizontalGradient(listOf(AmberAccent, CoralAccent, PlumAccent)))
+                .background(Brush.horizontalGradient(listOf(GoldUnderline, palette.accentOrange, palette.accentRed)))
         )
         Row(
             Modifier
@@ -192,15 +196,15 @@ private fun CreatorBottomInputBar(
                     Text(
                         placeholder,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                        color = palette.textMuted
                     )
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.pureWhite),
+                    cursorBrush = SolidColor(palette.accentOrange),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { if (canProceed) onNext() }),
                     modifier = Modifier.fillMaxWidth()
@@ -210,8 +214,8 @@ private fun CreatorBottomInputBar(
                 onClick = onNext,
                 enabled = canProceed,
                 shape = CircleShape,
-                color = if (canProceed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = if (canProceed) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                color = if (canProceed) palette.pureWhite else Color.White.copy(alpha = 0.14f),
+                contentColor = if (canProceed) palette.obsidian else palette.pureWhite.copy(alpha = 0.45f),
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -220,6 +224,24 @@ private fun CreatorBottomInputBar(
             }
         }
     }
+}
+
+@Composable
+private fun creatorFieldColors(): TextFieldColors {
+    val palette = PebbleTheme.palette
+    return OutlinedTextFieldDefaults.colors(
+        focusedTextColor = palette.pureWhite,
+        unfocusedTextColor = palette.pureWhite,
+        focusedContainerColor = Color(0xFF160A08).copy(alpha = 0.45f),
+        unfocusedContainerColor = Color(0xFF160A08).copy(alpha = 0.30f),
+        focusedBorderColor = palette.pureWhite,
+        unfocusedBorderColor = Color.White.copy(alpha = 0.34f),
+        focusedLabelColor = palette.accentAmber,
+        unfocusedLabelColor = palette.textSecondary,
+        focusedPlaceholderColor = palette.textMuted,
+        unfocusedPlaceholderColor = palette.textMuted,
+        cursorColor = palette.accentAmber
+    )
 }
 
 private data class CreatorHabitHint(val emoji: String, val label: String)
@@ -253,12 +275,14 @@ private val identityCreatorHints = listOf(
 )
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun HabitCreatorScreen(
+@Composable
+fun HabitCreatorScreen(
     existing: Habit?,
     onDismiss: () -> Unit,
     onSave: (Habit) -> Unit,
     onDelete: (Habit) -> Unit
 ) {
+    val palette = PebbleTheme.palette
     var step by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var cue by remember { mutableStateOf(existing?.cue ?: "") }
@@ -284,9 +308,19 @@ private val identityCreatorHints = listOf(
         if (step > 0) step-- else onDismiss()
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.screenGradient)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(palette.ambientGlow, Color.Transparent),
+                        center = Offset(size.width * 0.25f, size.height * 0.08f),
+                        radius = size.width * 0.90f
+                    )
+                )
+            }
     ) {
         Column(
             Modifier
@@ -295,7 +329,6 @@ private val identityCreatorHints = listOf(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // Top Header
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -303,18 +336,15 @@ private val identityCreatorHints = listOf(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (step > 0) {
-                        Surface(
-                            onClick = { step-- },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(18.dp))
-                            }
-                        }
+                        LiquidGlassIconCircle(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                            onClick = { step-- }
+                        )
                     }
                     Text(
                         when {
@@ -323,159 +353,166 @@ private val identityCreatorHints = listOf(
                             else -> "SCHEDULE & REMINDERS"
                         },
                         style = MaterialTheme.typography.labelLarge,
-                        letterSpacing = 0.8.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
+                        letterSpacing = 1.0.sp,
+                        color = palette.textSecondary,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                Surface(
-                    onClick = onDismiss,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Close", modifier = Modifier.size(20.dp))
-                    }
-                }
+                LiquidGlassIconCircle(
+                    icon = Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Close",
+                    size = 36.dp,
+                    iconSize = 20.dp,
+                    onClick = onDismiss
+                )
             }
 
-            if (step < 3) {
-                val segments = listOf(
-                    BlankSegment("I will ", name, "habit", AmberAccent, 0),
-                    BlankSegment(", ", cue, "time/location", CoralAccent, 1),
-                    BlankSegment(" so that I can become ", identity, "type of person I want to be", PlumAccent, 2)
-                )
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 22.dp)
-                            .padding(bottom = 84.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
-                        UnderlinedSentence(
-                            segments = segments,
-                            activeStep = step,
-                            onStepClick = { target ->
-                                if (target == 0 || name.isNotBlank()) step = target
-                            }
+            AnimatedContent(
+                targetState = step < 3,
+                transitionSpec = {
+                    val forward = !targetState // false means entering step 3
+                    (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(220)))
+                        .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
+                        .using(SizeTransform(clip = false))
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                label = "habit creator stage"
+            ) { sentenceStage ->
+                if (sentenceStage) {
+                    Column(Modifier.fillMaxSize()) {
+                        val segments = listOf(
+                            BlankSegment("I will ", name, "habit", GoldUnderline, 0),
+                            BlankSegment(", ", cue, "time/location", WhiteUnderline, 1),
+                            BlankSegment(" so that I can become ", identity, "type of person I want to be", PeachUnderline, 2)
                         )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 22.dp)
+                                    .padding(bottom = 84.dp),
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                            ) {
+                                UnderlinedSentence(
+                                    segments = segments,
+                                    activeStep = step,
+                                    onStepClick = { target ->
+                                        if (target == 0 || name.isNotBlank()) step = target
+                                    }
+                                )
 
-                        AnimatedContent(targetState = step, label = "habit step") { currentStep ->
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Text(
-                                    when (currentStep) {
-                                        0 -> "What's the two-minute version of what you want to do?"
-                                        1 -> "When and where will you do it?"
-                                        else -> "Who is the type of person you want to become?"
+                                AnimatedContent(
+                                    targetState = step,
+                                    transitionSpec = {
+                                        val forward = targetState > initialState
+                                        (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(200)))
+                                            .togetherWith(slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(150)))
+                                            .using(SizeTransform(clip = false))
                                     },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
-                                Text(
-                                    "Select from below or type your own",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    when (currentStep) {
-                                        0 -> habitCreatorHints.forEach { hint ->
-                                            CreatorSuggestionPill(
-                                                text = hint.label,
-                                                selected = name.trim().equals(hint.label, ignoreCase = true),
-                                                onClick = {
-                                                    if (name.trim().equals(hint.label, ignoreCase = true)) {
-                                                        name = ""
-                                                    } else {
-                                                        name = hint.label
-                                                        if (emoji in hintEmojis) emoji = hint.emoji
-                                                    }
+                                    label = "habit step"
+                                ) { currentStep ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        Text(
+                                            when (currentStep) {
+                                                0 -> "What's the two-minute version of what you want to do?"
+                                                1 -> "When and where will you do it?"
+                                                else -> "Who is the type of person you want to become?"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.textPrimary
+                                        )
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.20f))
+                                        Text(
+                                            "Select from below or type your own",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = palette.textSecondary
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            when (currentStep) {
+                                                0 -> habitCreatorHints.forEach { hint ->
+                                                    CreatorSuggestionPill(
+                                                        text = hint.label,
+                                                        selected = name.trim().equals(hint.label, ignoreCase = true),
+                                                        onClick = {
+                                                            if (name.trim().equals(hint.label, ignoreCase = true)) {
+                                                                name = ""
+                                                            } else {
+                                                                name = hint.label
+                                                                if (emoji in hintEmojis) emoji = hint.emoji
+                                                            }
+                                                        }
+                                                    )
                                                 }
-                                            )
-                                        }
-                                        1 -> cueCreatorHints.forEach { option ->
-                                            CreatorSuggestionPill(
-                                                text = option,
-                                                selected = cue.trim().equals(option, ignoreCase = true),
-                                                onClick = { cue = if (cue.trim().equals(option, ignoreCase = true)) "" else option }
-                                            )
-                                        }
-                                        else -> identityCreatorHints.forEach { option ->
-                                            CreatorSuggestionPill(
-                                                text = option,
-                                                selected = identity.trim().equals(option, ignoreCase = true),
-                                                onClick = { identity = if (identity.trim().equals(option, ignoreCase = true)) "" else option }
-                                            )
+                                                1 -> cueCreatorHints.forEach { option ->
+                                                    CreatorSuggestionPill(
+                                                        text = option,
+                                                        selected = cue.trim().equals(option, ignoreCase = true),
+                                                        onClick = { cue = if (cue.trim().equals(option, ignoreCase = true)) "" else option }
+                                                    )
+                                                }
+                                                else -> identityCreatorHints.forEach { option ->
+                                                    CreatorSuggestionPill(
+                                                        text = option,
+                                                        selected = identity.trim().equals(option, ignoreCase = true),
+                                                        onClick = { identity = if (identity.trim().equals(option, ignoreCase = true)) "" else option }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    // Help "?" button
-                    Surface(
-                        onClick = { showHelp = true },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 18.dp, bottom = 14.dp)
-                            .size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.QuestionMark, contentDescription = "Atomic Habits tip", modifier = Modifier.size(18.dp))
+                            LiquidGlassIconCircle(
+                                icon = Icons.Default.QuestionMark,
+                                contentDescription = "Atomic Habits tip",
+                                size = 40.dp,
+                                iconSize = 18.dp,
+                                onClick = { showHelp = true },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 18.dp, bottom = 14.dp)
+                            )
                         }
-                    }
-                }
 
-                CreatorBottomInputBar(
-                    value = when (step) { 0 -> name; 1 -> cue; else -> identity },
-                    onValueChange = {
-                        when (step) {
-                            0 -> name = it
-                            1 -> cue = it
-                            else -> identity = it
-                        }
-                    },
-                    placeholder = when (step) { 0 -> "habit"; 1 -> "time/location"; else -> "type of person I want to be" },
-                    canProceed = step != 0 || name.isNotBlank(),
-                    onNext = {
-                        if (step < 3 && (step != 0 || name.isNotBlank())) step++
+                        CreatorBottomInputBar(
+                            value = when (step) { 0 -> name; 1 -> cue; else -> identity },
+                            onValueChange = {
+                                when (step) {
+                                    0 -> name = it
+                                    1 -> cue = it
+                                    else -> identity = it
+                                }
+                            },
+                            placeholder = when (step) { 0 -> "habit"; 1 -> "time/location"; else -> "type of person I want to be" },
+                            canProceed = step != 0 || name.isNotBlank(),
+                            onNext = {
+                                if (step < 3 && (step != 0 || name.isNotBlank())) step++
+                            }
+                        )
                     }
-                )
-            } else {
-                // Step 3: Schedule, Start Date & 12h Reminders Page
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                        modifier = Modifier.fillMaxWidth()
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp)
+                            .padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Surface(
                                 onClick = { pickEmoji = !pickEmoji },
                                 shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                                color = palette.obsidian,
+                                border = BorderStroke(1.dp, palette.accentRimBorder)
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(emoji.ifBlank { "🌱" }, fontSize = 26.sp)
-                                    Text("Icon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text("Icon", style = MaterialTheme.typography.labelSmall, color = palette.accentAmber)
                                 }
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -485,19 +522,31 @@ private val identityCreatorHints = listOf(
                                     if (cue.isNotBlank()) append(", ${cue.trim()}")
                                     if (identity.isNotBlank()) append(" so that I can become ${identity.trim()}")
                                 }
-                                Text(summary, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                Text("Tap Back above to edit sentence", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(summary, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                                Text("Tap Back above to edit sentence", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                             }
                         }
                     }
 
-                    if (pickEmoji) {
-                        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)) {
+                    AnimatedVisibility(
+                        visible = pickEmoji,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(emoji, { emoji = it }, Modifier.fillMaxWidth(), label = { Text("Or enter any emoji") }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                                OutlinedTextField(
+                                    value = emoji,
+                                    onValueChange = { emoji = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Or enter any emoji") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = creatorFieldColors()
+                                )
                                 Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     emojiGroups.forEach { (group, symbols) ->
-                                        Text(group, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                        Text(group, style = MaterialTheme.typography.labelLarge, color = palette.accentAmber)
                                         FlowRow {
                                             symbols.split(" ").forEach { symbol ->
                                                 TextButton(onClick = { emoji = symbol; pickEmoji = false }, contentPadding = PaddingValues(4.dp)) {
@@ -511,82 +560,107 @@ private val identityCreatorHints = listOf(
                         }
                     }
 
-                    // Repeat days
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Repeat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(onClick = { mask = 127 }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Daily") }
-                                    TextButton(onClick = { mask = 31 }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Weekdays") }
+                                Text("Repeat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    LiquidGlassPill(
+                                        selected = mask == 127,
+                                        onClick = { mask = 127 },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("Daily", style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
+                                    }
+                                    LiquidGlassPill(
+                                        selected = mask == 31,
+                                        onClick = { mask = 31 },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("Weekdays", style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
+                                    }
                                 }
                             }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, day ->
-                                    FilterChip(selected = mask and (1 shl i) != 0, onClick = { mask = mask xor (1 shl i) }, label = { Text(day) })
+                                    val selected = mask and (1 shl i) != 0
+                                    LiquidGlassPill(
+                                        selected = selected,
+                                        onClick = { mask = mask xor (1 shl i) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(day, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = palette.pureWhite)
+                                    }
                                 }
                             }
                             Text(
                                 when (mask) { 0 -> "Select at least one day"; 127 -> "Every day"; 31 -> "Monday – Friday"; else -> "Selected days" },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (mask == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (mask == 0) Color(0xFFFFB4AE) else palette.textSecondary
                             )
                         }
                     }
 
-                    // Start Date
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Event, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Event, null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("Start date", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                    Text(startDate.format(dateFormatter), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    Text("Start date", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                                    Text(startDate.format(dateFormatter), style = MaterialTheme.typography.bodySmall, color = palette.accentAmber)
                                 }
                             }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item(key = "start-today") {
                                     val t = LocalDate.now()
-                                    FilterChip(selected = startDate == t, onClick = { startDate = t }, label = { Text("Today") })
+                                    LiquidGlassPill(selected = startDate == t, onClick = { startDate = t }) {
+                                        Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                                 item(key = "start-tmw") {
                                     val t = LocalDate.now().plusDays(1)
-                                    FilterChip(selected = startDate == t, onClick = { startDate = t }, label = { Text("Tomorrow") })
+                                    LiquidGlassPill(selected = startDate == t, onClick = { startDate = t }) {
+                                        Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                                 item(key = "start-pick") {
-                                    FilterChip(selected = false, onClick = { pickDate = true }, label = { Text("Pick date") })
+                                    LiquidGlassPill(selected = false, onClick = { pickDate = true }) {
+                                        Text("Pick date", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // 12h Reminder Time
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Notifications, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Notifications, null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("Reminder", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("Reminder", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                                     Text(
                                         minutes?.let { LocalTime.of(it / 60, it % 60).format(timeFormatter) } ?: "No reminder",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (minutes != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (minutes != null) palette.accentAmber else palette.textSecondary
                                     )
                                 }
                                 TextButton(onClick = { pickTime = true }) {
-                                    Text(if (minutes != null) "Change" else "Pick time")
+                                    Text(if (minutes != null) "Change" else "Pick time", color = palette.pureWhite)
                                 }
-                                if (minutes != null) TextButton(onClick = { minutes = null }) { Text("Clear") }
+                                if (minutes != null) TextButton(onClick = { minutes = null }) {
+                                    Text("Clear", color = palette.textSecondary)
+                                }
                             }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(reminderPresets, key = { it.first }) { (mins, label) ->
-                                    FilterChip(
+                                    LiquidGlassPill(
                                         selected = minutes == mins,
-                                        onClick = { minutes = if (minutes == mins) null else mins },
-                                        label = { Text(label) }
-                                    )
+                                        onClick = { minutes = if (minutes == mins) null else mins }
+                                    ) {
+                                        Text(label, style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                             }
                         }
@@ -598,10 +672,11 @@ private val identityCreatorHints = listOf(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Extra note (optional)") },
                         placeholder = { Text("Any helpful cue or detail") },
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(18.dp),
+                        colors = creatorFieldColors()
                     )
 
-                    Button(
+                    BlackActionPill(
                         onClick = {
                             onSave(
                                 (existing ?: Habit(name = "")).copy(
@@ -617,16 +692,20 @@ private val identityCreatorHints = listOf(
                             )
                         },
                         enabled = name.isNotBlank() && mask != 0,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                        modifier = Modifier.fillMaxWidth().height(54.dp)
                     ) {
-                        Text(if (existing == null) "Create habit" else "Save changes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (existing == null) "Create habit" else "Save changes",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
 
                     if (existing != null) {
                         TextButton(onClick = { onDelete(existing) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                            Text("Delete habit", color = MaterialTheme.colorScheme.error)
+                            Text("Delete habit", color = Color(0xFFFFB4AE), fontWeight = FontWeight.SemiBold)
                         }
+                    }
                     }
                 }
             }
@@ -684,10 +763,12 @@ private val taskCreatorHints = listOf(
     "pick up groceries"
 )
 
-@Composable fun TaskCreatorScreen(
+@Composable
+fun TaskCreatorScreen(
     onDismiss: () -> Unit,
     onSave: (Task) -> Unit
 ) {
+    val palette = PebbleTheme.palette
     var step by remember { mutableIntStateOf(0) }
     var title by remember { mutableStateOf("") }
     var due by remember { mutableStateOf<Long?>(null) }
@@ -725,9 +806,19 @@ private val taskCreatorHints = listOf(
         if (step > 0) step-- else onDismiss()
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.screenGradient)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(palette.ambientGlow, Color.Transparent),
+                        center = Offset(size.width * 0.25f, size.height * 0.08f),
+                        radius = size.width * 0.90f
+                    )
+                )
+            }
     ) {
         Column(
             Modifier
@@ -743,190 +834,192 @@ private val taskCreatorHints = listOf(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (step > 0) {
-                        Surface(
-                            onClick = { step-- },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(18.dp))
-                            }
-                        }
+                        LiquidGlassIconCircle(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                            onClick = { step-- }
+                        )
                     }
                     Text(
                         if (step == 0) "DEFINE YOUR TASK" else "DATE, TIME & REMINDERS",
                         style = MaterialTheme.typography.labelLarge,
-                        letterSpacing = 0.8.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
+                        letterSpacing = 1.0.sp,
+                        color = palette.textSecondary,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                Surface(
-                    onClick = onDismiss,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Close", modifier = Modifier.size(20.dp))
-                    }
-                }
+                LiquidGlassIconCircle(
+                    icon = Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Close",
+                    size = 36.dp,
+                    iconSize = 20.dp,
+                    onClick = onDismiss
+                )
             }
 
-            if (step == 0) {
-                val segments = listOf(
-                    BlankSegment("I need to ", title, "task", AmberAccent, 0),
-                    BlankSegment(", due ", format(due) ?: "", "date & time", CoralAccent, 1),
-                    BlankSegment(", remind ", format(reminder) ?: "", "reminder", PlumAccent, 1)
-                )
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(220)))
+                        .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
+                        .using(SizeTransform(clip = false))
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                label = "task creator stage"
+            ) { currentStep ->
+                if (currentStep == 0) {
+                    Column(Modifier.fillMaxSize()) {
+                        val segments = listOf(
+                            BlankSegment("I need to ", title, "task", GoldUnderline, 0),
+                            BlankSegment(", due ", format(due) ?: "", "date & time", WhiteUnderline, 1),
+                            BlankSegment(", remind ", format(reminder) ?: "", "reminder", PeachUnderline, 1)
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 22.dp)
+                                    .padding(bottom = 84.dp),
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                            ) {
+                                UnderlinedSentence(
+                                    segments = segments,
+                                    activeStep = 0,
+                                    onStepClick = { target ->
+                                        if (target == 1 && title.isNotBlank()) step = 1
+                                    }
+                                )
+                                Text(
+                                    "What's one clear next action you want to get done?",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.20f))
+                                Text(
+                                    "Select from below or type your own",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.textSecondary
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    taskCreatorHints.forEach { hint ->
+                                        CreatorSuggestionPill(
+                                            text = hint,
+                                            selected = title.trim().equals(hint, ignoreCase = true),
+                                            onClick = { title = if (title.trim().equals(hint, ignoreCase = true)) "" else hint }
+                                        )
+                                    }
+                                }
+                            }
+
+                            LiquidGlassIconCircle(
+                                icon = Icons.Default.QuestionMark,
+                                contentDescription = "Task tip",
+                                size = 40.dp,
+                                iconSize = 18.dp,
+                                onClick = { showHelp = true },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 18.dp, bottom = 14.dp)
+                            )
+                        }
+
+                        CreatorBottomInputBar(
+                            value = title,
+                            onValueChange = { title = it },
+                            placeholder = "task",
+                            canProceed = title.isNotBlank(),
+                            onNext = { if (title.isNotBlank()) step = 1 }
+                        )
+                    }
+                } else {
                     Column(
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 22.dp)
-                            .padding(bottom = 84.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                            .padding(horizontal = 18.dp)
+                            .padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        UnderlinedSentence(
-                            segments = segments,
-                            activeStep = 0,
-                            onStepClick = { target ->
-                                if (target == 1 && title.isNotBlank()) step = 1
-                            }
-                        )
-                        Text(
-                            "What's one clear next action you want to get done?",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
-                        Text(
-                            "Select from below or type your own",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            taskCreatorHints.forEach { hint ->
-                                CreatorSuggestionPill(
-                                    text = hint,
-                                    selected = title.trim().equals(hint, ignoreCase = true),
-                                    onClick = { title = if (title.trim().equals(hint, ignoreCase = true)) "" else hint }
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        onClick = { showHelp = true },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 18.dp, bottom = 14.dp)
-                            .size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.QuestionMark, contentDescription = "Task tip", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-
-                CreatorBottomInputBar(
-                    value = title,
-                    onValueChange = { title = it },
-                    placeholder = "task",
-                    canProceed = title.isNotBlank(),
-                    onNext = { if (title.isNotBlank()) step = 1 }
-                )
-            } else {
-                // Step 1: Due Date, Time & 12h Reminders Page
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("I need to ${title.trim()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Tap Back above to edit task title", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("I need to ${title.trim()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                            Text("Tap Back above to edit task title", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                         }
                     }
 
-                    // Due Date & Time
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Event, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Event, null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("Due date & time", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("Due date & time", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                                     Text(
                                         format(due) ?: "Optional deadline",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (due != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (due != null) palette.accentAmber else palette.textSecondary
                                     )
                                 }
-                                if (due != null) TextButton(onClick = { due = null }) { Text("Clear") }
+                                if (due != null) TextButton(onClick = { due = null }) { Text("Clear", color = palette.textSecondary) }
                             }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item(key = "due-today") {
-                                    FilterChip(selected = false, onClick = { due = withDate(due, LocalDate.now(), 20) }, label = { Text("Today") })
+                                    LiquidGlassPill(selected = false, onClick = { due = withDate(due, LocalDate.now(), 20) }) {
+                                        Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                                 item(key = "due-tmw") {
-                                    FilterChip(selected = false, onClick = { due = withDate(due, LocalDate.now().plusDays(1), 9) }, label = { Text("Tomorrow") })
+                                    LiquidGlassPill(selected = false, onClick = { due = withDate(due, LocalDate.now().plusDays(1), 9) }) {
+                                        Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                                 item(key = "due-1h") {
-                                    FilterChip(selected = false, onClick = { due = System.currentTimeMillis() + 3_600_000L }, label = { Text("In 1 hour") })
+                                    LiquidGlassPill(selected = false, onClick = { due = System.currentTimeMillis() + 3_600_000L }) {
+                                        Text("In 1 hour", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                                 item(key = "due-tmw-pm") {
-                                    FilterChip(selected = false, onClick = { due = tomorrowAt(18) }, label = { Text("Tomorrow 6 PM") })
+                                    LiquidGlassPill(selected = false, onClick = { due = tomorrowAt(18) }) {
+                                        Text("Tomorrow 6 PM", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(onClick = { pickDueDate = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Event, null, modifier = Modifier.size(16.dp))
+                                LiquidGlassPill(selected = false, onClick = { pickDueDate = true }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Event, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Pick date")
+                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
-                                OutlinedButton(onClick = { pickDueTime = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Schedule, null, modifier = Modifier.size(16.dp))
+                                LiquidGlassPill(selected = false, onClick = { pickDueTime = true }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Schedule, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Pick time")
+                                    Text("Pick time", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                             }
                         }
                     }
 
-                    // Reminder
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Notifications, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Notifications, null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("Reminder", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("Reminder", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                                     Text(
                                         format(reminder) ?: "No reminder set",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (reminder != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (reminder != null) palette.accentAmber else palette.textSecondary
                                     )
                                 }
-                                if (reminder != null) TextButton(onClick = { reminder = null }) { Text("Clear") }
+                                if (reminder != null) TextButton(onClick = { reminder = null }) { Text("Clear", color = palette.textSecondary) }
                             }
                             val duePresets = remember(due, now) {
                                 val d = due
@@ -939,41 +1032,48 @@ private val taskCreatorHints = listOf(
                             }
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(duePresets, key = { "rel-${it.first}" }) { (label, target) ->
-                                    FilterChip(
+                                    LiquidGlassPill(
                                         selected = reminder == target,
-                                        onClick = { reminder = target; now = System.currentTimeMillis() },
-                                        label = { Text(label) }
-                                    )
+                                        onClick = { reminder = target; now = System.currentTimeMillis() }
+                                    ) {
+                                        Text(label, style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                                 item(key = "rem-30m") {
-                                    FilterChip(selected = false, onClick = { reminder = System.currentTimeMillis() + 1_800_000L; now = System.currentTimeMillis() }, label = { Text("In 30 min") })
+                                    LiquidGlassPill(selected = false, onClick = { reminder = System.currentTimeMillis() + 1_800_000L; now = System.currentTimeMillis() }) {
+                                        Text("In 30 min", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                                 item(key = "rem-2h") {
-                                    FilterChip(selected = false, onClick = { reminder = System.currentTimeMillis() + 7_200_000L; now = System.currentTimeMillis() }, label = { Text("In 2 hours") })
+                                    LiquidGlassPill(selected = false, onClick = { reminder = System.currentTimeMillis() + 7_200_000L; now = System.currentTimeMillis() }) {
+                                        Text("In 2 hours", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                                 item(key = "rem-tmw-am") {
-                                    FilterChip(selected = false, onClick = { reminder = tomorrowAt(9); now = System.currentTimeMillis() }, label = { Text("Tomorrow 9 AM") })
+                                    LiquidGlassPill(selected = false, onClick = { reminder = tomorrowAt(9); now = System.currentTimeMillis() }) {
+                                        Text("Tomorrow 9 AM", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(onClick = { pickRemDate = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Event, null, modifier = Modifier.size(16.dp))
+                                LiquidGlassPill(selected = false, onClick = { pickRemDate = true }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Event, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Pick date")
+                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
-                                OutlinedButton(onClick = { pickRemTime = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Schedule, null, modifier = Modifier.size(16.dp))
+                                LiquidGlassPill(selected = false, onClick = { pickRemTime = true }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Schedule, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Pick time")
+                                    Text("Pick time", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                             }
                             if (reminder != null && reminder!! <= now) {
-                                Text("Choose a future reminder time.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                Text("Choose a future reminder time.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFB4AE))
                             }
                         }
                     }
 
-                    Button(
+                    BlackActionPill(
                         onClick = {
                             val current = System.currentTimeMillis()
                             if (reminder == null || reminder!! > current) {
@@ -983,10 +1083,10 @@ private val taskCreatorHints = listOf(
                             }
                         },
                         enabled = title.isNotBlank() && (reminder == null || reminder!! > now),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                        modifier = Modifier.fillMaxWidth().height(54.dp)
                     ) {
-                        Text("Add task", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Add task", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
                     }
                 }
             }

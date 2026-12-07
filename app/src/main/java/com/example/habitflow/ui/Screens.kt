@@ -6,44 +6,60 @@ import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.SoundPool
 import androidx.activity.compose.BackHandler
-import com.example.habitflow.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
@@ -51,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.habitflow.R
 import com.example.habitflow.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,8 +76,8 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun AppRoot(vm: HabitViewModel) {
+@Composable
+fun AppRoot(vm: HabitViewModel) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, vm) {
         val observer = LifecycleEventObserver { _, event ->
@@ -78,32 +95,74 @@ import kotlin.math.roundToInt
     var taskSessionId by remember { mutableIntStateOf(0) }
     var deleteHabitFromCreator by remember { mutableStateOf<Habit?>(null) }
     BackHandler(enabled = showProfile) { showProfile = false }
-    Box(Modifier.fillMaxSize()) {
-        Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            listOf("Habits", "To-Do", "Progress", "Mindset").forEachIndexed { i, label ->
-                NavigationBarItem(
-                    selected = tab == i,
-                    onClick = { tab = i },
-                    icon = {
-                        Icon(
-                            when (i) {
-                                0 -> Icons.Default.Favorite
-                                1 -> Icons.Default.CheckCircle
-                                2 -> Icons.Default.BarChart
-                                else -> Icons.Default.AutoAwesome
-                            },
-                            label
+
+    val palette = PebbleTheme.palette
+    val screenCurveShape = RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)
+
+    Box(Modifier.fillMaxSize().background(palette.dockBlack)) {
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(screenCurveShape)
+                    .background(palette.screenGradient)
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(palette.ambientGlow, Color.Transparent),
+                                center = Offset(size.width * 0.20f, size.height * 0.06f),
+                                radius = size.width * 0.90f
+                            )
                         )
+                    }
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            ) {
+                val stateHolder = rememberSaveableStateHolder()
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        (slideInHorizontally(
+                            animationSpec = tween(260, easing = FastOutSlowInEasing),
+                            initialOffsetX = { width -> if (forward) width / 6 else -width / 6 }
+                        ) + fadeIn(animationSpec = tween(220)))
+                            .togetherWith(
+                                slideOutHorizontally(
+                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { width -> if (forward) -width / 6 else width / 6 }
+                                ) + fadeOut(animationSpec = tween(160))
+                            ) using SizeTransform(clip = false)
                     },
-                    label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary
-                    )
-                )
+                    label = "root tab transition"
+                ) { currentTab ->
+                    stateHolder.SaveableStateProvider(currentTab) {
+                        when (currentTab) {
+                            0 -> HabitsScreen(
+                                vm = vm,
+                                onOpenProfile = { showProfile = true },
+                                onOpenHabitCreator = { editingHabit = it; habitSessionId++; showHabitCreator = true }
+                            )
+                            1 -> TasksScreen(
+                                vm = vm,
+                                onOpenTaskCreator = { taskSessionId++; showTaskCreator = true }
+                            )
+                            2 -> StatsScreen(
+                                vm = vm,
+                                onOpenProfile = { showProfile = true }
+                            )
+                            else -> MindsetScreen()
+                        }
+                    }
+                }
             }
-        } }) { padding -> Box(Modifier.padding(padding).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { when (tab) { 0 -> HabitsScreen(vm, onOpenProfile = { showProfile = true }, onOpenHabitCreator = { editingHabit = it; habitSessionId++; showHabitCreator = true }); 1 -> TasksScreen(vm, onOpenTaskCreator = { taskSessionId++; showTaskCreator = true }); 2 -> StatsScreen(vm, onOpenProfile = { showProfile = true }); else -> MindsetScreen() } } }
+
+            CurvedBlackBottomBar(
+                selectedTab = tab,
+                onSelectTab = { tab = it }
+            )
+        }
+
         AnimatedVisibility(
             visible = showProfile,
             enter = fadeIn() + slideInVertically { it / 12 },
@@ -138,6 +197,7 @@ import kotlin.math.roundToInt
             }
         }
     }
+
     deleteHabitFromCreator?.let { h ->
         AlertDialog(
             onDismissRequest = { deleteHabitFromCreator = null },
@@ -148,7 +208,118 @@ import kotlin.math.roundToInt
         )
     }
 }
-@Composable fun HabitsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}, onOpenHabitCreator: (Habit?) -> Unit = {}) {
+
+@Composable
+private fun CurvedBlackBottomBar(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit
+) {
+    val palette = PebbleTheme.palette
+    val items = listOf("Habits", "To-Do", "Progress", "Mindset")
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.dockBlack)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            val tabWidth = maxWidth / items.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * selectedTab + (tabWidth - 44.dp) / 2,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "nav circle glide"
+            )
+
+            // Gliding crisp white indicator circle
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .offset(x = indicatorOffset)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(palette.pureWhite)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEachIndexed { index, label ->
+                    val selected = selectedTab == index
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.06f else 0.96f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "nav icon scale"
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) palette.obsidian else palette.pureWhite.copy(alpha = 0.68f),
+                        animationSpec = tween(220),
+                        label = "nav icon tint"
+                    )
+                    val icon = when (index) {
+                        0 -> if (selected) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
+                        1 -> if (selected) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle
+                        2 -> if (selected) Icons.Filled.BarChart else Icons.Outlined.BarChart
+                        else -> if (selected) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
+                    }
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) palette.pureWhite else palette.pureWhite.copy(alpha = 0.50f),
+                        animationSpec = tween(220),
+                        label = "nav label color"
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onSelectTab(index) }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = iconTint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = labelColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HabitsScreen(
+    vm: HabitViewModel,
+    onOpenProfile: () -> Unit = {},
+    onOpenHabitCreator: (Habit?) -> Unit = {}
+) {
+    val palette = PebbleTheme.palette
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var profileName by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
@@ -167,7 +338,8 @@ import kotlin.math.roundToInt
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    val habits by vm.habits.collectAsStateWithLifecycle(); val entries by vm.entries.collectAsStateWithLifecycle()
+    val habits by vm.habits.collectAsStateWithLifecycle()
+    val entries by vm.entries.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf(today) }
     var trackedToday by rememberSaveable { mutableStateOf(today) }
@@ -175,8 +347,10 @@ import kotlin.math.roundToInt
         if (selected == trackedToday) selected = today
         trackedToday = today
     }
-    var history by remember { mutableStateOf<Habit?>(null) }; var delete by remember { mutableStateOf<Habit?>(null) }
-    var pickHomeDate by remember { mutableStateOf(false) }; var showViewHelp by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf<Habit?>(null) }
+    var delete by remember { mutableStateOf<Habit?>(null) }
+    var pickHomeDate by remember { mutableStateOf(false) }
+    var showViewHelp by remember { mutableStateOf(false) }
     val visible = remember(habits, selected) { habits.filter { !it.archived && scheduled(it, selected) } }
     val lookup = remember(entries) { entries.associate { (it.habitId to it.epochDay) to it.status } }
     val overrides = remember { mutableStateMapOf<Pair<Long, Long>, Boolean>() }
@@ -203,71 +377,238 @@ import kotlin.math.roundToInt
         val idx = days.indexOf(selected)
         if (idx >= 0) dayListState.animateScrollToItem((idx - 2).coerceAtLeast(0))
     }
-    Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), containerColor = MaterialTheme.colorScheme.background, floatingActionButton = { FloatingActionButton(onClick = { onOpenHabitCreator(null) }, shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Icon(Icons.Default.Add, "Add habit") } }) { inner ->
-      LazyColumn(Modifier.fillMaxSize().padding(inner).statusBarsPadding(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "home-title", contentType = "title") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ProfileAvatar(name = profileName, avatar = profileAvatar, size = 44.dp, onClick = onOpenProfile)
-                Column(Modifier.weight(1f)) {
-                    SectionLabel(if (profileName.isNotBlank()) "Hi, ${profileName.trim()}" else "●  PebbleShift")
-                    Text("Your habits", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-                }
-                if (selected != today) TextButton(onClick = { selected = today }) { Text("Today") }
-                IconButton(onClick = { pickHomeDate = true }) {
-                    Icon(Icons.Default.Event, contentDescription = "Pick date", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-        item(key = "week-dates", contentType = "week-dates") {
-            LazyRow(state = dayListState, horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(days, key = { it.toEpochDay() }, contentType = { "date" }) { date ->
-                val chosen = date == selected
-                val dateColor by animateColorAsState(if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, label = "date selection")
-                Surface(onClick = { selected = date }, shape = RoundedCornerShape(50), color = dateColor, contentColor = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.widthIn(min = 52.dp)) {
-                    Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(date.format(DateTimeFormatter.ofPattern("EEE")), style = MaterialTheme.typography.labelSmall); Spacer(Modifier.height(4.dp)); Text("${date.dayOfMonth}", fontWeight = FontWeight.Bold); Text(if (date == today) "●" else " ", fontSize = 9.sp, color = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary) }
-                }
-            } }
-        }
-        item(key = "progress", contentType = "progress") { ProgressCard(completed, visible.size, best, selected, today) }
-        item(key = "view-toggle", contentType = "toggle") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Surface(
-                    onClick = { showViewHelp = true },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(34.dp)
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "home-top-bar", contentType = "top-bar") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.QuestionMark, contentDescription = "How habit cards work", modifier = Modifier.size(16.dp))
+                    ProfileAvatar(
+                        name = profileName,
+                        avatar = profileAvatar,
+                        size = 46.dp,
+                        glassStyle = true,
+                        onClick = onOpenProfile
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AnimatedVisibility(
+                            visible = selected != today,
+                            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f),
+                            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.85f)
+                        ) {
+                            LiquidGlassPill(
+                                selected = false,
+                                onClick = { selected = today }
+                            ) {
+                                Text(
+                                    "Today",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.pureWhite
+                                )
+                            }
+                        }
+                        LiquidGlassIconCircle(
+                            icon = Icons.Default.Event,
+                            contentDescription = "Pick date",
+                            onClick = { pickHomeDate = true },
+                            badgeDot = selected != today
+                        )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Compact View", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Switch(
-                        checked = compactMode,
-                        onCheckedChange = {
-                            compactMode = it
-                            prefs.edit().putBoolean("compact_mode", it).apply()
-                        }
+            }
+
+            item(key = "home-greeting", contentType = "title") {
+                val greetingName = profileName.trim().ifEmpty { "Explorer" }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = palette.textSecondary, fontWeight = FontWeight.Normal)) {
+                                append("Hey, ")
+                            }
+                            withStyle(SpanStyle(color = palette.textPrimary, fontWeight = FontWeight.Bold)) {
+                                append(greetingName)
+                            }
+                        },
+                        style = MaterialTheme.typography.headlineLarge,
+                        letterSpacing = (-0.6).sp
+                    )
+                    SectionLabel(
+                        text = if (selected == today) "Your daily habits" else selected.format(DateTimeFormatter.ofPattern("EEEE, MMM d")),
+                        color = palette.textSecondary
                     )
                 }
             }
-        }
-        if (visible.isEmpty()) item(key = "empty", contentType = "empty") { EmptyState("A little room to grow", "No habits scheduled for this day. Tap + to build a new ritual.", "✦") }
-        items(visible, key = { "habit-${it.id}" }, contentType = { "habit" }) { h ->
-            val key = h.id to selected.toEpochDay(); val done = overrides[key] ?: (lookup[key] == 1)
-            HabitCard(h, selected.toEpochDay(), done, selected.isAfter(today), streaks[h.id]?.current ?: 0, compact = compactMode, onToggle = {
-                if (!selected.isAfter(LocalDate.now())) {
-                    overrides[key] = !done
-                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    vm.setDone(h.id, key.second, !done)
-                } else {
-                    vm.refreshDate()
+
+            item(key = "week-dates", contentType = "week-dates") {
+                LazyRow(state = dayListState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(days, key = { it.toEpochDay() }, contentType = { "date" }) { date ->
+                        val chosen = date == selected
+                        val bgColor by animateColorAsState(
+                            targetValue = if (chosen) palette.obsidian else Color.Transparent,
+                            animationSpec = tween(220),
+                            label = "date pill background"
+                        )
+                        val pillScale by animateFloatAsState(
+                            targetValue = if (chosen) 1.04f else 1f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                            label = "date pill scale"
+                        )
+                        val pillShape = RoundedCornerShape(50)
+                        Surface(
+                            onClick = { selected = date },
+                            shape = pillShape,
+                            color = bgColor,
+                            contentColor = palette.pureWhite,
+                            border = BorderStroke(1.dp, if (chosen) palette.accentRimBorder else palette.glassSubtleBorder),
+                            shadowElevation = if (chosen) 3.dp else 0.dp,
+                            modifier = Modifier
+                                .widthIn(min = 54.dp)
+                                .graphicsLayer { scaleX = pillScale; scaleY = pillScale }
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .then(if (chosen) Modifier else Modifier.background(palette.glassFill, pillShape))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    date.format(DateTimeFormatter.ofPattern("EEE")),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (chosen) palette.pureWhite.copy(alpha = 0.85f) else palette.textSecondary
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    "${date.dayOfMonth}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.pureWhite
+                                )
+                                Text(
+                                    if (date == today) "●" else " ",
+                                    fontSize = 8.sp,
+                                    color = if (chosen) palette.accentOrange else palette.accentAmber
+                                )
+                            }
+                        }
+                    }
                 }
-            }, onEdit = { onOpenHabitCreator(h) }, onHistory = { history = h }, onArchive = { vm.saveHabit(h.copy(archived = true)) }, onDelete = { delete = h })
+            }
+
+            item(key = "progress", contentType = "progress") {
+                ProgressCard(completed, visible.size, best, selected, today)
+            }
+
+            item(key = "view-toggle", contentType = "toggle") {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    LiquidGlassIconCircle(
+                        icon = Icons.Default.QuestionMark,
+                        contentDescription = "How habit cards work",
+                        size = 34.dp,
+                        iconSize = 16.dp,
+                        onClick = { showViewHelp = true }
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Compact View",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.textSecondary
+                        )
+                        Switch(
+                            checked = compactMode,
+                            onCheckedChange = {
+                                compactMode = it
+                                prefs.edit().putBoolean("compact_mode", it).apply()
+                            },
+                            colors = pebbleSwitchColors()
+                        )
+                    }
+                }
+            }
+
+            if (visible.isEmpty()) {
+                item(key = "empty", contentType = "empty") {
+                    Box(Modifier.animateItem()) {
+                        EmptyState(
+                            "A little room to grow",
+                            "No habits scheduled for this day. Tap + to build a new ritual.",
+                            "✦"
+                        )
+                    }
+                }
+            }
+
+            items(visible, key = { "habit-${it.id}" }, contentType = { "habit" }) { h ->
+                val key = h.id to selected.toEpochDay()
+                val done = overrides[key] ?: (lookup[key] == 1)
+                HabitCard(
+                    h = h,
+                    dayKey = selected.toEpochDay(),
+                    done = done,
+                    future = selected.isAfter(today),
+                    streak = streaks[h.id]?.current ?: 0,
+                    compact = compactMode,
+                    modifier = Modifier.animateItem(),
+                    onToggle = {
+                        if (!selected.isAfter(LocalDate.now())) {
+                            overrides[key] = !done
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.setDone(h.id, key.second, !done)
+                        } else {
+                            vm.refreshDate()
+                        }
+                    },
+                    onEdit = { onOpenHabitCreator(h) },
+                    onHistory = { history = h },
+                    onArchive = { vm.saveHabit(h.copy(archived = true)) },
+                    onDelete = { delete = h }
+                )
+            }
         }
-      }
+
+        Surface(
+            onClick = { onOpenHabitCreator(null) },
+            shape = CircleShape,
+            color = palette.obsidian,
+            contentColor = palette.pureWhite,
+            border = BorderStroke(1.2.dp, palette.accentRimBorder),
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 22.dp)
+                .size(58.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Add, contentDescription = "Add habit", modifier = Modifier.size(26.dp))
+            }
+        }
     }
-    if (pickHomeDate) PebbleDatePickerDialog(initialDate = selected, onDismiss = { pickHomeDate = false }, onConfirm = { selected = it; pickHomeDate = false })
+
+    if (pickHomeDate) {
+        PebbleDatePickerDialog(
+            initialDate = selected,
+            onDismiss = { pickHomeDate = false },
+            onConfirm = { selected = it; pickHomeDate = false }
+        )
+    }
     history?.let { h ->
         AlertDialog(
             onDismissRequest = { history = null },
@@ -291,13 +632,21 @@ import kotlin.math.roundToInt
                     }
                     Text("Last 30 days", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(12.dp))
-                    Heatmap(h, lookup, today)
+                    Heatmap(h, lookup, today, onGlass = false)
                 }
             },
             confirmButton = { TextButton(onClick = { history = null }) { Text("Done") } }
         )
     }
-    delete?.let { h -> AlertDialog(onDismissRequest = { delete = null }, title = { Text("Delete habit?") }, text = { Text("${h.name} and its history will be permanently deleted.") }, confirmButton = { TextButton(onClick = { vm.deleteHabit(h); delete = null }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } }) }
+    delete?.let { h ->
+        AlertDialog(
+            onDismissRequest = { delete = null },
+            title = { Text("Delete habit?") },
+            text = { Text("${h.name} and its history will be permanently deleted.") },
+            confirmButton = { TextButton(onClick = { vm.deleteHabit(h); delete = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } }
+        )
+    }
     if (showViewHelp) {
         AlertDialog(
             onDismissRequest = { showViewHelp = false },
@@ -307,49 +656,122 @@ import kotlin.math.roundToInt
         )
     }
 }
-@Composable fun ProgressCard(completed: Int, total: Int, best: Int, selected: LocalDate, today: LocalDate = LocalDate.now()) {
+
+@Composable
+fun ProgressCard(completed: Int, total: Int, best: Int, selected: LocalDate, today: LocalDate = LocalDate.now()) {
+    val palette = PebbleTheme.palette
     val progress = if (total == 0) 0f else completed.toFloat() / total
-    val animatedProgress by animateFloatAsState(progress, label = "daily progress")
-    AccentPanel {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "daily progress"
+    )
+    val animatedCompleted by animateIntAsState(
+        targetValue = completed,
+        animationSpec = tween(260),
+        label = "completed count"
+    )
+    val animatedBest by animateIntAsState(
+        targetValue = best,
+        animationSpec = tween(260),
+        label = "best streak count"
+    )
+    StackedGlassDeck {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Column(Modifier.weight(1f)) {
-                SectionLabel(if (selected == today) "Today's rhythm" else "Daily rhythm")
-                Spacer(Modifier.height(9.dp))
-                Text(if (total > 0 && completed == total) "All done for now." else "Keep showing up.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
-                Spacer(Modifier.height(5.dp))
-                Text("$completed of $total habits finished", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionLabel(
+                    text = if (selected == today) "Today's rhythm" else "Daily rhythm",
+                    color = palette.accentAmber
+                )
+                Spacer(Modifier.height(8.dp))
+                AnimatedContent(
+                    targetState = total > 0 && completed == total,
+                    transitionSpec = { fadeIn(tween(200)).togetherWith(fadeOut(tween(150))) },
+                    label = "rhythm headline"
+                ) { allDone ->
+                    Text(
+                        if (allDone) "All done for now." else "Keep showing up.",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                        color = palette.textPrimary
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "$animatedCompleted of $total habits finished",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
             }
             Spacer(Modifier.width(12.dp))
             Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxSize(), strokeWidth = 7.dp, trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .10f))
-                Text("${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                CircularProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier.fillMaxSize(),
+                    strokeWidth = 7.dp,
+                    strokeCap = StrokeCap.Round,
+                    color = palette.accentOrange,
+                    trackColor = Color.White.copy(alpha = 0.16f)
+                )
+                Text(
+                    "${(animatedProgress * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
             }
         }
-        Spacer(Modifier.height(18.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = .10f))
-        Spacer(Modifier.height(13.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${total - completed} remaining", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("✦  Best streak  $best", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "${(total - animatedCompleted).coerceAtLeast(0)} remaining",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = palette.obsidian,
+                border = BorderStroke(1.dp, palette.accentRimBorder)
+            ) {
+                Text(
+                    "✦  Best streak  $animatedBest",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.pureWhite,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
         }
     }
 }
-private val WarmDoneGradient = Brush.linearGradient(listOf(Color(0xFFFF8C3B), Color(0xFFFF4D1A)))
-private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B54C), Color(0xFFEDA031)))
 
-@Composable fun HabitCard(
+@Composable
+fun HabitCard(
     h: Habit,
     dayKey: Long,
     done: Boolean,
     future: Boolean,
     streak: Int,
     compact: Boolean = false,
+    modifier: Modifier = Modifier,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onHistory: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val palette = PebbleTheme.palette
     var menu by remember { mutableStateOf(false) }
     val pulse = remember { Animatable(1f) }
     var wasDone by remember(h.id, dayKey) { mutableStateOf(done) }
@@ -361,10 +783,20 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
             pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
         }
     }
+    val doneFraction by animateFloatAsState(
+        targetValue = if (done) 1f else 0f,
+        animationSpec = tween(260),
+        label = "habit done morph"
+    )
     val iconScale by animateFloatAsState(
         targetValue = if (done) 1.08f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
         label = "habit check scale"
+    )
+    val actionBgColor by animateColorAsState(
+        targetValue = if (done) palette.pureWhite else palette.obsidian,
+        animationSpec = tween(240),
+        label = "habit action bg"
     )
     val identityText = h.identity.ifBlank { h.cue.ifBlank { "A better me" } }
 
@@ -375,19 +807,18 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
             enabled = !future,
             shape = cardShape,
             color = Color.Transparent,
-            border = if (done) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
-            shadowElevation = if (done) 2.dp else 1.dp,
-            modifier = Modifier
+            border = BorderStroke(1.dp, if (done) palette.accentRimBorder else palette.glassBorder),
+            shadowElevation = if (done) 4.dp else 0.dp,
+            modifier = modifier
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
         ) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (done) Modifier.background(WarmDoneGradient, cardShape)
-                        else Modifier.background(MaterialTheme.colorScheme.surface, cardShape)
-                    )
+                    .background(palette.glassSmokedFill, cardShape)
+                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f * (1f - doneFraction)), Color.Transparent)), cardShape)
+                    .background(palette.obsidian.copy(alpha = doneFraction), cardShape)
             ) {
                 Row(
                     Modifier
@@ -400,24 +831,22 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
                         Modifier
                             .size(50.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .then(
-                                if (done) Modifier.background(Color.White)
-                                else Modifier.background(WarmPendingBadgeGradient)
-                            ),
+                            .background(palette.badgeGradient)
+                            .background(palette.pureWhite.copy(alpha = doneFraction)),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
                                 Icons.Default.Bolt,
                                 contentDescription = "Streak",
-                                tint = Color(0xFF241B1B),
+                                tint = if (done) palette.obsidian else palette.pureWhite,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 "$streak",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF241B1B)
+                                color = if (done) palette.obsidian else palette.pureWhite
                             )
                         }
                     }
@@ -427,7 +856,7 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
                             "${h.emoji} ${h.name}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (done) Color.White else MaterialTheme.colorScheme.onSurface,
+                            color = palette.textPrimary,
                             textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -435,7 +864,7 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
                         Text(
                             "Become $identityText",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (done) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -445,30 +874,40 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
                             .size(34.dp)
                             .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                             .clip(CircleShape)
-                            .background(if (done) Color.White else Color.Transparent),
+                            .background(actionBgColor),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            if (done) Icons.AutoMirrored.Filled.Undo else Icons.Default.Add,
-                            contentDescription = if (done) "Undo ${h.name}" else "Complete ${h.name}",
-                            tint = when {
-                                future -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                done -> Color(0xFF241B1B)
-                                else -> MaterialTheme.colorScheme.onSurface
+                        AnimatedContent(
+                            targetState = done,
+                            transitionSpec = {
+                                (scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.6f) + fadeIn(tween(180)))
+                                    .togetherWith(scaleOut(targetScale = 0.6f) + fadeOut(tween(120)))
                             },
-                            modifier = Modifier.size(20.dp)
-                        )
+                            label = "compact habit icon"
+                        ) { isDone ->
+                            Icon(
+                                if (isDone) Icons.AutoMirrored.Filled.Undo else if (future) Icons.Default.Schedule else Icons.Default.Add,
+                                contentDescription = if (isDone) "Undo ${h.name}" else "Complete ${h.name}",
+                                tint = when {
+                                    future -> palette.pureWhite.copy(alpha = 0.45f)
+                                    isDone -> palette.obsidian
+                                    else -> palette.pureWhite
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(6.dp))
                     Box {
                         Surface(
                             onClick = { menu = true },
                             shape = CircleShape,
-                            color = if (done) Color.White else MaterialTheme.colorScheme.surfaceVariant,
+                            color = Color.White.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, palette.glassSubtleBorder),
                             modifier = Modifier.size(34.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.MoreVert, "Options for ${h.name}", tint = if (done) Color(0xFF241B1B) else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.MoreVert, "Options for ${h.name}", tint = palette.pureWhite, modifier = Modifier.size(18.dp))
                             }
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -484,9 +923,9 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
             }
         }
     } else {
-        val cardShape = RoundedCornerShape(44.dp)
+        val cardShape = RoundedCornerShape(36.dp)
         Box(
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp)
                 .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
@@ -496,17 +935,16 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
                 enabled = !future,
                 shape = cardShape,
                 color = Color.Transparent,
-                border = if (done) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
-                shadowElevation = if (done) 3.dp else 1.dp,
+                border = BorderStroke(1.dp, if (done) palette.accentRimBorder else palette.glassBorder),
+                shadowElevation = if (done) 5.dp else 0.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (done) Modifier.background(WarmDoneGradient, cardShape)
-                            else Modifier.background(MaterialTheme.colorScheme.surface, cardShape)
-                        )
+                        .background(palette.glassSmokedFill, cardShape)
+                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.11f * (1f - doneFraction)), Color.Transparent)), cardShape)
+                        .background(palette.obsidian.copy(alpha = doneFraction), cardShape)
                 ) {
                     Column(
                         Modifier
@@ -520,11 +958,12 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
                             Surface(
                                 onClick = { menu = true },
                                 shape = RoundedCornerShape(50),
-                                color = if (done) Color.White else MaterialTheme.colorScheme.surfaceVariant,
+                                color = Color.White.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, palette.glassSubtleBorder),
                                 modifier = Modifier.height(30.dp)
                             ) {
                                 Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.MoreHoriz, "Options for ${h.name}", tint = if (done) Color(0xFF241B1B) else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.MoreHoriz, "Options for ${h.name}", tint = palette.pureWhite, modifier = Modifier.size(18.dp))
                                 }
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -542,7 +981,7 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
-                            color = if (done) Color.White else MaterialTheme.colorScheme.onSurface,
+                            color = palette.textPrimary,
                             textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None
                         )
 
@@ -550,14 +989,14 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
                             Text(
                                 "I want to become",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (done) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = palette.textMuted
                             )
                             Text(
                                 identityText,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
-                                color = if (done) Color.White else MaterialTheme.colorScheme.onSurface
+                                color = palette.textPrimary
                             )
                         }
 
@@ -566,55 +1005,84 @@ private val WarmPendingBadgeGradient = Brush.linearGradient(listOf(Color(0xFFF6B
                                 h.cue,
                                 style = MaterialTheme.typography.bodySmall,
                                 textAlign = TextAlign.Center,
-                                color = if (done) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = palette.textSecondary
                             )
                         }
 
                         Surface(
                             shape = CircleShape,
-                            color = if (done) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            color = actionBgColor,
+                            border = if (done) null else BorderStroke(1.dp, palette.accentRimBorder),
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(40.dp)
                                 .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    if (done) Icons.AutoMirrored.Filled.Undo else if (future) Icons.Default.Schedule else Icons.Default.Check,
-                                    contentDescription = if (done) "Undo ${h.name}" else "Complete ${h.name}",
-                                    tint = if (done) Color(0xFF241B1B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                AnimatedContent(
+                                    targetState = done,
+                                    transitionSpec = {
+                                        (scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.6f) + fadeIn(tween(180)))
+                                            .togetherWith(scaleOut(targetScale = 0.6f) + fadeOut(tween(120)))
+                                    },
+                                    label = "expanded habit icon"
+                                ) { isDone ->
+                                    Icon(
+                                        if (isDone) Icons.AutoMirrored.Filled.Undo else if (future) Icons.Default.Schedule else Icons.Default.Check,
+                                        contentDescription = if (isDone) "Undo ${h.name}" else "Complete ${h.name}",
+                                        tint = when {
+                                            future -> palette.pureWhite.copy(alpha = 0.45f)
+                                            isDone -> palette.obsidian
+                                            else -> palette.pureWhite
+                                        },
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if (streak > 0 || done) {
+            AnimatedVisibility(
+                visible = streak > 0 || done,
+                enter = scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.7f) + fadeIn(tween(180)),
+                exit = scaleOut(targetScale = 0.7f) + fadeOut(tween(140)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 12.dp)
+            ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 4.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(end = 10.dp)
+                    color = palette.pureWhite,
+                    shadowElevation = 4.dp
                 ) {
                     Column(
                         Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Default.Bolt, contentDescription = "Streak", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(14.dp))
-                        Text("$streak", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Icon(Icons.Default.Bolt, contentDescription = "Streak", tint = palette.obsidian, modifier = Modifier.size(14.dp))
+                        Text("$streak", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = palette.obsidian)
                     }
                 }
             }
         }
     }
 }
-val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽ 🥾 🤸 🎾", "Health" to "💧 🥗 🥦 🍎 💤 🦷 💊 🩺 🥑 ☀️", "Study" to "📚 📖 ✏️ 🧠 🎓 📝 🔬 🗣️ 📐 💡", "Work" to "💻 📅 📧 🎯 📌 📊 🗂️ ⏰ 🤝 🚀", "Mindfulness" to "🧘 🌱 🌿 🕯️ 🌸 🧘‍♀️ ☮️ 🫁 🙏 🌈", "Finance" to "💰 💵 🪙 🏦 💳 📈 🧾 🐖 💎 🛒", "Hobbies" to "🎨 🎸 🎵 📷 🧶 🎮 🍳 🌻 ✈️ 🐕")
+
+val emojiGroups = linkedMapOf(
+    "Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽ 🥾 🤸 🎾",
+    "Health" to "💧 🥗 🥦 🍎 💤 🦷 💊 🩺 🥑 ☀️",
+    "Study" to "📚 📖 ✏️ 🧠 🎓 📝 🔬 🗣️ 📐 💡",
+    "Work" to "💻 📅 📧 🎯 📌 📊 🗂️ ⏰ 🤝 🚀",
+    "Mindfulness" to "🧘 🌱 🌿 🕯️ 🌸 🧘‍♀️ ☮️ 🫁 🙏 🌈",
+    "Finance" to "💰 💵 🪙 🏦 💳 📈 🧾 🐖 💎 🛒",
+    "Hobbies" to "🎨 🎸 🎵 📷 🧶 🎮 🍳 🌻 ✈️ 🐕"
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun TasksScreen(vm: HabitViewModel, onOpenTaskCreator: () -> Unit = {}) {
+@Composable
+fun TasksScreen(vm: HabitViewModel, onOpenTaskCreator: () -> Unit = {}) {
+    val palette = PebbleTheme.palette
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
@@ -664,7 +1132,6 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
         if (id != null && expanded) {
             val index = done.indexOfFirst { it.id == id }
             if (index >= 0) {
-                // Page heading, optional empty-state row, active rows, then the completed header.
                 val itemIndex = 1 + (if (active.isEmpty()) 1 else 0) + active.size + 1 + index
                 listState.animateScrollToItem(itemIndex)
                 scrollToCompletedId = null
@@ -674,32 +1141,160 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
         }
     }
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             item(key = "task-heading", contentType = "heading") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { ScreenHeading("Make space", "To-do list", if (identityMotto.isNotBlank()) "Becoming: $identityMotto" else "Every action is a vote for who you become.") }
-                        FilledTonalIconButton(onClick = onOpenTaskCreator) { Icon(Icons.Default.Add, "Add task") }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            ScreenHeading(
+                                "Make space",
+                                "To-do list",
+                                if (identityMotto.isNotBlank()) "Becoming: $identityMotto" else "Every action is a vote for who you become."
+                            )
+                        }
+                        LiquidGlassIconCircle(
+                            icon = Icons.Default.Add,
+                            contentDescription = "Add task",
+                            onClick = onOpenTaskCreator,
+                            solidBlack = true,
+                            size = 48.dp,
+                            iconSize = 22.dp
+                        )
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                        Text("Compact View", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(10.dp))
-                        Switch(checked = compactMode, onCheckedChange = { compactMode = it; prefs.edit().putBoolean("compact_mode", it).apply() })
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        LiquidGlassPill(selected = false, onClick = { expanded = !expanded }) {
+                            Text(
+                                "${active.size} open · ${done.size} done",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.pureWhite
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Compact View", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+                            Switch(
+                                checked = compactMode,
+                                onCheckedChange = { compactMode = it; prefs.edit().putBoolean("compact_mode", it).apply() },
+                                colors = pebbleSwitchColors()
+                            )
+                        }
                     }
                 }
             }
-            if (active.isEmpty()) item(key = "empty", contentType = "heading") { EmptyState(if (done.isEmpty()) "A fresh start" else "All caught up", if (done.isEmpty()) "Add a task and give your ideas a place to land." else "Your finished tasks are just below.", "✓") }
-            items(active, key = { "task-${it.id}" }, contentType = { "task" }) { task -> TaskRow(task, compact = compactMode, identityMotto = identityMotto, onDelete = { deleteTask(task) }) { checked -> if (checked) { expanded = true; scrollToCompletedId = task.id; if (soundReady && soundEnabled) soundPool.play(soundId, 0.65f, 0.65f, 1, 0, 1f) }; vm.saveTask(task.copy(completed = checked)) } }
-            item(key = "completed-heading", contentType = "heading") { TextButton(onClick = { expanded = !expanded; scrollToCompletedId = null }) { Text("${if (expanded) "▾" else "▸"} Completed (${done.size})") } }
-            if (expanded) items(done, key = { "task-${it.id}" }, contentType = { "task" }) { task -> TaskRow(task, compact = compactMode, identityMotto = identityMotto, onDelete = { deleteTask(task) }) { checked -> vm.saveTask(task.copy(completed = checked)) } }
+
+            if (active.isEmpty()) {
+                item(key = "empty", contentType = "heading") {
+                    Box(Modifier.animateItem()) {
+                        EmptyState(
+                            if (done.isEmpty()) "A fresh start" else "All caught up",
+                            if (done.isEmpty()) "Add a task and give your ideas a place to land." else "Your finished tasks are just below.",
+                            "✓"
+                        )
+                    }
+                }
+            }
+
+            items(active, key = { "task-${it.id}" }, contentType = { "task" }) { task ->
+                TaskRow(
+                    task = task,
+                    compact = compactMode,
+                    identityMotto = identityMotto,
+                    modifier = Modifier.animateItem(),
+                    onDelete = { deleteTask(task) }
+                ) { checked ->
+                    if (checked) {
+                        expanded = true
+                        scrollToCompletedId = task.id
+                        if (soundReady && soundEnabled) soundPool.play(soundId, 0.65f, 0.65f, 1, 0, 1f)
+                    }
+                    vm.saveTask(task.copy(completed = checked))
+                }
+            }
+
+            item(key = "completed-heading", contentType = "heading") {
+                val arrowRotation by animateFloatAsState(
+                    targetValue = if (expanded) 0f else -90f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                    label = "completed arrow rotation"
+                )
+                LiquidGlassPill(
+                    selected = expanded && done.isNotEmpty(),
+                    onClick = { expanded = !expanded; scrollToCompletedId = null },
+                    modifier = Modifier.animateItem()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = palette.pureWhite,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer { rotationZ = arrowRotation }
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Completed (${done.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.pureWhite
+                    )
+                }
+            }
+
+            if (expanded) {
+                items(done, key = { "task-${it.id}" }, contentType = { "task" }) { task ->
+                    TaskRow(
+                        task = task,
+                        compact = compactMode,
+                        identityMotto = identityMotto,
+                        modifier = Modifier.animateItem(),
+                        onDelete = { deleteTask(task) }
+                    ) { checked ->
+                        vm.saveTask(task.copy(completed = checked))
+                    }
+                }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = RoundedCornerShape(50),
+                containerColor = palette.obsidian,
+                contentColor = palette.pureWhite,
+                actionColor = palette.accentOrange
+            )
         }
     }
-    SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp))
-    }
 }
+
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun TaskRow(task: Task, compact: Boolean = false, identityMotto: String = "", onDelete: () -> Unit, onCheckedChange: (Boolean) -> Unit) {
+@Composable
+fun TaskRow(
+    task: Task,
+    compact: Boolean = false,
+    identityMotto: String = "",
+    modifier: Modifier = Modifier,
+    onDelete: () -> Unit,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val palette = PebbleTheme.palette
     val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { it != SwipeToDismissBoxValue.Settled })
     val currentOnDelete by rememberUpdatedState(onDelete)
     LaunchedEffect(task.id, dismiss.currentValue) {
@@ -715,24 +1310,45 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
             pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
         }
     }
+    val doneFraction by animateFloatAsState(
+        targetValue = if (task.completed) 1f else 0f,
+        animationSpec = tween(260),
+        label = "task done morph"
+    )
+    val circleColor by animateColorAsState(
+        targetValue = if (task.completed) palette.pureWhite else Color.White.copy(alpha = 0.16f),
+        animationSpec = tween(240),
+        label = "task circle color"
+    )
     val iconScale by animateFloatAsState(
         targetValue = if (task.completed) 1.08f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
         label = "task check scale"
     )
-    SwipeToDismissBox(state = dismiss, backgroundContent = {
-        Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(26.dp)).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.onErrorContainer)
-            Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+    val cardShape = RoundedCornerShape(if (compact) 24.dp else 30.dp)
+    SwipeToDismissBox(
+        state = dismiss,
+        modifier = modifier,
+        backgroundContent = {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF6B1016).copy(alpha = 0.88f), cardShape)
+                    .padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Delete, "Delete", tint = palette.pureWhite)
+                Icon(Icons.Default.Delete, null, tint = palette.pureWhite)
+            }
         }
-    }) {
-        val cardShape = RoundedCornerShape(if (compact) 24.dp else 32.dp)
+    ) {
         Surface(
             onClick = { onCheckedChange(!task.completed) },
             shape = cardShape,
             color = Color.Transparent,
-            border = if (task.completed) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
-            shadowElevation = if (task.completed) 2.dp else 1.dp,
+            border = BorderStroke(1.dp, if (task.completed) palette.accentRimBorder else palette.glassBorder),
+            shadowElevation = if (task.completed) 4.dp else 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
@@ -740,10 +1356,9 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (task.completed) Modifier.background(WarmDoneGradient, cardShape)
-                        else Modifier.background(MaterialTheme.colorScheme.surface, cardShape)
-                    )
+                    .background(palette.glassSmokedFill, cardShape)
+                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f * (1f - doneFraction)), Color.Transparent)), cardShape)
+                    .background(palette.obsidian.copy(alpha = doneFraction), cardShape)
             ) {
                 Row(
                     Modifier
@@ -757,15 +1372,24 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
                             .size(38.dp)
                             .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                             .clip(CircleShape)
-                            .background(if (task.completed) Color.White else MaterialTheme.colorScheme.surfaceVariant),
+                            .background(circleColor),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            if (task.completed) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
-                            contentDescription = if (task.completed) "Mark ${task.title} incomplete" else "Mark ${task.title} complete",
-                            tint = if (task.completed) Color(0xFF241B1B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        AnimatedContent(
+                            targetState = task.completed,
+                            transitionSpec = {
+                                (scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.6f) + fadeIn(tween(180)))
+                                    .togetherWith(scaleOut(targetScale = 0.6f) + fadeOut(tween(120)))
+                            },
+                            label = "task check icon"
+                        ) { completed ->
+                            Icon(
+                                if (completed) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
+                                contentDescription = if (completed) "Mark ${task.title} incomplete" else "Mark ${task.title} complete",
+                                tint = if (completed) palette.obsidian else palette.pureWhite,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -774,20 +1398,20 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-                            color = if (task.completed) Color.White else MaterialTheme.colorScheme.onSurface
+                            color = palette.textPrimary
                         )
                         if (!compact && identityMotto.isNotBlank()) {
                             Text(
                                 "I want to become $identityMotto",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (task.completed) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.primary
+                                color = palette.accentAmber.copy(alpha = 0.92f)
                             )
                         }
                         task.dueAt?.let {
                             Text(
                                 "Due " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, h:mm a")),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (task.completed) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = palette.textSecondary
                             )
                         }
                     }
@@ -796,7 +1420,7 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
                             Icons.Default.Notifications,
                             "Reminder set",
                             Modifier.size(18.dp),
-                            tint = if (task.completed) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = palette.textSecondary
                         )
                     }
                     Spacer(Modifier.width(4.dp))
@@ -805,8 +1429,10 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
         }
     }
 }
+
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun PebbleDatePickerDialog(
+@Composable
+fun PebbleDatePickerDialog(
     initialDate: LocalDate,
     onDismiss: () -> Unit,
     onConfirm: (LocalDate) -> Unit
@@ -828,8 +1454,10 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
         DatePicker(state = state)
     }
 }
+
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun PebbleTimePickerDialog(
+@Composable
+fun PebbleTimePickerDialog(
     initialHour: Int,
     initialMinute: Int,
     onDismiss: () -> Unit,
@@ -863,7 +1491,10 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
-@Composable fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
+
+@Composable
+fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
+    val palette = PebbleTheme.palette
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var profileName by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
@@ -892,45 +1523,81 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "title", contentType = "title") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ProfileAvatar(name = profileName, avatar = profileAvatar, size = 44.dp, onClick = onOpenProfile)
-                Text("Habit progress", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+                ProfileAvatar(name = profileName, avatar = profileAvatar, size = 46.dp, glassStyle = true, onClick = onOpenProfile)
+                Text(
+                    "Habit progress",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                    color = palette.textPrimary
+                )
                 Text(
                     "Great work! Every action you take is a vote for the type of person you wish to become.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = palette.textSecondary
                 )
             }
         }
 
         item(key = "segmented-tab", contentType = "tabs") {
+            val containerShape = RoundedCornerShape(50)
             Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = containerShape,
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, palette.glassBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("Progress", "Milestones").forEachIndexed { index, label ->
-                        val selected = subTab == index
-                        Surface(
-                            onClick = { subTab = index },
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                            shadowElevation = if (selected) 1.dp else 0.dp,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 10.dp)
+                BoxWithConstraints(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(palette.glassFill, containerShape)
+                        .padding(4.dp)
+                ) {
+                    val pillWidth = maxWidth / 2
+                    val pillOffset by animateDpAsState(
+                        targetValue = pillWidth * subTab,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+                        label = "stats subtab glide"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = palette.obsidian,
+                        border = BorderStroke(1.dp, palette.accentRimBorder),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .offset(x = pillOffset)
+                            .width(pillWidth)
+                            .height(42.dp)
+                    ) {}
+                    Row(Modifier.fillMaxWidth()) {
+                        listOf("Progress", "Milestones").forEachIndexed { index, label ->
+                            val selected = subTab == index
+                            val textColor by animateColorAsState(
+                                targetValue = if (selected) palette.pureWhite else palette.textSecondary,
+                                animationSpec = tween(200),
+                                label = "subtab text"
                             )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { subTab = index },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = textColor,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
@@ -939,146 +1606,404 @@ val emojiGroups = linkedMapOf("Fitness" to "💪 🏃 🚴 🏊 🏋️ 🧘 ⚽
 
         if (subTab == 1) {
             item(key = "milestones-header", contentType = "heading") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().animateItem(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(Modifier.weight(1f)) {
-                        SectionLabel("Your milestones")
-                        Text("Milestones", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        SectionLabel("Your milestones", color = palette.accentAmber)
+                        Text("Milestones", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     }
-                    Text("$unlocked / ${milestones.size}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = palette.pureWhite
+                    ) {
+                        Text(
+                            "$unlocked / ${milestones.size}",
+                            color = palette.obsidian,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
             item(key = "milestones-note", contentType = "heading") {
                 Text(
                     "Calculated from active habits and retained history. Milestones update as you edit, archive, or build streaks.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = palette.textSecondary,
+                    modifier = Modifier.animateItem()
                 )
             }
             items(milestones, key = { "milestone-${it.id}" }, contentType = { "milestone" }) { milestone ->
-                MilestoneCard(milestone)
+                MilestoneCard(milestone, modifier = Modifier.animateItem())
             }
         } else if (active.isEmpty()) {
             item(key = "empty", contentType = "empty") {
-                EmptyState("Your story starts here", "Add a habit to see your votes, trends, and milestones.", "✦")
+                Box(Modifier.animateItem()) {
+                    EmptyState("Your story starts here", "Add a habit to see your votes, trends, and milestones.", "✦")
+                }
             }
         } else {
             item(key = "repetitions-hero", contentType = "hero") {
                 val voteWord = if (stats.completed == 1) "vote" else "votes"
                 val voteText = "${stats.completed} $voteWord"
-                val dotColors = remember { listOf(Color(0xFFF6B54C), Color(0xFFFF6B2B), Color(0xFF9B6B9E), Color(0xFF52A86A)) }
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Total repetitions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Surface(
-                                onClick = {
-                                    val shareIntent = Intent(Intent.ACTION_SEND)
-                                        .setType("text/plain")
-                                        .putExtra(Intent.EXTRA_TEXT, "I've cast $voteText towards becoming a better me on PebbleShift!")
-                                    try { context.startActivity(Intent.createChooser(shareIntent, "Share progress")) } catch (_: Exception) {}
-                                },
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceVariant
+                val dotColors = remember { listOf(Color(0xFFFFD166), Color(0xFFFF7A33), Color(0xFFFFA99F), Color(0xFF5AD47A)) }
+                Box(Modifier.animateItem()) {
+                StackedGlassDeck {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Total repetitions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                        Surface(
+                            onClick = {
+                                val shareIntent = Intent(Intent.ACTION_SEND)
+                                    .setType("text/plain")
+                                    .putExtra(Intent.EXTRA_TEXT, "I've cast $voteText towards becoming a better me on PebbleShift!")
+                                try { context.startActivity(Intent.createChooser(shareIntent, "Share progress")) } catch (_: Exception) {}
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = palette.obsidian,
+                            border = BorderStroke(1.dp, palette.accentRimBorder)
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Share", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                    Icon(Icons.Default.Share, contentDescription = "Share progress", modifier = Modifier.size(16.dp))
-                                }
+                                Text("Share", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.pureWhite)
+                                Icon(Icons.Default.Share, contentDescription = "Share progress", tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                             }
                         }
-                        Text("${stats.completed}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            buildAnnotatedString {
-                                append("I've cast ")
-                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline, color = Color(0xFFE07A5F))) {
-                                    append(voteText)
-                                }
-                                append(" towards becoming a better me.")
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            lineHeight = 26.sp
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(72.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(WarmDoneGradient)
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("${stats.completed}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        buildAnnotatedString {
+                            append("I've cast ")
+                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline, color = palette.accentAmber)) {
+                                append(voteText)
+                            }
+                            append(" towards becoming a better me.")
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        lineHeight = 26.sp,
+                        color = palette.textPrimary
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(70.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(palette.doneGradient)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = palette.pureWhite,
+                            modifier = Modifier.align(Alignment.BottomEnd)
                         ) {
                             Text(
                                 "${stats.completed}",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                modifier = Modifier.align(Alignment.BottomEnd)
+                                color = palette.obsidian,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            active.forEachIndexed { idx, h ->
-                                val count = stats.perHabit[h.id]?.first ?: 0
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(10.dp).background(dotColors[idx % dotColors.size], CircleShape))
-                                        Spacer(Modifier.width(12.dp))
-                                        Text("${h.emoji} ${h.name}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("$count", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        active.forEachIndexed { idx, h ->
+                            val count = stats.perHabit[h.id]?.first ?: 0
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color.White.copy(alpha = 0.09f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(10.dp).background(dotColors[idx % dotColors.size], CircleShape))
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        "${h.emoji} ${h.name}",
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text("$count", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                                 }
                             }
                         }
                     }
                 }
-            }
-            item(key = "overview", contentType = "overview") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StatCard("Completions", "${stats.completed}", Modifier.weight(1f)); StatCard("Completion rate", "${stats.percent}%", Modifier.weight(1f)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StatCard("Current streak", "${stats.current}", Modifier.weight(1f)); StatCard("Best streak", "${stats.best}", Modifier.weight(1f)) }
-                Text("Streaks show the highest for any active habit, in scheduled occurrences. Rates include scheduled days through today.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (stats.neverMissTwice) "✦ Never miss twice: on track" else "✦ Two scheduled days missed — a fresh start is one check away", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            } }
-            item(key = "chart", contentType = "chart") { Card(shape = RoundedCornerShape(24.dp)) { Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("Completion trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !monthly, onClick = { monthly = false }, label = { Text("7 days") })
-                    FilterChip(selected = monthly, onClick = { monthly = true }, label = { Text("30 days") })
                 }
-                Text(if (monthly) "Six consecutive 5-day periods" else "Last 7 days · oldest to newest", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val values = if (monthly) stats.monthly else stats.weekly
-                BarChart(values)
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { values.forEach { value -> Text("${(value * 100).roundToInt()}%", Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1) } }
-                Text("Periods with no scheduled habits are shown as 0%.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } } }
-            item(key = "breakdown", contentType = "heading") { Text("By habit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-            items(active, key = { "stat-${it.id}" }, contentType = { "breakdown" }) { h -> val data = stats.perHabit[h.id] ?: (0 to 0); Card(shape = RoundedCornerShape(24.dp)) { Column(Modifier.fillMaxWidth().padding(16.dp)) { Text("${h.emoji}  ${h.name}", style = MaterialTheme.typography.titleMedium); Text("${data.second}% completion · ${data.first} completions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(12.dp)); Text("Last 30 days", style = MaterialTheme.typography.labelMedium); Spacer(Modifier.height(6.dp)); Heatmap(h, lookup, today) } } }
-        }
-    }
-}
-@Composable fun MilestoneCard(milestone: Achievement) {
-    val progress = milestone.progress.coerceIn(0, milestone.target)
-    val container = if (milestone.unlocked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = container), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (milestone.unlocked) "✦" else "○", color = MaterialTheme.colorScheme.primary, fontSize = 22.sp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { Text(milestone.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold); Text(milestone.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Spacer(Modifier.width(8.dp)); Text(if (milestone.unlocked) "Earned" else "$progress/${milestone.target}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
-            LinearProgressIndicator(progress = { progress.toFloat() / milestone.target }, modifier = Modifier.fillMaxWidth().height(5.dp), trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f))
-            if (!milestone.unlocked && milestone.id == "week") Text("Requires at least 7 days of habit history.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            item(key = "overview", contentType = "overview") {
+                Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatCard("Completions", "${stats.completed}", Modifier.weight(1f))
+                        StatCard("Completion rate", "${stats.percent}%", Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatCard("Current streak", "${stats.current}", Modifier.weight(1f))
+                        StatCard("Best streak", "${stats.best}", Modifier.weight(1f))
+                    }
+                    Text(
+                        "Streaks show the highest for any active habit, in scheduled occurrences. Rates include scheduled days through today.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = palette.obsidian,
+                        border = BorderStroke(1.dp, palette.accentRimBorder)
+                    ) {
+                        Text(
+                            if (stats.neverMissTwice) "✦ Never miss twice: on track" else "✦ Two scheduled days missed — a fresh start is one check away",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.pureWhite,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            }
+
+            item(key = "chart", contentType = "chart") {
+                LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(28.dp), smoked = true) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Completion trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LiquidGlassPill(selected = !monthly, onClick = { monthly = false }) {
+                                Text("7 days", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
+                            }
+                            LiquidGlassPill(selected = monthly, onClick = { monthly = true }) {
+                                Text("30 days", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
+                            }
+                        }
+                        Text(
+                            if (monthly) "Six consecutive 5-day periods" else "Last 7 days · oldest to newest",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                        val values = if (monthly) stats.monthly else stats.weekly
+                        BarChart(values)
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                            values.forEach { value ->
+                                Text(
+                                    "${(value * 100).roundToInt()}%",
+                                    Modifier.weight(1f),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Text(
+                            "Periods with no scheduled habits are shown as 0%.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+            }
+
+            item(key = "breakdown", contentType = "heading") {
+                Text("By habit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary, modifier = Modifier.animateItem())
+            }
+
+            items(active, key = { "stat-${it.id}" }, contentType = { "breakdown" }) { h ->
+                val data = stats.perHabit[h.id] ?: (0 to 0)
+                LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(26.dp), smoked = true) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                        Text("${h.emoji}  ${h.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                        Text("${data.second}% completion · ${data.first} completions", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Last 30 days", style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
+                        Spacer(Modifier.height(6.dp))
+                        Heatmap(h, lookup, today, onGlass = true)
+                    }
+                }
+            }
         }
     }
 }
-@Composable fun StatCard(label: String, value: String, modifier: Modifier = Modifier) { Card(modifier, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) { Column(Modifier.padding(18.dp)) { Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = .6.sp); Spacer(Modifier.height(10.dp)); Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) } } }
-@Composable fun BarChart(values: List<Float>) { val color = MaterialTheme.colorScheme.primary; val track = MaterialTheme.colorScheme.surfaceVariant; Canvas(Modifier.fillMaxWidth().height(140.dp).padding(top = 12.dp)) { if (values.isNotEmpty()) { val slot = size.width / values.size; val w = slot * .55f; values.forEachIndexed { i, v -> val x = i * slot + (slot-w)/2; drawRoundRect(track, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f)); val h = size.height * v.coerceIn(0f, 1f); if (h > 0) drawRoundRect(color, topLeft = androidx.compose.ui.geometry.Offset(x, size.height-h), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f)) } } } }
-@OptIn(ExperimentalLayoutApi::class)
-@Composable fun Heatmap(habit: Habit, lookup: Map<Pair<Long, Long>, Int>, today: LocalDate) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { (0..4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { (0..6).forEach { col -> val i = row * 7 + col; if (i < 30) { val day = today.minusDays((29-i).toLong()); val status = lookup[habit.id to day.toEpochDay()] ?: 0; val color = when { status == 1 -> Color(0xff52a86a); status == 2 -> Color(0xffce8585); !scheduled(habit, day) -> MaterialTheme.colorScheme.surface; else -> MaterialTheme.colorScheme.surfaceVariant }; Box(Modifier.size(24.dp).background(color, RoundedCornerShape(4.dp))) } } } }; Text("Green = done  ·  Red = failed  ·  Gray = no entry", style = MaterialTheme.typography.labelSmall) } }
+
+@Composable
+fun MilestoneCard(milestone: Achievement, modifier: Modifier = Modifier) {
+    val palette = PebbleTheme.palette
+    val progress = milestone.progress.coerceIn(0, milestone.target)
+    val animatedRatio by animateFloatAsState(
+        targetValue = progress.toFloat() / milestone.target,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "milestone progress"
+    )
+    val shape = RoundedCornerShape(24.dp)
+    if (milestone.unlocked) {
+        Surface(
+            shape = shape,
+            color = palette.obsidian,
+            border = BorderStroke(1.dp, palette.accentRimBorder),
+            shadowElevation = 4.dp,
+            modifier = modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("✦", color = palette.accentAmber, fontSize = 22.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(milestone.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.pureWhite)
+                        Text(milestone.description, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Surface(shape = RoundedCornerShape(50), color = palette.pureWhite) {
+                        Text(
+                            "Earned",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.obsidian,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                LinearProgressIndicator(
+                    progress = { animatedRatio },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                    color = palette.accentOrange,
+                    trackColor = Color.White.copy(alpha = 0.14f)
+                )
+            }
+        }
+    } else {
+        LiquidGlassCard(modifier = modifier, shape = shape, smoked = true) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("○", color = palette.textSecondary, fontSize = 22.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(milestone.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                        Text(milestone.description, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("$progress/${milestone.target}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = palette.accentAmber)
+                }
+                LinearProgressIndicator(
+                    progress = { animatedRatio },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                    color = palette.accentOrange,
+                    trackColor = Color.White.copy(alpha = 0.16f)
+                )
+                if (milestone.id == "week") {
+                    Text("Requires at least 7 days of habit history.", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
+    val palette = PebbleTheme.palette
+    LiquidGlassCard(modifier = modifier, shape = RoundedCornerShape(24.dp), smoked = true) {
+        Column(Modifier.padding(18.dp)) {
+            Text(
+                label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+                letterSpacing = 0.7.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = palette.pureWhite
+            )
+        }
+    }
+}
+
+@Composable
+fun BarChart(values: List<Float>) {
+    val palette = PebbleTheme.palette
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    val animatedValues = List(values.size) { i ->
+        key(i) {
+            val anim by animateFloatAsState(
+                targetValue = if (appeared) values[i].coerceIn(0f, 1f) else 0f,
+                animationSpec = tween(durationMillis = 420, delayMillis = i * 35, easing = FastOutSlowInEasing),
+                label = "bar-$i"
+            )
+            anim
+        }
+    }
+    val barBrush = remember(palette) {
+        Brush.verticalGradient(listOf(palette.pureWhite, palette.accentOrange))
+    }
+    val trackColor = Color.White.copy(alpha = 0.12f)
+    Canvas(Modifier.fillMaxWidth().height(140.dp).padding(top = 12.dp)) {
+        if (animatedValues.isNotEmpty()) {
+            val slot = size.width / animatedValues.size
+            val w = slot * 0.55f
+            animatedValues.forEachIndexed { i, v ->
+                val x = i * slot + (slot - w) / 2
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(x, 0f),
+                    size = Size(w, size.height),
+                    cornerRadius = CornerRadius(10f)
+                )
+                val h = size.height * v.coerceIn(0f, 1f)
+                if (h > 0) {
+                    drawRoundRect(
+                        brush = barBrush,
+                        topLeft = Offset(x, size.height - h),
+                        size = Size(w, h),
+                        cornerRadius = CornerRadius(10f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Heatmap(habit: Habit, lookup: Map<Pair<Long, Long>, Int>, today: LocalDate, onGlass: Boolean = false) {
+    val palette = PebbleTheme.palette
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        (0..4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (0..6).forEach { col ->
+                    val i = row * 7 + col
+                    if (i < 30) {
+                        val day = today.minusDays((29 - i).toLong())
+                        val status = lookup[habit.id to day.toEpochDay()] ?: 0
+                        val color = when {
+                            status == 1 -> Color(0xFF52D17A)
+                            status == 2 -> Color(0xFFE56B6B)
+                            !scheduled(habit, day) -> if (onGlass) Color.White.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surface
+                            else -> if (onGlass) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        Box(Modifier.size(24.dp).background(color, RoundedCornerShape(6.dp)))
+                    }
+                }
+            }
+        }
+        Text(
+            "Green = done  ·  Red = failed  ·  Gray = no entry",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (onGlass) palette.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
