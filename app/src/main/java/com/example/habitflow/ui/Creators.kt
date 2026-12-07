@@ -359,7 +359,6 @@ fun HabitCreatorScreen(
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
-    var submitted by remember { mutableStateOf(false) }
 
     val hintEmojis = remember { habitCreatorHints.map { it.emoji }.toSet() + "🌱" }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("h:mm a") }
