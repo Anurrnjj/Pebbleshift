@@ -29,8 +29,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -105,37 +103,21 @@ fun ProfileAvatar(
 ) {
     val palette = PebbleTheme.palette
     val initials = remember(name) { profileInitials(name) }
-    val border = when {
-        palette.isHover2D && glassStyle -> BorderStroke(1.5.dp, palette.eyebrowColor.copy(alpha = 0.85f))
-        palette.isHover2D -> BorderStroke(1.5.dp, palette.accentOrange.copy(alpha = 0.8f))
-        glassStyle -> BorderStroke(1.5.dp, Color.White.copy(alpha = 0.72f))
-        else -> BorderStroke(1.5.dp, palette.accentOrange.copy(alpha = 0.7f))
-    }
+    val border = BorderStroke(
+        1.5.dp,
+        if (glassStyle) Color.White.copy(alpha = 0.72f) else palette.accentOrange.copy(alpha = 0.7f)
+    )
     Surface(
         modifier = modifier
             .size(size)
-            .hoverShadow2D(
-                enabled = palette.isHover2D,
-                isCircle = true,
-                elevation = 5.dp,
-                shadowColor = palette.shadowColor
-            )
             .clip(CircleShape)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it },
         shape = CircleShape,
-        color = when {
-            palette.isHover2D -> palette.cardSurfaceElevated
-            glassStyle -> Color.Transparent
-            else -> palette.obsidian
-        },
+        color = if (glassStyle) Color.Transparent else palette.obsidian,
         border = border
     ) {
         Box(
-            modifier = if (glassStyle && !palette.isHover2D) {
-                Modifier.fillMaxSize().background(palette.glassStrongFill, CircleShape)
-            } else {
-                Modifier.fillMaxSize()
-            },
+            modifier = if (glassStyle) Modifier.fillMaxSize().background(palette.glassStrongFill, CircleShape) else Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -166,7 +148,7 @@ private fun ProfileTile(
 ) {
     val palette = PebbleTheme.palette
     LiquidGlassCard(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         smoked = false,
         borderBrush = palette.glassSubtleBorder,
         onClick = onClick
@@ -195,11 +177,11 @@ private fun glassOutlinedFieldColors(): TextFieldColors {
     return OutlinedTextFieldDefaults.colors(
         focusedTextColor = palette.pureWhite,
         unfocusedTextColor = palette.pureWhite,
-        focusedContainerColor = if (palette.isHover2D) palette.cardSurfaceCalm else Color.White.copy(alpha = 0.06f),
-        unfocusedContainerColor = if (palette.isHover2D) palette.cardSurfaceCalm.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.04f),
+        focusedContainerColor = Color.White.copy(alpha = 0.06f),
+        unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
         focusedBorderColor = palette.accentOrange,
-        unfocusedBorderColor = if (palette.isHover2D) palette.cardBorderColor else Color.White.copy(alpha = 0.28f),
-        focusedLabelColor = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber,
+        unfocusedBorderColor = Color.White.copy(alpha = 0.28f),
+        focusedLabelColor = palette.accentAmber,
         unfocusedLabelColor = palette.textSecondary,
         focusedPlaceholderColor = palette.textMuted,
         unfocusedPlaceholderColor = palette.textMuted,
@@ -290,32 +272,15 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
             .statusBarsPadding()
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 12.dp),
+            modifier = Modifier.fillMaxSize().padding(top = 12.dp),
             shape = sheetShape,
             color = Color.Transparent,
-            border = if (palette.isHover2D) BorderStroke(1.dp, palette.cardBorderColor) else BorderStroke(1.dp, palette.glassBorder)
+            border = BorderStroke(1.dp, palette.glassBorder)
         ) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .clip(sheetShape)
                     .background(palette.modalGradient, sheetShape)
-                    .then(
-                        if (palette.isHover2D) {
-                            Modifier.drawBehind {
-                                drawMarsGradientOrb(
-                                    palette = palette,
-                                    center = Offset(size.width * 0.90f, size.height * 0.10f),
-                                    radius = size.width * 0.36f,
-                                    alpha = 0.22f
-                                )
-                            }
-                        } else {
-                            Modifier
-                        }
-                    )
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                     .verticalScroll(rememberScrollState())
@@ -328,7 +293,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         .width(42.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(if (palette.isHover2D) palette.dividerColor else Color.White.copy(alpha = 0.30f))
+                        .background(Color.White.copy(alpha = 0.30f))
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(
@@ -369,7 +334,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         color = palette.textSecondary
                     )
                     if (bio.isNotBlank()) {
-                        Text(bio.trim(), style = MaterialTheme.typography.bodySmall, color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber)
+                        Text(bio.trim(), style = MaterialTheme.typography.bodySmall, color = palette.accentAmber)
                     }
                 }
 
@@ -391,41 +356,23 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                             Text("Avatar", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary, modifier = Modifier.padding(horizontal = 16.dp))
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(avatarChoices, key = { it.ifEmpty { "initials" } }) { choice ->
                                     val selected = avatar == choice
-                                    val choiceBg = when {
-                                        palette.isHover2D && selected -> palette.hoverWhiteSurface
-                                        palette.isHover2D -> palette.cardSurfaceCalm
-                                        selected -> palette.obsidian
-                                        else -> Color.White.copy(alpha = 0.12f)
-                                    }
-                                    val choiceTint = if (palette.isHover2D && selected) palette.hoverWhiteContent else palette.pureWhite
                                     Surface(
                                         onClick = { avatar = choice; prefs.edit().putString("avatar", choice).apply() },
                                         shape = CircleShape,
-                                        color = choiceBg,
-                                        border = when {
-                                            palette.isHover2D && selected -> null
-                                            palette.isHover2D -> BorderStroke(1.dp, palette.cardBorderColor)
-                                            else -> BorderStroke(if (selected) 2.dp else 1.dp, if (selected) palette.accentRimBorder else palette.glassSubtleBorder)
-                                        },
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .hoverShadow2D(
-                                                enabled = palette.isHover2D,
-                                                isCircle = true,
-                                                elevation = if (selected) 6.dp else 3.dp,
-                                                shadowColor = palette.shadowColor
-                                            )
+                                        color = if (selected) palette.obsidian else Color.White.copy(alpha = 0.12f),
+                                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) palette.accentRimBorder else palette.glassSubtleBorder),
+                                        modifier = Modifier.size(44.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             if (choice.isBlank()) {
                                                 val init = profileInitials(name)
-                                                if (init.isNotEmpty()) Text(init, fontWeight = FontWeight.Bold, color = choiceTint)
-                                                else Icon(Icons.Default.Person, "Default icon", tint = choiceTint, modifier = Modifier.size(20.dp))
+                                                if (init.isNotEmpty()) Text(init, fontWeight = FontWeight.Bold, color = palette.pureWhite)
+                                                else Icon(Icons.Default.Person, "Default icon", tint = palette.pureWhite, modifier = Modifier.size(20.dp))
                                             } else {
                                                 Text(choice, fontSize = 20.sp)
                                             }
@@ -458,7 +405,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 }
 
                 Spacer(Modifier.height(4.dp))
-                SectionLabel("Notifications", color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber)
+                SectionLabel("Notifications", color = palette.accentAmber)
                 ProfileTile(
                     title = "Habit & task reminders",
                     subtitle = "Receive reminders at each item's scheduled time.",
@@ -489,32 +436,20 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 }
 
                 Spacer(Modifier.height(4.dp))
-                SectionLabel("Settings", color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber)
-                LiquidGlassCard(shape = RoundedCornerShape(20.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
+                SectionLabel("Settings", color = palette.accentAmber)
+                LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
                     Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Color theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                                Text(
-                                    if (colorTheme.uiStyle == PebbleUiStyle.HOVER_2D) "2D hovering editorial style" else "Liquid glass style",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textMuted
-                                )
-                            }
-                            Text(
-                                colorTheme.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber
-                            )
+                            Text("Color theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                            Text(colorTheme.label, style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
                         }
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(GlassColorTheme.entries, key = { it.id }) { option ->
@@ -531,68 +466,35 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                         modifier = Modifier
                                             .size(22.dp)
                                             .clip(CircleShape)
-                                            .then(
-                                                if (option.uiStyle == PebbleUiStyle.HOVER_2D) {
-                                                    Modifier
-                                                        .background(Color(0xFF281235), CircleShape)
-                                                        .drawBehind {
-                                                            drawCircle(
-                                                                brush = Brush.radialGradient(
-                                                                    colorStops = arrayOf(
-                                                                        0.0f to Color(0xFFFFB784),
-                                                                        0.45f to Color(0xFFF3686E),
-                                                                        0.85f to Color(0xFFB92E5E),
-                                                                        1.0f to Color(0xFF541B49)
-                                                                    ),
-                                                                    center = Offset(size.width * 0.42f, size.height * 0.56f),
-                                                                    radius = size.width * 0.68f
-                                                                ),
-                                                                radius = size.width * 0.42f,
-                                                                center = Offset(size.width * 0.50f, size.height * 0.66f)
-                                                            )
-                                                        }
-                                                } else {
-                                                    Modifier.background(Brush.linearGradient(listOf(option.swatchStart, option.swatchEnd)))
-                                                }
-                                            ),
+                                            .background(Brush.linearGradient(listOf(option.swatchStart, option.swatchEnd))),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (selected) {
-                                            Box(
-                                                Modifier
-                                                    .fillMaxSize()
-                                                    .background(Color.Black.copy(alpha = 0.24f), CircleShape),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    tint = palette.pureWhite,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                            }
+                                            Icon(
+                                                Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = palette.pureWhite,
+                                                modifier = Modifier.size(13.dp)
+                                            )
                                         }
                                     }
                                     Spacer(Modifier.width(8.dp))
-                                    Text(option.label, style = MaterialTheme.typography.labelLarge, color = LocalContentColor.current)
+                                    Text(option.label, style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
                                 }
                             }
                         }
                     }
                 }
-                LiquidGlassCard(shape = RoundedCornerShape(20.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
+                LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Appearance", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
                                 LiquidGlassPill(
                                     selected = mode == value,
                                     onClick = { mode = value; prefs.edit().putString("theme", value).apply() }
                                 ) {
-                                    Text(label, style = MaterialTheme.typography.labelLarge, color = LocalContentColor.current)
+                                    Text(label, style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
                                 }
                             }
                         }
@@ -634,10 +536,10 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
 
                 if (archived.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    SectionLabel("Archived habits", color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber)
+                    SectionLabel("Archived habits", color = palette.accentAmber)
                     archived.forEach { h ->
                         ProfileTile(
-                            title = "${h.emoji} ${h.name}",
+                            title = "${h.emoji} ${h.name.capitalizeFirst()}",
                             trailing = {
                                 TextButton(onClick = { vm.saveHabit(h.copy(archived = false)) }) {
                                     Text("Restore", color = palette.accentAmber)
@@ -648,7 +550,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 }
 
                 Spacer(Modifier.height(4.dp))
-                SectionLabel("Data & Backup", color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber)
+                SectionLabel("Data & Backup", color = palette.accentAmber)
                 ProfileTile(
                     title = "Export backup",
                     subtitle = "Save habits, history, tasks, and profile settings",
@@ -666,7 +568,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 }
 
                 Spacer(Modifier.height(4.dp))
-                SectionLabel("App Version", color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber)
+                SectionLabel("App Version", color = palette.accentAmber)
                 val appVersionText = remember {
                     try {
                         val info = if (Build.VERSION.SDK_INT >= 33) {

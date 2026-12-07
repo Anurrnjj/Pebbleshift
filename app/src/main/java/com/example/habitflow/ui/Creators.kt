@@ -152,12 +152,13 @@ private fun CreatorSuggestionPill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = PebbleTheme.palette
     LiquidGlassPill(selected = selected, onClick = onClick) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = LocalContentColor.current
+            color = palette.pureWhite
         )
     }
 }
@@ -182,10 +183,7 @@ private fun CreatorBottomInputBar(
             Modifier
                 .fillMaxWidth()
                 .height(2.dp)
-                .background(
-                    if (palette.isHover2D) palette.doneGradient
-                    else Brush.horizontalGradient(listOf(palette.accentAmber, palette.accentOrange, palette.accentRed))
-                )
+                .background(Brush.horizontalGradient(listOf(palette.accentAmber, palette.accentOrange, palette.accentRed)))
         )
         Row(
             Modifier
@@ -216,32 +214,13 @@ private fun CreatorBottomInputBar(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            val nextBg = when {
-                palette.isHover2D && canProceed -> palette.hoverWhiteSurface
-                palette.isHover2D -> palette.cardSurfaceElevated
-                canProceed -> palette.pureWhite
-                else -> Color.White.copy(alpha = 0.14f)
-            }
-            val nextFg = when {
-                palette.isHover2D && canProceed -> palette.hoverWhiteContent
-                palette.isHover2D -> palette.textMuted
-                canProceed -> palette.obsidian
-                else -> palette.pureWhite.copy(alpha = 0.45f)
-            }
             Surface(
                 onClick = onNext,
                 enabled = canProceed,
                 shape = CircleShape,
-                color = nextBg,
-                contentColor = nextFg,
-                modifier = Modifier
-                    .size(44.dp)
-                    .hoverShadow2D(
-                        enabled = palette.isHover2D && canProceed,
-                        isCircle = true,
-                        elevation = 6.dp,
-                        shadowColor = palette.shadowColor
-                    )
+                color = if (canProceed) palette.pureWhite else Color.White.copy(alpha = 0.14f),
+                contentColor = if (canProceed) palette.obsidian else palette.pureWhite.copy(alpha = 0.45f),
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.ChevronRight, contentDescription = "Next")
@@ -257,27 +236,11 @@ private fun creatorFieldColors(borderless: Boolean = false): TextFieldColors {
     return OutlinedTextFieldDefaults.colors(
         focusedTextColor = palette.pureWhite,
         unfocusedTextColor = palette.pureWhite,
-        focusedContainerColor = when {
-            borderless -> Color.Transparent
-            palette.isHover2D -> palette.cardSurfaceCalm
-            else -> palette.obsidian.copy(alpha = 0.45f)
-        },
-        unfocusedContainerColor = when {
-            borderless -> Color.Transparent
-            palette.isHover2D -> palette.cardSurfaceCalm.copy(alpha = 0.85f)
-            else -> palette.obsidian.copy(alpha = 0.30f)
-        },
-        focusedBorderColor = when {
-            borderless -> Color.Transparent
-            palette.isHover2D -> palette.accentOrange
-            else -> palette.pureWhite
-        },
-        unfocusedBorderColor = when {
-            borderless -> Color.Transparent
-            palette.isHover2D -> palette.cardBorderColor
-            else -> Color.White.copy(alpha = 0.34f)
-        },
-        focusedLabelColor = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber,
+        focusedContainerColor = if (borderless) Color.Transparent else palette.obsidian.copy(alpha = 0.45f),
+        unfocusedContainerColor = if (borderless) Color.Transparent else palette.obsidian.copy(alpha = 0.30f),
+        focusedBorderColor = if (borderless) Color.Transparent else palette.pureWhite,
+        unfocusedBorderColor = if (borderless) Color.Transparent else Color.White.copy(alpha = 0.34f),
+        focusedLabelColor = palette.accentAmber,
         unfocusedLabelColor = palette.textSecondary,
         focusedPlaceholderColor = palette.textMuted,
         unfocusedPlaceholderColor = palette.textMuted,
@@ -291,6 +254,7 @@ private fun CompactGlassActionPill(
     selected: Boolean = false,
     onClick: () -> Unit
 ) {
+    val palette = PebbleTheme.palette
     LiquidGlassPill(
         selected = selected,
         onClick = onClick,
@@ -300,7 +264,7 @@ private fun CompactGlassActionPill(
             label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = LocalContentColor.current
+            color = palette.pureWhite
         )
     }
 }
@@ -318,7 +282,7 @@ private fun ScheduleCardHeader(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -418,12 +382,15 @@ fun HabitCreatorScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.screenGradient)
-            .marsCosmicBackdrop(
-                palette = palette,
-                orbCenterYFraction = 0.96f,
-                orbRadiusFraction = 0.58f,
-                orbAlpha = if (step < 3) 0.96f else 0.72f
-            )
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(palette.ambientGlow, Color.Transparent),
+                        center = Offset(size.width * 0.25f, size.height * 0.08f),
+                        radius = size.width * 0.90f
+                    )
+                )
+            }
     ) {
         Column(
             Modifier
@@ -521,7 +488,7 @@ fun HabitCreatorScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = palette.textPrimary
                                         )
-                                        HorizontalDivider(color = palette.dividerColor)
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.20f))
                                         Text(
                                             "Select from below or type your own",
                                             style = MaterialTheme.typography.titleSmall,
@@ -602,13 +569,13 @@ fun HabitCreatorScreen(
                             .padding(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Surface(
                                 onClick = { pickEmoji = !pickEmoji },
                                 shape = RoundedCornerShape(18.dp),
-                                color = if (palette.isHover2D) palette.cardSurfaceCalm else palette.obsidian,
-                                border = if (palette.isHover2D) BorderStroke(1.dp, palette.cardBorderColor) else BorderStroke(1.dp, palette.accentRimBorder)
+                                color = palette.obsidian,
+                                border = BorderStroke(1.dp, palette.accentRimBorder)
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(emoji.ifBlank { "🌱" }, fontSize = 26.sp)
@@ -660,7 +627,7 @@ fun HabitCreatorScreen(
                         }
                     }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -685,7 +652,7 @@ fun HabitCreatorScreen(
                                         contentPadding = PaddingValues(0.dp),
                                         modifier = Modifier.weight(1f).height(38.dp)
                                     ) {
-                                        Text(day, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = LocalContentColor.current)
+                                        Text(day, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = palette.pureWhite)
                                     }
                                 }
                             }
@@ -697,7 +664,7 @@ fun HabitCreatorScreen(
                         }
                     }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
                         val todayDate = LocalDate.now()
                         val tomorrowDate = todayDate.plusDays(1)
                         val customStart = startDate != todayDate && startDate != tomorrowDate
@@ -718,7 +685,7 @@ fun HabitCreatorScreen(
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Today", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                    Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                                 LiquidGlassPill(
                                     selected = startDate == tomorrowDate,
@@ -726,7 +693,7 @@ fun HabitCreatorScreen(
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                    Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                                 LiquidGlassPill(
                                     selected = customStart,
@@ -734,13 +701,13 @@ fun HabitCreatorScreen(
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                             }
                         }
                     }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
                         Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.padding(horizontal = 16.dp)) {
                                 ScheduleCardHeader(
@@ -762,7 +729,7 @@ fun HabitCreatorScreen(
                             }
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(reminderPresets, key = { it.first }) { (mins, label) ->
@@ -770,14 +737,14 @@ fun HabitCreatorScreen(
                                         selected = minutes == mins,
                                         onClick = { minutes = if (minutes == mins) null else mins }
                                     ) {
-                                        Text(label, style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                        Text(label, style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                             }
                         }
                     }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
                         OutlinedTextField(
                             value = note,
                             onValueChange = { note = it },
@@ -801,7 +768,7 @@ fun HabitCreatorScreen(
                                 keyboard?.hide()
                                 onSave(
                                     (existing ?: Habit(name = "")).copy(
-                                        name = name.trim(),
+                                        name = name.capitalizeFirst(),
                                         cue = cue.trim(),
                                         identity = identity.trim(),
                                         note = note.trim(),
@@ -816,17 +783,11 @@ fun HabitCreatorScreen(
                         enabled = name.isNotBlank() && mask != 0 && !submitted,
                         modifier = Modifier.fillMaxWidth().height(54.dp)
                     ) {
-                        val ctaLabel = if (existing == null) "Create habit" else "Save changes"
                         Text(
-                            if (palette.isHover2D) ctaLabel.uppercase() else ctaLabel,
+                            if (existing == null) "Create habit" else "Save changes",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = if (palette.isHover2D) 0.9.sp else 0.sp
+                            fontWeight = FontWeight.Bold
                         )
-                        if (palette.isHover2D) {
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
                     }
 
                     if (existing != null) {
@@ -893,14 +854,26 @@ private val taskCreatorHints = listOf(
 
 @Composable
 fun TaskCreatorScreen(
+    existing: Task? = null,
+    initialDate: LocalDate? = null,
     onDismiss: () -> Unit,
     onSave: (Task) -> Unit
 ) {
     val palette = PebbleTheme.palette
     var step by remember { mutableIntStateOf(0) }
-    var title by remember { mutableStateOf("") }
-    var due by remember { mutableStateOf<Long?>(null) }
-    var reminder by remember { mutableStateOf<Long?>(null) }
+    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var due by remember {
+        mutableStateOf(
+            if (existing != null) existing.dueAt
+            else initialDate
+                ?.takeIf { it != LocalDate.now() }
+                ?.atTime(9, 0)
+                ?.atZone(ZoneId.systemDefault())
+                ?.toInstant()
+                ?.toEpochMilli()
+        )
+    }
+    var reminder by remember { mutableStateOf(existing?.reminderAt) }
     var pickDueDate by remember { mutableStateOf(false) }
     var pickDueTime by remember { mutableStateOf(false) }
     var pickRemDate by remember { mutableStateOf(false) }
@@ -923,8 +896,8 @@ fun TaskCreatorScreen(
         val time = existing?.let { zoned(it).toLocalTime() } ?: LocalTime.of(defaultHour, 0)
         return LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
-    fun withTime(existing: Long?, hour: Int, minute: Int): Long {
-        val base = existing?.let { zoned(it).toLocalDate() } ?: LocalDate.now()
+    fun withTime(existingMillis: Long?, hour: Int, minute: Int): Long {
+        val base = existingMillis?.let { zoned(it).toLocalDate() } ?: initialDate ?: LocalDate.now()
         return LocalDateTime.of(base, LocalTime.of(hour, minute)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
     fun tomorrowAt(hour: Int, minute: Int = 0): Long =
@@ -948,12 +921,15 @@ fun TaskCreatorScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.screenGradient)
-            .marsCosmicBackdrop(
-                palette = palette,
-                orbCenterYFraction = 0.96f,
-                orbRadiusFraction = 0.58f,
-                orbAlpha = if (step == 0) 0.96f else 0.72f
-            )
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(palette.ambientGlow, Color.Transparent),
+                        center = Offset(size.width * 0.25f, size.height * 0.08f),
+                        radius = size.width * 0.90f
+                    )
+                )
+            }
     ) {
         Column(
             Modifier
@@ -979,7 +955,11 @@ fun TaskCreatorScreen(
                         )
                     }
                     SectionLabel(
-                        text = if (step == 0) "Define your task" else "Date, time & reminders"
+                        text = when {
+                            step == 0 && existing == null -> "Define your task"
+                            step == 0 -> "Edit your task"
+                            else -> "Date, time & reminders"
+                        }
                     )
                 }
                 LiquidGlassIconCircle(
@@ -1079,14 +1059,14 @@ fun TaskCreatorScreen(
                             .padding(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("I need to ${title.trim()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                             Text("Tap Back above to edit task title", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                         }
                     }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
                         Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.padding(horizontal = 16.dp)) {
                                 ScheduleCardHeader(
@@ -1103,29 +1083,30 @@ fun TaskCreatorScreen(
                             val todayDate = LocalDate.now()
                             val tomorrowDate = todayDate.plusDays(1)
                             val isTomorrow6Pm = dueDate == tomorrowDate && dueTime?.hour == 18 && dueTime.minute == 0
+                            val isCustomDueDate = dueDate != null && dueDate != todayDate && dueDate != tomorrowDate
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 item(key = "due-today") {
                                     LiquidGlassPill(selected = dueDate == todayDate, onClick = { due = withDate(due, todayDate, 20) }) {
-                                        Text("Today", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                        Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                                 item(key = "due-tmw") {
                                     LiquidGlassPill(selected = dueDate == tomorrowDate && !isTomorrow6Pm, onClick = { due = withDate(due, tomorrowDate, 9) }) {
-                                        Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                        Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                                 item(key = "due-1h") {
                                     LiquidGlassPill(selected = false, onClick = { due = System.currentTimeMillis() + 3_600_000L }) {
-                                        Text("In 1 hour", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                        Text("In 1 hour", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                                 item(key = "due-tmw-pm") {
                                     LiquidGlassPill(selected = isTomorrow6Pm, onClick = { due = tomorrowAt(18) }) {
-                                        Text("Tomorrow 6 PM", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                        Text("Tomorrow 6 PM", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                             }
@@ -1133,21 +1114,21 @@ fun TaskCreatorScreen(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                LiquidGlassPill(selected = false, onClick = { pickDueDate = true }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Event, null, tint = LocalContentColor.current, modifier = Modifier.size(16.dp))
+                                LiquidGlassPill(selected = isCustomDueDate, onClick = { pickDueDate = true }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Event, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                                 LiquidGlassPill(selected = false, onClick = { pickDueTime = true }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Schedule, null, tint = LocalContentColor.current, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Schedule, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Pick time", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                    Text("Pick time", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                             }
                         }
                     }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
                         Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.padding(horizontal = 16.dp)) {
                                 ScheduleCardHeader(
@@ -1170,7 +1151,7 @@ fun TaskCreatorScreen(
                             }
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(duePresets, key = { "rel-${it.first}" }) { (label, target) ->
@@ -1178,22 +1159,22 @@ fun TaskCreatorScreen(
                                         selected = reminder == target,
                                         onClick = { reminder = target; now = System.currentTimeMillis() }
                                     ) {
-                                        Text(label, style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                        Text(label, style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                                 item(key = "rem-30m") {
                                     LiquidGlassPill(selected = false, onClick = { reminder = System.currentTimeMillis() + 1_800_000L; now = System.currentTimeMillis() }) {
-                                        Text("In 30 min", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                        Text("In 30 min", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                                 item(key = "rem-2h") {
                                     LiquidGlassPill(selected = false, onClick = { reminder = System.currentTimeMillis() + 7_200_000L; now = System.currentTimeMillis() }) {
-                                        Text("In 2 hours", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                        Text("In 2 hours", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                                 item(key = "rem-tmw-am") {
                                     LiquidGlassPill(selected = false, onClick = { reminder = tomorrowAt(9); now = System.currentTimeMillis() }) {
-                                        Text("Tomorrow 9 AM", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                        Text("Tomorrow 9 AM", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                             }
@@ -1202,19 +1183,19 @@ fun TaskCreatorScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 LiquidGlassPill(selected = false, onClick = { pickRemDate = true }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Event, null, tint = LocalContentColor.current, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Event, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                                 LiquidGlassPill(selected = false, onClick = { pickRemTime = true }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Default.Schedule, null, tint = LocalContentColor.current, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Schedule, null, tint = palette.pureWhite, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Pick time", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current)
+                                    Text("Pick time", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                             }
                             if (reminder != null && reminder!! <= now) {
                                 Text(
-                                    "Choose a future reminder time.",
+                                    "Choose a future reminder time or tap Clear.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFFFD6DA),
                                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -1230,7 +1211,7 @@ fun TaskCreatorScreen(
                                 submitted = true
                                 focusManager.clearFocus()
                                 keyboard?.hide()
-                                onSave(Task(title = title.trim(), dueAt = due, reminderAt = reminder))
+                                onSave((existing ?: Task(title = "")).copy(title = title.capitalizeFirst(), dueAt = due, reminderAt = reminder))
                             } else if (reminder != null && reminder!! <= current) {
                                 now = current
                             }
@@ -1239,15 +1220,10 @@ fun TaskCreatorScreen(
                         modifier = Modifier.fillMaxWidth().height(54.dp)
                     ) {
                         Text(
-                            if (palette.isHover2D) "ADD TASK" else "Add task",
+                            if (existing == null) "Add task" else "Save changes",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = if (palette.isHover2D) 0.9.sp else 0.sp
+                            fontWeight = FontWeight.Bold
                         )
-                        if (palette.isHover2D) {
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
                     }
                     }
                 }
@@ -1257,7 +1233,7 @@ fun TaskCreatorScreen(
 
     if (pickDueDate) {
         PebbleDatePickerDialog(
-            initialDate = zoned(due).toLocalDate(),
+            initialDate = due?.let { zoned(it).toLocalDate() } ?: initialDate ?: LocalDate.now(),
             onDismiss = { pickDueDate = false },
             onConfirm = { date -> due = withDate(due, date); pickDueDate = false }
         )

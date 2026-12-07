@@ -19,4 +19,4 @@ Achievements are calculated from the current active-habit history, not permanent
 Daily progress reminders and achievement notifications are not implemented. Account/cloud features are not included. JSON restore (format v2) replaces existing habit, task, and profile/settings data while remaining compatible with older v1 backups. Exact alarms and notifications are controlled by Android and can be delayed.
 
 ## Typography
-Manrope is bundled locally in four static weights for offline use. The font is licensed under the SIL Open Font License; see `licenses/Manrope-OFL.txt`. Android supplies fallback glyphs and native date/time pickers use the system font. Text sizes use scalable `sp` units.
+Plus Jakarta Sans is bundled locally in four static weights for offline use. The font is licensed under the SIL Open Font License; see `licenses/PlusJakartaSans-OFL.txt`. Android supplies fallback glyphs and native date/time pickers use the system font. Text sizes use scalable `sp` units.

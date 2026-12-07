@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /** Placeholder categories for upcoming Atomic Habits quotes, tips, steps, and reminders. */
 enum class MindsetCategory(val label: String) {
@@ -108,14 +107,8 @@ fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
                     ) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = if (palette.isHover2D) palette.hoverWhiteSurface else palette.obsidian,
-                            border = if (palette.isHover2D) null else BorderStroke(1.dp, palette.accentRimBorder),
-                            modifier = Modifier.hoverShadow2D(
-                                enabled = palette.isHover2D,
-                                cornerRadius = 50.dp,
-                                elevation = 5.dp,
-                                shadowColor = palette.shadowColor
-                            )
+                            color = palette.obsidian,
+                            border = BorderStroke(1.dp, palette.accentRimBorder)
                         ) {
                             Row(
                                 Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -125,7 +118,7 @@ fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
                                 Icon(
                                     Icons.Default.AutoAwesome,
                                     contentDescription = null,
-                                    tint = if (palette.isHover2D) palette.accentRed else palette.accentAmber,
+                                    tint = palette.accentAmber,
                                     modifier = Modifier
                                         .size(14.dp)
                                         .graphicsLayer { scaleX = sparkleScale; scaleY = sparkleScale }
@@ -134,8 +127,7 @@ fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
                                     "COMING SOON",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = if (palette.isHover2D) 0.9.sp else 0.1.sp,
-                                    color = if (palette.isHover2D) palette.hoverWhiteContent else palette.pureWhite
+                                    color = palette.pureWhite
                                 )
                             }
                         }
@@ -159,7 +151,7 @@ fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
 
         item(key = "mindset-upcoming-heading", contentType = "heading") {
             Column(Modifier.padding(top = 4.dp).animateItem(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SectionLabel("What's planned", color = if (palette.isHover2D) palette.eyebrowColor else palette.accentAmber)
+                SectionLabel("What's planned", color = palette.accentAmber)
                 Text(
                     "Inside Mindset",
                     style = MaterialTheme.typography.titleLarge,
@@ -170,7 +162,7 @@ fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
         }
 
         items(upcomingMindsetSections, key = { it.category.name }, contentType = { "preview" }) { section ->
-            LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(24.dp), smoked = true) {
+            LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(28.dp), smoked = true) {
                 Row(
                     Modifier.padding(16.dp),
                     verticalAlignment = Alignment.Top,
@@ -178,8 +170,8 @@ fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (palette.isHover2D) palette.cardSurfaceCalm else palette.obsidian,
-                        border = if (palette.isHover2D) BorderStroke(1.dp, palette.cardBorderColor) else BorderStroke(1.dp, palette.accentRimBorder),
+                        color = palette.obsidian,
+                        border = BorderStroke(1.dp, palette.accentRimBorder),
                         modifier = Modifier.size(44.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -205,14 +197,13 @@ fun MindsetScreen(onOpenProfile: () -> Unit = {}) {
                             )
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = if (palette.isHover2D) palette.cardSurfaceElevated else Color.White.copy(alpha = 0.16f),
-                                border = if (palette.isHover2D) BorderStroke(1.dp, palette.cardBorderColor) else BorderStroke(1.dp, palette.glassSubtleBorder)
+                                color = Color.White.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, palette.glassSubtleBorder)
                             ) {
                                 Text(
-                                    if (palette.isHover2D) "SOON" else "Soon",
+                                    "Soon",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = if (palette.isHover2D) 0.9.sp else 0.1.sp,
                                     color = palette.pureWhite,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                                 )
