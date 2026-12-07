@@ -1527,6 +1527,46 @@ fun TasksScreen(
     }
 }
 
+@Composable
+private fun TaskCheckOrb(
+    completed: Boolean,
+    scale: Float,
+    taskTitle: String,
+    size: Dp
+) {
+    val palette = PebbleTheme.palette
+    val bgColor by animateColorAsState(
+        targetValue = if (completed) palette.pureWhite else Color.White.copy(alpha = 0.14f),
+        animationSpec = tween(240),
+        label = "task circle color"
+    )
+    Box(
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape)
+            .background(bgColor)
+            .then(
+                if (completed) Modifier
+                else Modifier.border(1.5.dp, palette.accentRimBorder, CircleShape)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = completed,
+            enter = scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.55f) + fadeIn(tween(180)),
+            exit = scaleOut(targetScale = 0.55f) + fadeOut(tween(120))
+        ) {
+            Icon(
+                Icons.Default.Check,
+                contentDescription = "Mark $taskTitle incomplete",
+                tint = palette.obsidian,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskRow(
@@ -1563,11 +1603,6 @@ fun TaskRow(
         targetValue = if (task.completed) 1f else 0f,
         animationSpec = tween(260),
         label = "task done morph"
-    )
-    val circleColor by animateColorAsState(
-        targetValue = if (task.completed) palette.pureWhite else Color.White.copy(alpha = 0.14f),
-        animationSpec = tween(240),
-        label = "task circle color"
     )
     val iconScale by animateFloatAsState(
         targetValue = if (task.completed) 1.08f else 1f,
@@ -1643,31 +1678,12 @@ fun TaskRow(
                         .padding(horizontal = if (compact) 12.dp else 18.dp, vertical = if (compact) 10.dp else 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier
-                            .size(if (compact) 38.dp else 40.dp)
-                            .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
-                            .clip(CircleShape)
-                            .background(circleColor)
-                            .then(
-                                if (task.completed) Modifier
-                                else Modifier.border(1.5.dp, palette.accentRimBorder, CircleShape)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AnimatedVisibility(
-                            visible = task.completed,
-                            enter = scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.55f) + fadeIn(tween(180)),
-                            exit = scaleOut(targetScale = 0.55f) + fadeOut(tween(120))
-                        ) {
-                            Icon(
-                                Icons.Default.Check,
-                                contentDescription = "Mark $displayTitle incomplete",
-                                tint = palette.obsidian,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
+                    TaskCheckOrb(
+                        completed = task.completed,
+                        scale = iconScale,
+                        taskTitle = displayTitle,
+                        size = if (compact) 38.dp else 40.dp
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
