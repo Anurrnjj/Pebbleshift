@@ -13,6 +13,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -29,6 +30,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -54,8 +57,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -73,6 +79,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habitflow.R
 import com.example.habitflow.data.*
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.*
@@ -552,7 +559,8 @@ fun HabitsScreen(
         if (selected == trackedToday) selected = today
         trackedToday = today
     }
-    var history by remember { mutableStateOf<Habit?>(null) }
+    var detailHabitId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val detailHabit = remember(detailHabitId, habits) { habits.firstOrNull { it.id == detailHabitId && !it.archived } }
     var delete by remember { mutableStateOf<Habit?>(null) }
     var pickHomeDate by remember { mutableStateOf(false) }
     var showViewHelp by remember { mutableStateOf(false) }
@@ -560,6 +568,12 @@ fun HabitsScreen(
     val zone = remember { ZoneId.systemDefault() }
     val visible = remember(habits, selected) { habits.filter { !it.archived && scheduled(it, selected) } }
     val lookup = remember(entries) { entries.associate { (it.habitId to it.epochDay) to it.status } }
+    val completedAtLookup = remember(entries) {
+        entries.mapNotNull { e ->
+            if (e.status == 1 && e.completedAt != null && e.completedAt > 0L) (e.habitId to e.epochDay) to e.completedAt else null
+        }.toMap()
+    }
+    val habitAchievements by vm.habitAchievements.collectAsStateWithLifecycle()
     val overrides = remember { mutableStateMapOf<Pair<Long, Long>, Boolean>() }
     LaunchedEffect(entries, habits) {
         val activeIds = habits.asSequence().filterNot { it.archived }.map { it.id }.toSet()
@@ -741,20 +755,33 @@ fun HabitsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    LiquidGlassIconCircle(
-                        icon = Icons.Default.QuestionMark,
-                        contentDescription = "How habit cards work",
-                        size = 34.dp,
-                        iconSize = 16.dp,
-                        onClick = { showViewHelp = true }
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LiquidGlassIconCircle(
+                            icon = Icons.Default.QuestionMark,
+                            contentDescription = "How habit cards work",
+                            size = 30.dp,
+                            iconSize = 14.dp,
+                            onClick = { showViewHelp = true }
+                        )
+                        Text(
+                            text = "Tap for details · Hold to finish",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            "Compact view",
-                            style = MaterialTheme.typography.labelLarge,
+                            "Compact",
+                            style = MaterialTheme.typography.labelMedium,
                             color = palette.textSecondary
                         )
                         Switch(
@@ -774,9 +801,30 @@ fun HabitsScreen(
                     Box(Modifier.animateItem()) {
                         EmptyState(
                             "A little room to grow",
-                            "No habits scheduled for this day. Tap + to build a new ritual.",
+                            "No habits scheduled for this day. Tap + to build a new habit.",
                             "✦"
                         )
+                    }
+                }
+            }
+
+            val toggleHabitForSelected: (Habit, Boolean) -> Unit = { habit, currentDone ->
+                if (!selected.isAfter(LocalDate.now())) {
+                    val entryKey = habit.id to selected.toEpochDay()
+                    overrides[entryKey] = !currentDone
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    vm.setDone(habit.id, entryKey.second, !currentDone)
+                } else {
+                    vm.refreshDate()
+                }
+            }
+            val archiveHabit: (Habit) -> Unit = { habit ->
+                if (detailHabitId == habit.id) detailHabitId = null
+                vm.saveHabit(habit.copy(archived = true))
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    if (snackbar.showSnackbar("Habit archived", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                        vm.saveHabit(habit.copy(archived = false))
                     }
                 }
             }
@@ -784,35 +832,41 @@ fun HabitsScreen(
             items(visible, key = { "habit-${it.id}" }, contentType = { "habit" }) { h ->
                 val key = h.id to selected.toEpochDay()
                 val done = overrides[key] ?: (lookup[key] == 1)
+                val finishedAtText = remember(done, completedAtLookup[key], zone) {
+                    if (!done) null
+                    else completedAtLookup[key]?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalTime().format(habitTimeFormatter) }
+                }
+                val weekDots = (6 downTo 0).map { offset ->
+                    val d = selected.minusDays(offset.toLong())
+                    val k = h.id to d.toEpochDay()
+                    val isDoneDay = overrides[k] ?: (lookup[k] == 1)
+                    val isScheduledDay = scheduled(h, d)
+                    val isFutureDay = d.isAfter(today)
+                    HabitWeekDot(
+                        label = d.format(stripWeekdayFormatter).take(1),
+                        done = isDoneDay,
+                        scheduled = isScheduledDay,
+                        isSelected = offset == 0,
+                        isFuture = isFutureDay
+                    )
+                }
                 HabitCard(
                     h = h,
                     dayKey = selected.toEpochDay(),
                     isToday = selected == today,
                     done = done,
+                    finishedAtText = finishedAtText,
                     future = selected.isAfter(today),
                     streak = streaks[h.id]?.current ?: 0,
+                    weekDots = weekDots,
                     compact = compactMode,
+                    hapticsEnabled = hapticsEnabled,
                     modifier = Modifier.animateItem(),
-                    onToggle = {
-                        if (!selected.isAfter(LocalDate.now())) {
-                            overrides[key] = !done
-                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.setDone(h.id, key.second, !done)
-                        } else {
-                            vm.refreshDate()
-                        }
-                    },
+                    onToggle = { toggleHabitForSelected(h, done) },
+                    onOpenDetail = { detailHabitId = h.id },
                     onEdit = { onOpenHabitCreator(h, null) },
-                    onHistory = { history = h },
-                    onArchive = {
-                        vm.saveHabit(h.copy(archived = true))
-                        scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            if (snackbar.showSnackbar("Habit archived", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
-                                vm.saveHabit(h.copy(archived = false))
-                            }
-                        }
-                    },
+                    onHistory = { detailHabitId = h.id },
+                    onArchive = { archiveHabit(h) },
                     onDelete = { delete = h }
                 )
             }
@@ -840,6 +894,57 @@ fun HabitsScreen(
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = 22.dp)
         )
+
+        AnimatedVisibility(
+            visible = detailHabit != null,
+            enter = fadeIn(tween(200)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 8 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 8 }
+        ) {
+            detailHabit?.let { h ->
+                val detailKey = h.id to selected.toEpochDay()
+                val detailDone = overrides[detailKey] ?: (lookup[detailKey] == 1)
+                val group = remember(h.id, habitAchievements) {
+                    habitAchievements.firstOrNull { it.habit.id == h.id }
+                }
+                HabitDetailSheet(
+                    habit = h,
+                    entries = entries,
+                    selectedDate = selected,
+                    today = today,
+                    doneOnSelected = detailDone,
+                    achievementGroup = group,
+                    backHandlerEnabled = detailHabit != null,
+                    onToggleSelected = {
+                        if (!selected.isAfter(LocalDate.now())) {
+                            overrides[detailKey] = !detailDone
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.setDone(h.id, detailKey.second, !detailDone)
+                        } else {
+                            vm.refreshDate()
+                        }
+                    },
+                    onEdit = {
+                        detailHabitId = null
+                        onOpenHabitCreator(h, null)
+                    },
+                    onArchive = {
+                        detailHabitId = null
+                        vm.saveHabit(h.copy(archived = true))
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            if (snackbar.showSnackbar("Habit archived", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                                vm.saveHabit(h.copy(archived = false))
+                            }
+                        }
+                    },
+                    onDelete = {
+                        detailHabitId = null
+                        delete = h
+                    },
+                    onDismiss = { detailHabitId = null }
+                )
+            }
+        }
     }
 
     if (pickHomeDate) {
@@ -849,41 +954,20 @@ fun HabitsScreen(
             onConfirm = { selected = it; pickHomeDate = false }
         )
     }
-    history?.let { h ->
-        AlertDialog(
-            onDismissRequest = { history = null },
-            title = { Text("${h.emoji} ${h.name.capitalizeFirst()}") },
-            text = {
-                Column {
-                    if (h.cue.isNotBlank() || h.identity.isNotBlank() || h.note.isNotBlank()) {
-                        val statement = buildString {
-                            append("I will ")
-                            append(h.name)
-                            if (h.cue.isNotBlank()) append(", ${h.cue}")
-                            if (h.identity.isNotBlank()) append(", so that I can become ${h.identity}")
-                            append(".")
-                        }
-                        Text(statement, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (h.note.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text("2-min rule: ${h.note}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    Text("Last 30 days", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(12.dp))
-                    Heatmap(h, lookup, today, onGlass = false)
-                }
-            },
-            confirmButton = { TextButton(onClick = { history = null }) { Text("Done") } }
-        )
-    }
     delete?.let { h ->
         AlertDialog(
             onDismissRequest = { delete = null },
             title = { Text("Delete habit?") },
             text = { Text("${h.name.capitalizeFirst()} and its history will be permanently deleted.") },
-            confirmButton = { TextButton(onClick = { vm.deleteHabit(h); delete = null }) { Text("Delete") } },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (detailHabitId == h.id) detailHabitId = null
+                        vm.deleteHabit(h)
+                        delete = null
+                    }
+                ) { Text("Delete") }
+            },
             dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } }
         )
     }
@@ -891,7 +975,7 @@ fun HabitsScreen(
         AlertDialog(
             onDismissRequest = { showViewHelp = false },
             title = { Text("Habit cards") },
-            text = { Text("Tap anywhere on a habit card to mark it done or undo it. Expanded cards highlight who you want to become and your cue, while Compact view fits more habits on screen.") },
+            text = { Text("Tap the round button or press and hold anywhere on a habit card to mark it complete or undo it. Tap anywhere else on the card to open its progress, finish times, graphs, and badges.") },
             confirmButton = { TextButton(onClick = { showViewHelp = false }) { Text("Got it") } }
         )
     }
@@ -965,52 +1049,85 @@ private fun HabitStreakBadge(
     }
 }
 
+data class HabitWeekDot(
+    val label: String,
+    val done: Boolean,
+    val scheduled: Boolean,
+    val isSelected: Boolean,
+    val isFuture: Boolean
+)
+
 @Composable
 private fun HabitCompletionOrb(
     done: Boolean,
     future: Boolean,
     scale: Float,
+    holdProgress: Float,
     habitName: String,
-    size: Dp
+    size: Dp,
+    onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
     val bgColor by animateColorAsState(
         targetValue = if (done) palette.pureWhite else Color.White.copy(alpha = 0.14f),
-        animationSpec = tween(240),
+        animationSpec = tween(220),
         label = "habit orb bg"
     )
-    Surface(
-        shape = CircleShape,
-        color = bgColor,
-        border = if (done) null else BorderStroke(1.5.dp, palette.accentRimBorder),
-        shadowElevation = if (done) 4.dp else 0.dp,
+    val ringColor = if (done) palette.accentAmber else palette.pureWhite
+    Box(
         modifier = Modifier
-            .size(size)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .size(size + 6.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale },
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            AnimatedContent(
-                targetState = done,
-                transitionSpec = {
-                    (scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.6f) + fadeIn(tween(180)))
-                        .togetherWith(scaleOut(targetScale = 0.6f) + fadeOut(tween(120)))
-                },
-                label = "habit orb icon"
-            ) { isDone ->
-                Icon(
-                    imageVector = when {
-                        isDone -> Icons.Default.Check
-                        future -> Icons.Default.Schedule
-                        else -> Icons.Default.Add
-                    },
-                    contentDescription = if (isDone) "Undo $habitName" else "Complete $habitName",
-                    tint = when {
-                        future -> palette.pureWhite.copy(alpha = 0.45f)
-                        isDone -> palette.obsidian
-                        else -> palette.pureWhite
-                    },
-                    modifier = Modifier.size(if (size >= 40.dp) 20.dp else 18.dp)
+        if (holdProgress > 0.01f) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 2.6.dp.toPx()
+                val pad = stroke / 2f
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * holdProgress.coerceIn(0f, 1f),
+                    useCenter = false,
+                    topLeft = Offset(pad, pad),
+                    size = Size(this.size.width - stroke, this.size.height - stroke),
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
                 )
+            }
+        }
+        Surface(
+            onClick = onClick,
+            enabled = !future,
+            shape = CircleShape,
+            color = bgColor,
+            border = if (done || holdProgress > 0.01f) null else BorderStroke(1.5.dp, palette.accentRimBorder),
+            shadowElevation = if (done) 4.dp else 0.dp,
+            modifier = Modifier.size(size)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = done,
+                    transitionSpec = {
+                        (scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.6f) + fadeIn(tween(180)))
+                            .togetherWith(scaleOut(targetScale = 0.6f) + fadeOut(tween(120)))
+                    },
+                    label = "habit orb icon"
+                ) { isDone ->
+                    Icon(
+                        imageVector = when {
+                            isDone -> Icons.Default.Check
+                            future -> Icons.Default.Schedule
+                            else -> Icons.Default.Check
+                        },
+                        contentDescription = if (isDone) "Undo $habitName" else "Complete $habitName",
+                        tint = when {
+                            future -> palette.pureWhite.copy(alpha = 0.40f)
+                            isDone -> palette.obsidian
+                            else -> palette.pureWhite.copy(alpha = 0.52f)
+                        },
+                        modifier = Modifier.size(if (size >= 40.dp) 20.dp else 17.dp)
+                    )
+                }
             }
         }
     }
@@ -1031,26 +1148,25 @@ private fun HabitMenuButton(
         Surface(
             onClick = { menu = true },
             shape = CircleShape,
-            color = if (compact) Color.Transparent else Color.White.copy(alpha = 0.13f),
-            border = if (compact) null else BorderStroke(1.dp, palette.glassSubtleBorder),
-            modifier = Modifier.size(if (compact) 30.dp else 34.dp)
+            color = Color.Transparent,
+            modifier = Modifier.size(if (compact) 28.dp else 30.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = if (compact) Icons.Default.MoreVert else Icons.Default.MoreHoriz,
+                    imageVector = Icons.Default.MoreVert,
                     contentDescription = "Options for $habitName",
-                    tint = if (compact) palette.textSecondary else palette.pureWhite,
+                    tint = palette.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            listOf("Edit habit", "View habit history", "Archive habit", "Delete habit").forEachIndexed { i, label ->
+            listOf("View insights", "Edit habit", "Archive habit", "Delete habit").forEachIndexed { i, label ->
                 DropdownMenuItem(
                     text = { Text(label) },
                     onClick = {
                         menu = false
-                        when (i) { 0 -> onEdit(); 1 -> onHistory(); 2 -> onArchive(); else -> onDelete() }
+                        when (i) { 0 -> onHistory(); 1 -> onEdit(); 2 -> onArchive(); else -> onDelete() }
                     }
                 )
             }
@@ -1064,63 +1180,182 @@ fun HabitCard(
     dayKey: Long,
     isToday: Boolean = true,
     done: Boolean,
+    finishedAtText: String? = null,
     future: Boolean,
     streak: Int,
+    weekDots: List<HabitWeekDot> = emptyList(),
     compact: Boolean = false,
+    hapticsEnabled: Boolean = true,
     modifier: Modifier = Modifier,
     onToggle: () -> Unit,
+    onOpenDetail: () -> Unit = {},
     onEdit: () -> Unit,
     onHistory: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit
 ) {
     val palette = PebbleTheme.palette
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
     val pulse = remember { Animatable(1f) }
+    val holdProgress = remember(h.id, dayKey) { Animatable(0f) }
+    var isHolding by remember(h.id, dayKey) { mutableStateOf(false) }
     var wasDone by remember(h.id, dayKey) { mutableStateOf(done) }
+
     LaunchedEffect(dayKey, done) {
         if (done != wasDone) {
             wasDone = done
             pulse.snapTo(1f)
-            pulse.animateTo(0.965f, tween(75))
-            pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+            pulse.animateTo(0.96f, tween(70))
+            pulse.animateTo(1.015f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+            pulse.animateTo(1f, tween(120))
         }
     }
+
+    val holdScale by animateFloatAsState(
+        targetValue = if (isHolding) 0.978f else 1f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+        label = "habit hold scale"
+    )
     val doneFraction by animateFloatAsState(
         targetValue = if (done) 1f else 0f,
         animationSpec = tween(260),
         label = "habit done morph"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (done) 1.08f else 1f,
+        targetValue = when {
+            isHolding -> 1.12f
+            done -> 1.06f
+            else -> 1f
+        },
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
         label = "habit check scale"
     )
     val cornerRadius by animateDpAsState(
-        targetValue = if (compact) 30.dp else 32.dp,
+        targetValue = if (compact) 24.dp else 26.dp,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "habit card corner"
     )
     val cardShape = RoundedCornerShape(cornerRadius)
-    val cardAlpha = if (future && !done) 0.84f else 1f
+    val cardAlpha = if (future && !done) 0.82f else 1f
     val displayName = h.name.capitalizeFirst()
-    val hasIdentity = h.identity.isNotBlank()
-    val hasCueOnly = !hasIdentity && h.cue.isNotBlank()
-    val highlightLabel = if (hasIdentity) "I WANT TO BECOME" else "WHEN & WHERE"
-    val highlightText = if (hasIdentity) h.identity.trim() else h.cue.trim()
     val reminderLabel = remember(h.reminderMinutes) {
         h.reminderMinutes?.let { LocalTime.of(it / 60, it % 60).format(habitTimeFormatter) }
     }
+    val subtitleText = when {
+        isHolding && !done -> "Hold to complete…"
+        isHolding && done -> "Hold to undo…"
+        done && finishedAtText != null -> "Done at $finishedAtText"
+        done -> if (isToday) "Completed today" else "Completed"
+        future -> "Scheduled ahead"
+        else -> listOfNotNull(
+            h.cue.trim().takeIf { it.isNotEmpty() },
+            reminderLabel
+        ).joinToString(" · ")
+    }
+    val subtitleColor = when {
+        isHolding -> palette.pureWhite
+        done -> palette.accentAmber.copy(alpha = 0.92f)
+        else -> palette.textMuted
+    }
+
+    val currentOnToggle by rememberUpdatedState(onToggle)
+    val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
+    val currentFuture by rememberUpdatedState(future)
+    val currentHaptics by rememberUpdatedState(hapticsEnabled)
+
+    // Press-and-hold fills across the whole card to complete; short tap opens the detail sheet.
+    val holdAndTapModifier = Modifier.pointerInput(h.id, dayKey) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val downPos = down.position
+            val slop = viewConfiguration.touchSlop
+            var holdCompleted = false
+            var movedOrCancelled = false
+            var holdJob: Job? = null
+
+            if (!currentFuture) {
+                holdJob = scope.launch {
+                    delay(140L)
+                    isHolding = true
+                    holdProgress.snapTo(0f)
+                    holdProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 440, easing = LinearOutSlowInEasing)
+                    )
+                    holdCompleted = true
+                    isHolding = false
+                    if (currentHaptics) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    currentOnToggle()
+                    delay(70L)
+                    holdProgress.animateTo(0f, tween(200))
+                }
+            }
+
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (change.isConsumed) {
+                    movedOrCancelled = true
+                    break
+                }
+                val dx = change.position.x - downPos.x
+                val dy = change.position.y - downPos.y
+                if (dx * dx + dy * dy > slop * slop) {
+                    movedOrCancelled = true
+                    break
+                }
+                if (change.changedToUpIgnoreConsumed()) {
+                    break
+                }
+            }
+
+            if (!holdCompleted) {
+                val reachedProgress = holdProgress.value
+                holdJob?.cancel()
+                isHolding = false
+                if (reachedProgress > 0f) {
+                    scope.launch {
+                        holdProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                    }
+                }
+                if (!movedOrCancelled && reachedProgress < 0.18f) {
+                    currentOnOpenDetail()
+                }
+            }
+        }
+    }
+
+    val totalScale = pulse.value * holdScale
+    val fillBrush = remember(palette, done) {
+        if (done) {
+            Brush.horizontalGradient(
+                listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.08f))
+            )
+        } else {
+            Brush.horizontalGradient(
+                listOf(
+                    palette.accentOrange.copy(alpha = 0.58f),
+                    palette.accentAmber.copy(alpha = 0.44f)
+                )
+            )
+        }
+    }
 
     Surface(
-        onClick = onToggle,
-        enabled = !future,
         shape = cardShape,
         color = Color.Transparent,
-        border = BorderStroke(if (done) 1.2.dp else 1.dp, if (done) palette.accentRimBorder else palette.glassBorder),
-        shadowElevation = if (done) 5.dp else 0.dp,
+        border = BorderStroke(
+            width = if (done || isHolding) 1.2.dp else 1.dp,
+            brush = if (done || isHolding) palette.accentRimBorder else palette.glassSubtleBorder
+        ),
+        shadowElevation = if (done) 4.dp else 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value; alpha = cardAlpha }
+            .graphicsLayer { scaleX = totalScale; scaleY = totalScale; alpha = cardAlpha }
     ) {
         Box(
             Modifier
@@ -1129,49 +1364,94 @@ fun HabitCard(
                 .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                 .background(palette.glassSmokedFill, cardShape)
                 .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            palette.accentOrange.copy(alpha = if (done) 0.14f else 0.22f),
-                            Color.Transparent
-                        ),
-                        center = Offset(72f, 64f),
-                        radius = if (compact) 260f else 440f
-                    )
-                )
-                .background(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.11f * (1f - doneFraction)), Color.Transparent)
+                        listOf(Color.White.copy(alpha = 0.09f * (1f - doneFraction)), Color.Transparent)
                     ),
                     cardShape
                 )
-                .background(palette.obsidian.copy(alpha = doneFraction * 0.92f), cardShape)
+                .background(palette.obsidian.copy(alpha = doneFraction * 0.88f), cardShape)
+                .drawBehind {
+                    val frac = holdProgress.value.coerceIn(0f, 1f)
+                    if (frac > 0.005f) {
+                        val fillWidth = size.width * frac
+                        drawRect(
+                            brush = fillBrush,
+                            topLeft = Offset.Zero,
+                            size = Size(fillWidth, size.height)
+                        )
+                        // Subtle bright leading edge while filling
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.55f * (1f - frac * 0.3f)),
+                            start = Offset(fillWidth, 0f),
+                            end = Offset(fillWidth, size.height),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                    }
+                }
         ) {
             if (compact) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 60.dp)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .height(IntrinsicSize.Min)
+                        .defaultMinSize(minHeight = 62.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HabitEmojiTile(emoji = h.emoji, done = done, compact = true)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = displayName,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
-                        color = if (done) palette.pureWhite.copy(alpha = 0.72f) else palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.width(8.dp))
                     Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .then(holdAndTapModifier)
+                            .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        HabitCompletionOrb(done = done, future = future, scale = iconScale, habitName = displayName, size = 36.dp)
+                        HabitEmojiTile(emoji = h.emoji, done = done, compact = true)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = displayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
+                                color = if (done) palette.pureWhite.copy(alpha = 0.72f) else palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isHolding || (done && finishedAtText != null)) {
+                                Text(
+                                    text = subtitleText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = subtitleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.padding(end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (streak > 0) {
+                            Text(
+                                text = "⚡$streak",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accentAmber,
+                                modifier = Modifier.padding(end = 2.dp)
+                            )
+                        }
+                        HabitCompletionOrb(
+                            done = done,
+                            future = future,
+                            scale = iconScale,
+                            holdProgress = holdProgress.value,
+                            habitName = displayName,
+                            size = 34.dp,
+                            onClick = onToggle
+                        )
                         HabitMenuButton(
                             habitName = displayName,
                             compact = true,
@@ -1183,162 +1463,140 @@ fun HabitCard(
                     }
                 }
             } else {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .then(holdAndTapModifier)
+                            .padding(start = 16.dp, top = 15.dp, bottom = 15.dp, end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
-                        HabitEmojiTile(emoji = h.emoji, done = done, compact = false)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = displayName,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
-                                color = if (done) palette.pureWhite.copy(alpha = 0.76f) else palette.textPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (done) {
-                                Text(
-                                    text = if (isToday) "Completed today · tap to undo" else "Completed · tap to undo",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.accentAmber.copy(alpha = 0.92f)
-                                )
-                            } else if (future) {
-                                Text(
-                                    text = "Scheduled ahead",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textMuted
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            HabitMenuButton(
-                                habitName = displayName,
-                                compact = false,
-                                onEdit = onEdit,
-                                onHistory = onHistory,
-                                onArchive = onArchive,
-                                onDelete = onDelete
-                            )
-                            HabitCompletionOrb(done = done, future = future, scale = iconScale, habitName = displayName, size = 40.dp)
-                        }
-                    }
-
-                    if (hasIdentity || hasCueOnly) {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = Color.White.copy(alpha = if (done) 0.055f else 0.085f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = if (done) 0.10f else 0.15f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height(28.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (done) palette.doneGradient
-                                            else Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange))
-                                        )
+                            HabitEmojiTile(emoji = h.emoji, done = done, compact = false)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
+                                    color = if (done) palette.pureWhite.copy(alpha = 0.74f) else palette.textPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                if (subtitleText.isNotEmpty()) {
                                     Text(
-                                        text = highlightLabel,
+                                        text = subtitleText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 1.1.sp,
-                                        color = palette.accentAmber.copy(alpha = 0.90f)
-                                    )
-                                    Text(
-                                        text = highlightText,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textPrimary,
-                                        maxLines = 2,
+                                        color = subtitleColor,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
-                    }
 
-                    val hasCue = h.cue.isNotBlank() && h.identity.isNotBlank()
-                    if (hasCue || reminderLabel != null || streak > 0) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        if (h.identity.isNotBlank()) {
                             Row(
-                                modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (hasCue) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = palette.accentAmber,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = h.cue,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                if (reminderLabel != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Notifications,
-                                            contentDescription = null,
-                                            tint = palette.textMuted,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = reminderLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.textMuted,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                            }
-                            if (streak > 0) {
-                                Spacer(Modifier.width(8.dp))
-                                HabitStreakBadge(streak = streak, done = done)
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.5.dp)
+                                        .height(14.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(palette.accentAmber.copy(alpha = 0.85f))
+                                )
+                                Text(
+                                    text = "Becoming ${h.identity.trim()}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
+
+                        if (weekDots.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                weekDots.forEach { dot ->
+                                    val dotBg = when {
+                                        dot.done -> Color(0xFF52D17A)
+                                        dot.isSelected && !dot.isFuture -> Color.White.copy(alpha = 0.28f)
+                                        dot.scheduled && !dot.isFuture -> Color.White.copy(alpha = 0.14f)
+                                        else -> Color.White.copy(alpha = 0.05f)
+                                    }
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 16.dp, height = 6.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(dotBg)
+                                        )
+                                        Text(
+                                            text = dot.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 9.sp,
+                                            fontWeight = if (dot.isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (dot.isSelected) palette.textPrimary else palette.textMuted.copy(alpha = 0.7f),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (streak > 0) {
+                                    Spacer(Modifier.width(2.dp))
+                                    Text(
+                                        text = "⚡${streak}d",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.accentAmber,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(end = 12.dp, top = 12.dp, bottom = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        HabitCompletionOrb(
+                            done = done,
+                            future = future,
+                            scale = iconScale,
+                            holdProgress = holdProgress.value,
+                            habitName = displayName,
+                            size = 42.dp,
+                            onClick = onToggle
+                        )
+                        HabitMenuButton(
+                            habitName = displayName,
+                            compact = false,
+                            onEdit = onEdit,
+                            onHistory = onHistory,
+                            onArchive = onArchive,
+                            onDelete = onDelete
+                        )
                     }
                 }
             }
@@ -1468,15 +1726,14 @@ private fun TaskMenuButton(
         Surface(
             onClick = { menu = true },
             shape = CircleShape,
-            color = if (compact) Color.Transparent else Color.White.copy(alpha = 0.13f),
-            border = if (compact) null else BorderStroke(1.dp, palette.glassSubtleBorder),
-            modifier = Modifier.size(if (compact) 30.dp else 34.dp)
+            color = Color.Transparent,
+            modifier = Modifier.size(if (compact) 28.dp else 30.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = if (compact) Icons.Default.MoreVert else Icons.Default.MoreHoriz,
+                    imageVector = Icons.Default.MoreVert,
                     contentDescription = "Options for $taskTitle",
-                    tint = if (compact) palette.textSecondary else palette.pureWhite,
+                    tint = palette.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -1492,6 +1749,12 @@ private fun TaskMenuButton(
             )
         }
     }
+}
+
+private enum class TaskDayFilter(val label: String) {
+    ALL("All"),
+    OPEN("Open"),
+    DONE("Done")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1511,8 +1774,12 @@ fun TasksScreen(
         if (selected == trackedToday) selected = today
         trackedToday = today
     }
-    var showAllTasks by rememberSaveable { mutableStateOf(false) }
+    var dayFilter by rememberSaveable { mutableStateOf(TaskDayFilter.ALL) }
+    var showUpcoming by rememberSaveable { mutableStateOf(false) }
+    var detailTaskId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val detailTask = remember(detailTaskId, tasks) { tasks.firstOrNull { it.id == detailTaskId } }
     var pickTaskDate by remember { mutableStateOf(false) }
+    var showTaskHelp by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
@@ -1564,6 +1831,7 @@ fun TasksScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val deleteTask: (Task) -> Unit = { task ->
+        if (detailTaskId == task.id) detailTaskId = null
         taskOverrides.remove(task.id)
         vm.deleteTask(task)
         scope.launch {
@@ -1573,6 +1841,14 @@ fun TasksScreen(
                 vm.saveTask(task)
             }
         }
+    }
+    val toggleTask: (Task, Boolean) -> Unit = { task, checked ->
+        taskOverrides[task.id] = checked
+        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (checked && soundReady && soundEnabled) {
+            soundPool.play(soundId, 0.65f, 0.65f, 1, 0, 1f)
+        }
+        vm.saveTask(task.copy(completed = checked))
     }
     val zone = remember { ZoneId.systemDefault() }
     val dueDateByTaskId = remember(tasks, zone) {
@@ -1595,27 +1871,48 @@ fun TasksScreen(
         initialFirstVisibleItemIndex = (days.indexOf(selected) - 2).coerceAtLeast(0)
     )
     var scrollRequest by remember { mutableIntStateOf(0) }
-    LaunchedEffect(selected, showAllTasks, days, scrollRequest) {
+    LaunchedEffect(selected, showUpcoming, days, scrollRequest) {
         val idx = days.indexOf(selected)
         if (idx >= 0) dayListState.animateScrollToItem((idx - 2).coerceAtLeast(0))
     }
-    val allCurrentAndUpcomingCount = remember(tasks, today, zone) {
-        tasks.count { task ->
-            val effective = taskEffectiveDate(task, zone)
-            effective != null && !effective.isBefore(today)
-        }
-    }
-    val visibleTasks = remember(tasks, selected, today, showAllTasks, zone) {
+
+    // Strictly scoped to `selected` date when not in grouped Upcoming view.
+    val selectedDayTasks = remember(tasks, selected, today, zone) {
         filterVisibleTasks(
             tasks = tasks,
             selected = selected,
             today = today,
-            showAllTasks = showAllTasks,
+            showAllTasks = false,
             zone = zone
         )
     }
-    val activeCount = visibleTasks.count { !(taskOverrides[it.id] ?: it.completed) }
-    val doneCount = visibleTasks.size - activeCount
+    val upcomingTasks = remember(tasks, today, zone) {
+        filterVisibleTasks(
+            tasks = tasks,
+            selected = today,
+            today = today,
+            showAllTasks = true,
+            zone = zone
+        )
+    }
+    val upcomingGrouped = remember(upcomingTasks, zone) {
+        upcomingTasks
+            .groupBy { taskEffectiveDate(it, zone) ?: today }
+            .toSortedMap()
+            .map { (date, list) -> date to list.sortedBy { it.completed } }
+    }
+    val baseTasks = if (showUpcoming) upcomingTasks else selectedDayTasks
+    val activeCount = baseTasks.count { !(taskOverrides[it.id] ?: it.completed) }
+    val doneCount = baseTasks.size - activeCount
+    val visibleDayTasks = selectedDayTasks.filter { task ->
+        val done = taskOverrides[task.id] ?: task.completed
+        when (dayFilter) {
+            TaskDayFilter.ALL -> true
+            TaskDayFilter.OPEN -> !done
+            TaskDayFilter.DONE -> done
+        }
+    }
+
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -1626,7 +1923,7 @@ fun TasksScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     TabTopBar(profile = profile, onOpenProfile = onOpenProfile) {
                         AnimatedVisibility(
-                            visible = selected != today || showAllTasks,
+                            visible = selected != today || showUpcoming,
                             enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f),
                             exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.85f)
                         ) {
@@ -1635,9 +1932,10 @@ fun TasksScreen(
                                 onClick = {
                                     vm.refreshDate()
                                     selected = LocalDate.now()
-                                    showAllTasks = false
+                                    showUpcoming = false
                                     scrollRequest++
-                                }
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Text(
                                     "Today",
@@ -1647,16 +1945,28 @@ fun TasksScreen(
                                 )
                             }
                         }
+                        LiquidGlassPill(
+                            selected = showUpcoming,
+                            onClick = { showUpcoming = !showUpcoming },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                "Upcoming",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.pureWhite
+                            )
+                        }
                         LiquidGlassIconCircle(
                             icon = Icons.Default.Event,
                             contentDescription = "Pick date",
                             onClick = { pickTaskDate = true },
-                            badgeDot = selected != today && !showAllTasks
+                            badgeDot = selected != today && !showUpcoming
                         )
                     }
                     ScreenHeading(
                         eyebrow = when {
-                            showAllTasks -> "Today & upcoming · $activeCount open · $doneCount done"
+                            showUpcoming -> "Upcoming · $activeCount open · $doneCount done"
                             selected == today -> "Today · $activeCount open · $doneCount done"
                             else -> "${selected.format(headerDateFormatter)} · $activeCount open · $doneCount done"
                         },
@@ -1672,117 +1982,205 @@ fun TasksScreen(
                     selected = selected,
                     today = today,
                     dayListState = dayListState,
-                    activeSelection = !showAllTasks,
+                    activeSelection = !showUpcoming,
                     markedDates = markedDates,
                     onSelectDate = {
                         vm.refreshDate()
                         selected = it
-                        showAllTasks = false
+                        showUpcoming = false
                     }
                 )
             }
 
             item(key = "task-controls", contentType = "toggle") {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        LiquidGlassPill(
-                            selected = showAllTasks,
-                            onClick = { showAllTasks = !showAllTasks },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                "All ($allCurrentAndUpcomingCount)",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.pureWhite
-                            )
-                        }
-                        if (pastOpenTasks.isNotEmpty() && earliestPastOpenDate != null) {
-                            LiquidGlassPill(
-                                selected = !showAllTasks && selected.isBefore(today),
-                                onClick = {
-                                    selected = earliestPastOpenDate
-                                    showAllTasks = false
-                                    scrollRequest++
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        if (showUpcoming) {
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                LiquidGlassIconCircle(
+                                    icon = Icons.Default.QuestionMark,
+                                    contentDescription = "How task cards work",
+                                    size = 30.dp,
+                                    iconSize = 14.dp,
+                                    onClick = { showTaskHelp = true }
+                                )
                                 Text(
-                                    "${pastOpenTasks.size} earlier",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFFFB2B8)
+                                    text = "Grouped by date · Hold to finish",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                        } else {
+                            LazyRow(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                item(key = "task-help-icon") {
+                                    LiquidGlassIconCircle(
+                                        icon = Icons.Default.QuestionMark,
+                                        contentDescription = "How task cards work",
+                                        size = 30.dp,
+                                        iconSize = 14.dp,
+                                        onClick = { showTaskHelp = true }
+                                    )
+                                }
+                                items(TaskDayFilter.entries, key = { it.name }) { filter ->
+                                    val count = when (filter) {
+                                        TaskDayFilter.ALL -> selectedDayTasks.size
+                                        TaskDayFilter.OPEN -> activeCount
+                                        TaskDayFilter.DONE -> doneCount
+                                    }
+                                    LiquidGlassPill(
+                                        selected = dayFilter == filter,
+                                        onClick = { dayFilter = filter },
+                                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (filter == TaskDayFilter.ALL) "All ($count)" else "${filter.label} ($count)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.pureWhite,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (pastOpenTasks.isNotEmpty() && earliestPastOpenDate != null) {
+                                    item(key = "task-earlier-chip") {
+                                        LiquidGlassPill(
+                                            selected = selected.isBefore(today),
+                                            onClick = {
+                                                selected = earliestPastOpenDate
+                                                dayFilter = TaskDayFilter.OPEN
+                                                showUpcoming = false
+                                                scrollRequest++
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                "${pastOpenTasks.size} earlier",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFFFFB2B8),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Compact", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
-                        Switch(
-                            checked = compactMode,
-                            onCheckedChange = { compactMode = it; prefs.edit().putBoolean("compact_mode", it).apply() },
-                            colors = pebbleSwitchColors()
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Compact", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                            Switch(
+                                checked = compactMode,
+                                onCheckedChange = { compactMode = it; prefs.edit().putBoolean("compact_mode", it).apply() },
+                                colors = pebbleSwitchColors()
+                            )
+                        }
                     }
                 }
             }
 
-            if (visibleTasks.isEmpty()) {
+            if (showUpcoming) {
+                if (upcomingGrouped.isEmpty()) {
+                    item(key = "empty-upcoming", contentType = "heading") {
+                        Box(Modifier.animateItem()) {
+                            EmptyState(
+                                title = "Nothing upcoming",
+                                description = "Add a task and give your ideas a place to land.",
+                                symbol = "✓"
+                            )
+                        }
+                    }
+                } else {
+                    upcomingGrouped.forEach { (date, dayList) ->
+                        val headerText = when (date) {
+                            today -> "Today"
+                            today.plusDays(1) -> "Tomorrow"
+                            else -> date.format(headerDateFormatter)
+                        }
+                        item(key = "grp-${date.toEpochDay()}", contentType = "group-header") {
+                            Box(Modifier.padding(top = 6.dp).animateItem()) {
+                                SectionLabel("$headerText · ${dayList.size}", color = palette.accentAmber)
+                            }
+                        }
+                        items(
+                            items = dayList,
+                            key = { "task-${it.id}-${restoreVersions[it.id] ?: 0}" },
+                            contentType = { "task" }
+                        ) { task ->
+                            val isCompleted = taskOverrides[task.id] ?: task.completed
+                            val dueDate = dueDateByTaskId[task.id]
+                            val overdue = !isCompleted && task.dueAt != null && task.dueAt < nowMillis
+                            TaskRow(
+                                task = task.copy(completed = isCompleted),
+                                compact = compactMode,
+                                overdue = overdue,
+                                isSameDayAsHeader = dueDate == date,
+                                nowMillis = nowMillis,
+                                hapticsEnabled = hapticsEnabled,
+                                modifier = Modifier.animateItem(),
+                                onOpenDetail = { detailTaskId = task.id },
+                                onEdit = { onOpenTaskCreator(task, dueDate ?: date) },
+                                onDelete = { deleteTask(task) },
+                                onCheckedChange = { checked -> toggleTask(task, checked) }
+                            )
+                        }
+                    }
+                }
+            } else if (visibleDayTasks.isEmpty()) {
                 item(key = "empty", contentType = "heading") {
                     Box(Modifier.animateItem()) {
                         EmptyState(
-                            title = if (showAllTasks || selected == today) "A fresh start" else "Clear for ${selected.format(headerDateFormatter)}",
-                            description = if (showAllTasks || selected == today) {
-                                "Add a task and give your ideas a place to land."
-                            } else {
-                                "No tasks scheduled for this date. Tap + to plan ahead."
+                            title = when {
+                                selectedDayTasks.isNotEmpty() && dayFilter == TaskDayFilter.OPEN -> "All done!"
+                                selectedDayTasks.isNotEmpty() && dayFilter == TaskDayFilter.DONE -> "None completed yet"
+                                selected == today -> "A fresh start"
+                                else -> "Clear for ${selected.format(headerDateFormatter)}"
+                            },
+                            description = when {
+                                selectedDayTasks.isNotEmpty() && dayFilter == TaskDayFilter.OPEN -> "Every task for this date is finished."
+                                selectedDayTasks.isNotEmpty() && dayFilter == TaskDayFilter.DONE -> "Hold a task bar or tap its circle to finish one."
+                                selected == today -> "Add a task and give your ideas a place to land."
+                                else -> "No tasks scheduled for this date. Tap + to plan ahead."
                             },
                             symbol = "✓"
                         )
                     }
                 }
-            }
-
-            items(
-                items = visibleTasks,
-                key = { "task-${it.id}-${restoreVersions[it.id] ?: 0}" },
-                contentType = { "task" }
-            ) { task ->
-                val isCompleted = taskOverrides[task.id] ?: task.completed
-                val dueDate = dueDateByTaskId[task.id]
-                val effectiveDate = remember(task, zone) { taskEffectiveDate(task, zone) }
-                val overdue = !isCompleted && task.dueAt != null && task.dueAt < nowMillis
-                val scheduleLabel = remember(showAllTasks, task.dueAt, effectiveDate, today) {
-                    if (!showAllTasks || task.dueAt != null || effectiveDate == null) null
-                    else when (effectiveDate) {
-                        today -> "Today"
-                        today.plusDays(1) -> "Tomorrow"
-                        else -> effectiveDate.format(headerDateFormatter)
-                    }
-                }
-                TaskRow(
-                    task = task.copy(completed = isCompleted),
-                    compact = compactMode,
-                    overdue = overdue,
-                    nowMillis = nowMillis,
-                    scheduleLabel = scheduleLabel,
-                    modifier = Modifier.animateItem(),
-                    onEdit = { onOpenTaskCreator(task, dueDate ?: effectiveDate ?: selected) },
-                    onDelete = { deleteTask(task) }
-                ) { checked ->
-                    taskOverrides[task.id] = checked
-                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (checked && soundReady && soundEnabled) {
-                        soundPool.play(soundId, 0.65f, 0.65f, 1, 0, 1f)
-                    }
-                    vm.saveTask(task.copy(completed = checked))
+            } else {
+                items(
+                    items = visibleDayTasks,
+                    key = { "task-${it.id}-${restoreVersions[it.id] ?: 0}" },
+                    contentType = { "task" }
+                ) { task ->
+                    val isCompleted = taskOverrides[task.id] ?: task.completed
+                    val dueDate = dueDateByTaskId[task.id]
+                    val effectiveDate = remember(task, zone) { taskEffectiveDate(task, zone) }
+                    val overdue = !isCompleted && task.dueAt != null && task.dueAt < nowMillis
+                    TaskRow(
+                        task = task.copy(completed = isCompleted),
+                        compact = compactMode,
+                        overdue = overdue,
+                        isSameDayAsHeader = dueDate == selected,
+                        nowMillis = nowMillis,
+                        hapticsEnabled = hapticsEnabled,
+                        modifier = Modifier.animateItem(),
+                        onOpenDetail = { detailTaskId = task.id },
+                        onEdit = { onOpenTaskCreator(task, dueDate ?: effectiveDate ?: selected) },
+                        onDelete = { deleteTask(task) },
+                        onCheckedChange = { checked -> toggleTask(task, checked) }
+                    )
                 }
             }
         }
@@ -1804,11 +2202,51 @@ fun TasksScreen(
 
         FloatingAddFab(
             contentDescription = "Add task",
-            onClick = { onOpenTaskCreator(null, if (showAllTasks) null else selected) },
+            onClick = { onOpenTaskCreator(null, if (showUpcoming) null else selected) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = 22.dp)
         )
+
+        AnimatedVisibility(
+            visible = detailTask != null,
+            enter = fadeIn(tween(200)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 8 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 8 }
+        ) {
+            detailTask?.let { t ->
+                val isCompleted = taskOverrides[t.id] ?: t.completed
+                val dueDate = dueDateByTaskId[t.id]
+                val effectiveDate = remember(t, zone) { taskEffectiveDate(t, zone) }
+                TaskDetailSheet(
+                    task = t,
+                    completed = isCompleted,
+                    today = today,
+                    nowMillis = nowMillis,
+                    backHandlerEnabled = detailTask != null,
+                    onToggleComplete = { checked -> toggleTask(t, checked) },
+                    onReschedule = { targetDate ->
+                        val updated = rescheduleTaskToDate(t, targetDate, zone)
+                        vm.saveTask(updated)
+                        detailTaskId = null
+                        val label = when (targetDate) {
+                            today -> "Today"
+                            today.plusDays(1) -> "Tomorrow"
+                            else -> targetDate.format(headerDateFormatter)
+                        }
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            snackbar.showSnackbar("Moved to $label", duration = SnackbarDuration.Short)
+                        }
+                    },
+                    onEdit = {
+                        detailTaskId = null
+                        onOpenTaskCreator(t, dueDate ?: effectiveDate ?: selected)
+                    },
+                    onDelete = { deleteTask(t) },
+                    onDismiss = { detailTaskId = null }
+                )
+            }
+        }
     }
 
     if (pickTaskDate) {
@@ -1817,9 +2255,17 @@ fun TasksScreen(
             onDismiss = { pickTaskDate = false },
             onConfirm = {
                 selected = it
-                showAllTasks = false
+                showUpcoming = false
                 pickTaskDate = false
             }
+        )
+    }
+    if (showTaskHelp) {
+        AlertDialog(
+            onDismissRequest = { showTaskHelp = false },
+            title = { Text("To-do cards") },
+            text = { Text("Tap the round circle or press and hold anywhere on a task bar to mark it done or undo it. Tap anywhere else on the bar for details and quick reschedule. Swipe left to delete.") },
+            confirmButton = { TextButton(onClick = { showTaskHelp = false }) { Text("Got it") } }
         )
     }
 }
@@ -1828,38 +2274,61 @@ fun TasksScreen(
 private fun TaskCheckOrb(
     completed: Boolean,
     scale: Float,
+    holdProgress: Float,
     taskTitle: String,
-    size: Dp
+    size: Dp,
+    onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
     val bgColor by animateColorAsState(
         targetValue = if (completed) palette.pureWhite else Color.White.copy(alpha = 0.14f),
-        animationSpec = tween(240),
+        animationSpec = tween(220),
         label = "task circle color"
     )
+    val ringColor = if (completed) palette.accentAmber else palette.pureWhite
     Box(
         modifier = Modifier
-            .size(size)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(CircleShape)
-            .background(bgColor)
-            .then(
-                if (completed) Modifier
-                else Modifier.border(1.5.dp, palette.accentRimBorder, CircleShape)
-            ),
+            .size(size + 6.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale },
         contentAlignment = Alignment.Center
     ) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = completed,
-            enter = scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.55f) + fadeIn(tween(180)),
-            exit = scaleOut(targetScale = 0.55f) + fadeOut(tween(120))
+        if (holdProgress > 0.01f) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 2.6.dp.toPx()
+                val pad = stroke / 2f
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * holdProgress.coerceIn(0f, 1f),
+                    useCenter = false,
+                    topLeft = Offset(pad, pad),
+                    size = Size(this.size.width - stroke, this.size.height - stroke),
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            }
+        }
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = bgColor,
+            border = if (completed || holdProgress > 0.01f) null else BorderStroke(1.5.dp, palette.accentRimBorder),
+            shadowElevation = if (completed) 4.dp else 0.dp,
+            modifier = Modifier.size(size)
         ) {
-            Icon(
-                Icons.Default.Check,
-                contentDescription = "Mark $taskTitle incomplete",
-                tint = palette.obsidian,
-                modifier = Modifier.size(19.dp)
-            )
+            Box(contentAlignment = Alignment.Center) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = completed,
+                    enter = scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.55f) + fadeIn(tween(180)),
+                    exit = scaleOut(targetScale = 0.55f) + fadeOut(tween(120))
+                ) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = "Mark $taskTitle incomplete",
+                        tint = palette.obsidian,
+                        modifier = Modifier.size(if (size >= 38.dp) 18.dp else 16.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -1870,18 +2339,29 @@ fun TaskRow(
     task: Task,
     compact: Boolean = false,
     overdue: Boolean = false,
+    isSameDayAsHeader: Boolean = false,
     nowMillis: Long = System.currentTimeMillis(),
-    scheduleLabel: String? = null,
+    hapticsEnabled: Boolean = true,
     modifier: Modifier = Modifier,
+    onOpenDetail: () -> Unit = {},
     onEdit: () -> Unit = {},
     onDelete: () -> Unit,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val palette = PebbleTheme.palette
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val zone = remember { ZoneId.systemDefault() }
+
     val dismiss = rememberSwipeToDismissBoxState(
         confirmValueChange = { it == SwipeToDismissBoxValue.EndToStart }
     )
     val currentOnDelete by rememberUpdatedState(onDelete)
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
+    val currentCompleted by rememberUpdatedState(task.completed)
+    val currentHaptics by rememberUpdatedState(hapticsEnabled)
+
     var deleteDispatched by remember(task.id) { mutableStateOf(false) }
     LaunchedEffect(task.id, dismiss.currentValue) {
         if (!deleteDispatched && dismiss.currentValue == SwipeToDismissBoxValue.EndToStart) {
@@ -1889,33 +2369,141 @@ fun TaskRow(
             currentOnDelete()
         }
     }
+
     val pulse = remember { Animatable(1f) }
+    val holdProgress = remember(task.id) { Animatable(0f) }
+    var isHolding by remember(task.id) { mutableStateOf(false) }
     var wasCompleted by remember(task.id) { mutableStateOf(task.completed) }
     LaunchedEffect(task.completed) {
         if (task.completed != wasCompleted) {
             wasCompleted = task.completed
             pulse.snapTo(1f)
-            pulse.animateTo(0.965f, tween(75))
-            pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+            pulse.animateTo(0.96f, tween(70))
+            pulse.animateTo(1.015f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+            pulse.animateTo(1f, tween(120))
         }
     }
+    val holdScale by animateFloatAsState(
+        targetValue = if (isHolding) 0.978f else 1f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+        label = "task hold scale"
+    )
     val doneFraction by animateFloatAsState(
         targetValue = if (task.completed) 1f else 0f,
         animationSpec = tween(260),
         label = "task done morph"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (task.completed) 1.08f else 1f,
+        targetValue = when {
+            isHolding -> 1.12f
+            task.completed -> 1.06f
+            else -> 1f
+        },
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
         label = "task check scale"
     )
     val cornerRadius by animateDpAsState(
-        targetValue = if (compact) 30.dp else 32.dp,
+        targetValue = if (compact) 24.dp else 26.dp,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "task card corner"
     )
     val cardShape = RoundedCornerShape(cornerRadius)
     val displayTitle = task.title.capitalizeFirst()
+
+    val holdAndTapModifier = Modifier.pointerInput(task.id) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val downPos = down.position
+            val slop = viewConfiguration.touchSlop
+            var holdCompleted = false
+            var movedOrCancelled = false
+            val holdJob = scope.launch {
+                delay(140L)
+                isHolding = true
+                holdProgress.snapTo(0f)
+                holdProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 440, easing = LinearOutSlowInEasing)
+                )
+                holdCompleted = true
+                isHolding = false
+                if (currentHaptics) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                currentOnCheckedChange(!currentCompleted)
+                delay(70L)
+                holdProgress.animateTo(0f, tween(200))
+            }
+
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (change.isConsumed) {
+                    movedOrCancelled = true
+                    break
+                }
+                val dx = change.position.x - downPos.x
+                val dy = change.position.y - downPos.y
+                if (dx * dx + dy * dy > slop * slop) {
+                    movedOrCancelled = true
+                    break
+                }
+                if (change.changedToUpIgnoreConsumed()) {
+                    break
+                }
+            }
+
+            if (!holdCompleted) {
+                val reachedProgress = holdProgress.value
+                holdJob.cancel()
+                isHolding = false
+                if (reachedProgress > 0f) {
+                    scope.launch {
+                        holdProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                    }
+                }
+                if (!movedOrCancelled && reachedProgress < 0.18f) {
+                    currentOnOpenDetail()
+                }
+            }
+        }
+    }
+
+    val totalScale = pulse.value * holdScale
+    val fillBrush = remember(palette, task.completed) {
+        if (task.completed) {
+            Brush.horizontalGradient(
+                listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.08f))
+            )
+        } else {
+            Brush.horizontalGradient(
+                listOf(
+                    palette.accentOrange.copy(alpha = 0.58f),
+                    palette.accentAmber.copy(alpha = 0.44f)
+                )
+            )
+        }
+    }
+    val dueLabel = remember(task.dueAt, isSameDayAsHeader, overdue, zone) {
+        task.dueAt?.let { millis ->
+            val zdt = Instant.ofEpochMilli(millis).atZone(zone)
+            val fmt = if (isSameDayAsHeader) habitTimeFormatter else taskDueFormatter
+            val formatted = zdt.format(fmt)
+            if (overdue) "Overdue · $formatted" else "Due $formatted"
+        }
+    }
+    val remLabel = remember(task.reminderAt, isSameDayAsHeader, zone) {
+        task.reminderAt?.let { millis ->
+            val zdt = Instant.ofEpochMilli(millis).atZone(zone)
+            val fmt = if (isSameDayAsHeader && zdt.toLocalDate() == taskEffectiveDate(task, zone)) {
+                habitTimeFormatter
+            } else {
+                taskDueFormatter
+            }
+            zdt.format(fmt)
+        }
+    }
+
     SwipeToDismissBox(
         state = dismiss,
         modifier = modifier,
@@ -1939,14 +2527,16 @@ fun TaskRow(
         }
     ) {
         Surface(
-            onClick = { onCheckedChange(!task.completed) },
             shape = cardShape,
             color = Color.Transparent,
-            border = BorderStroke(if (task.completed) 1.2.dp else 1.dp, if (task.completed) palette.accentRimBorder else palette.glassBorder),
-            shadowElevation = if (task.completed) 5.dp else 0.dp,
+            border = BorderStroke(
+                width = if (task.completed || isHolding) 1.2.dp else 1.dp,
+                brush = if (task.completed || isHolding) palette.accentRimBorder else palette.glassSubtleBorder
+            ),
+            shadowElevation = if (task.completed) 4.dp else 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
+                .graphicsLayer { scaleX = totalScale; scaleY = totalScale }
         ) {
             Box(
                 Modifier
@@ -1955,87 +2545,135 @@ fun TaskRow(
                     .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                     .background(palette.glassSmokedFill, cardShape)
                     .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                palette.accentOrange.copy(alpha = if (task.completed) 0.14f else 0.22f),
-                                Color.Transparent
-                            ),
-                            center = Offset(72f, 64f),
-                            radius = if (compact) 260f else 440f
-                        )
-                    )
-                    .background(
                         Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.11f * (1f - doneFraction)), Color.Transparent)
+                            listOf(Color.White.copy(alpha = 0.09f * (1f - doneFraction)), Color.Transparent)
                         ),
                         cardShape
                     )
-                    .background(palette.obsidian.copy(alpha = doneFraction * 0.92f), cardShape)
+                    .background(palette.obsidian.copy(alpha = doneFraction * 0.88f), cardShape)
+                    .drawBehind {
+                        val frac = holdProgress.value.coerceIn(0f, 1f)
+                        if (frac > 0.005f) {
+                            val fillWidth = size.width * frac
+                            drawRect(
+                                brush = fillBrush,
+                                topLeft = Offset.Zero,
+                                size = Size(fillWidth, size.height)
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.55f * (1f - frac * 0.3f)),
+                                start = Offset(fillWidth, 0f),
+                                end = Offset(fillWidth, size.height),
+                                strokeWidth = 2.dp.toPx()
+                            )
+                        }
+                    }
             ) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = if (compact) 60.dp else 84.dp)
-                        .padding(horizontal = if (compact) 12.dp else 18.dp, vertical = if (compact) 10.dp else 16.dp),
+                        .height(IntrinsicSize.Min)
+                        .defaultMinSize(minHeight = if (compact) 58.dp else 72.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TaskCheckOrb(
-                        completed = task.completed,
-                        scale = iconScale,
-                        taskTitle = displayTitle,
-                        size = if (compact) 38.dp else 40.dp
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(
+                        modifier = Modifier.padding(start = if (compact) 10.dp else 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        TaskCheckOrb(
+                            completed = task.completed,
+                            scale = iconScale,
+                            holdProgress = holdProgress.value,
+                            taskTitle = displayTitle,
+                            size = if (compact) 32.dp else 36.dp,
+                            onClick = { onCheckedChange(!task.completed) }
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .then(holdAndTapModifier)
+                            .padding(
+                                start = 10.dp,
+                                end = 6.dp,
+                                top = if (compact) 10.dp else 14.dp,
+                                bottom = if (compact) 10.dp else 14.dp
+                            ),
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(
                             text = displayTitle,
-                            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                            style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                             fontWeight = if (compact) FontWeight.SemiBold else FontWeight.Bold,
                             textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None,
-                            color = if (task.completed) palette.pureWhite.copy(alpha = if (compact) 0.72f else 0.76f) else palette.textPrimary,
+                            color = if (task.completed) palette.pureWhite.copy(alpha = 0.72f) else palette.textPrimary,
                             maxLines = if (compact) 1 else 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!compact) {
-                            val dueText = task.dueAt?.let {
-                                val formattedDue = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(taskDueFormatter)
-                                if (overdue) "Overdue · $formattedDue" else "Due $formattedDue"
-                            } ?: scheduleLabel
-                            if (dueText != null) {
-                                Text(
-                                    text = dueText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (overdue) Color(0xFFFFA6AE) else palette.textSecondary
-                                )
-                            }
-                            task.reminderAt?.let { remAt ->
-                                val isUpcoming = remAt > nowMillis && !task.completed
-                                val formattedRem = Instant.ofEpochMilli(remAt).atZone(ZoneId.systemDefault()).format(taskDueFormatter)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Notifications,
-                                        contentDescription = "Reminder",
-                                        tint = if (isUpcoming) palette.accentAmber else palette.textMuted,
-                                        modifier = Modifier.size(12.dp)
-                                    )
+                        if (isHolding) {
+                            Text(
+                                text = if (task.completed) "Hold to undo…" else "Hold to complete…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.pureWhite,
+                                maxLines = 1
+                            )
+                        } else if (!compact && (dueLabel != null || remLabel != null)) {
+                            Spacer(Modifier.height(3.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (dueLabel != null) {
                                     Text(
-                                        text = formattedRem,
+                                        text = dueLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isUpcoming) palette.accentAmber else palette.textMuted
+                                        color = if (overdue) Color(0xFFFFA6AE) else palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
+                                if (remLabel != null) {
+                                    val isUpcoming = (task.reminderAt ?: 0L) > nowMillis && !task.completed
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Notifications,
+                                            contentDescription = "Reminder",
+                                            tint = if (isUpcoming) palette.accentAmber else palette.textMuted,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = remLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isUpcoming) palette.accentAmber else palette.textMuted,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             }
+                        } else if (compact && overdue && dueLabel != null) {
+                            Text(
+                                text = dueLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFFA6AE),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
-                    TaskMenuButton(
-                        taskTitle = displayTitle,
-                        compact = compact,
-                        onEdit = onEdit,
-                        onDelete = onDelete
-                    )
+                    Box(modifier = Modifier.padding(end = 10.dp), contentAlignment = Alignment.Center) {
+                        TaskMenuButton(
+                            taskTitle = displayTitle,
+                            compact = compact,
+                            onEdit = onEdit,
+                            onDelete = onDelete
+                        )
+                    }
                 }
             }
         }
@@ -2850,7 +3488,7 @@ internal fun filterVisibleTasks(
     showAllTasks: Boolean,
     zone: ZoneId = ZoneId.systemDefault()
 ): List<Task> {
-    val filtered = if (showAllTasks) {
+    val filtered = if (showAllTasks && selected == today) {
         tasks.filter { task ->
             val effective = taskEffectiveDate(task, zone)
             effective != null && !effective.isBefore(today)

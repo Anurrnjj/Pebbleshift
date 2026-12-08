@@ -1,16 +1,26 @@
 package com.example.habitflow.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -22,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
@@ -34,9 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -52,12 +66,16 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.Locale
 
 private val avatarChoices = listOf("", "🌱", "🦊", "🦉", "🐼", "🚀", "🌟", "🎯", "🧘", "🌊", "🔥")
 
 internal fun profileInitials(name: String): String =
     name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
-        .joinToString("") { it.first().uppercaseChar().toString() }
+        .joinToString("") { word ->
+            val cp = word.codePointAt(0)
+            String(Character.toChars(cp)).uppercase(Locale.getDefault())
+        }
 
 data class ProfileIdentity(
     val name: String,
@@ -128,7 +146,8 @@ fun ProfileAvatar(
                     initials,
                     fontSize = (size.value * 0.36f).sp,
                     fontWeight = FontWeight.Bold,
-                    color = palette.pureWhite
+                    color = palette.pureWhite,
+                    maxLines = 1
                 )
                 else -> Icon(
                     Icons.Default.Person,
@@ -142,34 +161,61 @@ fun ProfileAvatar(
 }
 
 @Composable
-private fun ProfileTile(
-    title: String,
-    subtitle: String? = null,
-    onClick: (() -> Unit)? = null,
-    trailing: @Composable () -> Unit = {}
-) {
+private fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
     val palette = PebbleTheme.palette
     LiquidGlassCard(
         shape = RoundedCornerShape(24.dp),
         smoked = false,
-        borderBrush = palette.glassSubtleBorder,
-        onClick = onClick
+        borderBrush = palette.glassSubtleBorder
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                if (!subtitle.isNullOrBlank()) {
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                }
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        color = Color.White.copy(alpha = 0.08f),
+        modifier = Modifier.padding(horizontal = 16.dp)
+    )
+}
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    subtitle: String? = null,
+    subtitleColor: Color? = null,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit = {}
+) {
+    val palette = PebbleTheme.palette
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { if (onClick != null) it.clickable(enabled = enabled, onClick = onClick) else it }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) palette.textPrimary else palette.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtitleColor ?: palette.textSecondary
+                )
             }
-            trailing()
         }
+        trailing()
     }
 }
 
@@ -191,474 +237,730 @@ private fun glassOutlinedFieldColors(): TextFieldColors {
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private fun hasNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
 @Composable
 fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     val palette = PebbleTheme.palette
     val context = LocalContext.current
     val app = context.applicationContext as HabitApp
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+
     var name by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
     var bio by remember { mutableStateOf(prefs.getString("bio", "") ?: "") }
     var avatar by remember { mutableStateOf(prefs.getString("avatar", "") ?: "") }
     var editingProfile by remember { mutableStateOf(false) }
-    var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+    var mode by remember { mutableStateOf(normalizeThemeMode(prefs.getString("theme", "system"))) }
     var colorTheme by remember { mutableStateOf(GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))) }
     var matchAppIcon by remember { mutableStateOf(prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
+    var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
+    var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
+    var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
+
+    // Keep state synced if changed externally (e.g. compact toggle on Habits/To-Do, motto from Mindset, backup restore).
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            when (key) {
+                "name" -> name = prefs.getString("name", "") ?: ""
+                "bio" -> bio = prefs.getString("bio", "") ?: ""
+                "avatar" -> avatar = prefs.getString("avatar", "") ?: ""
+                "theme" -> mode = normalizeThemeMode(prefs.getString("theme", "system"))
+                "color_theme" -> colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))
+                AppIconManager.PREF_MATCH_APP_ICON -> matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
+                "notifications" -> notifications = prefs.getBoolean("notifications", true)
+                "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
+                "haptics" -> haptics = prefs.getBoolean("haptics", true)
+                "sound" -> sound = prefs.getBoolean("sound", true)
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     var exactAllowed by remember { mutableStateOf(app.reminders.canScheduleExact()) }
+    var notifPermissionGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, app) {
+    DisposableEffect(lifecycleOwner, app, context) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) exactAllowed = app.reminders.canScheduleExact()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                exactAllowed = app.reminders.canScheduleExact()
+                notifPermissionGranted = hasNotificationPermission(context)
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
-    var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
-    var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
-    var message by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf(false) }
+
+    var backupBusy by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
+    var deleteArchivedTarget by remember { mutableStateOf<Habit?>(null) }
+    val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    fun showNotice(msg: String) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(msg, duration = SnackbarDuration.Short)
+        }
+    }
+
     val habits by vm.habits.collectAsStateWithLifecycle()
     val activeHabits = remember(habits) { habits.filterNot { it.archived } }
     val archived = remember(habits) { habits.filter { it.archived } }
-    val identityCount = remember(activeHabits) {
-        activeHabits.mapNotNull { it.identity.trim().takeIf(String::isNotEmpty)?.lowercase() }.distinct().size
-    }
+
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) scope.launch {
-            message = try {
-                val summary = withContext(Dispatchers.IO) { exportBackup(app, uri) }
-                "Backup exported (${summary.first} habits, ${summary.second} tasks)."
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                "Export failed: ${e.localizedMessage}"
+        if (uri != null && !backupBusy) {
+            scope.launch {
+                backupBusy = true
+                try {
+                    val summary = withContext(Dispatchers.IO) { exportBackup(app, uri) }
+                    showNotice("Exported ${summary.first} habits, ${summary.second} tasks.")
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    val reason = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unexpected error."
+                    showNotice("Export failed: $reason")
+                } finally {
+                    backupBusy = false
+                }
             }
         }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            message = try {
-                val summary = withContext(Dispatchers.IO) { importBackup(app, uri) }
-                name = prefs.getString("name", "") ?: ""
-                bio = prefs.getString("bio", "") ?: ""
-                avatar = prefs.getString("avatar", "") ?: ""
-                mode = prefs.getString("theme", "system") ?: "system"
-                colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))
-                matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
-                notifications = prefs.getBoolean("notifications", true)
-                compactMode = prefs.getBoolean("compact_mode", false)
-                haptics = prefs.getBoolean("haptics", true)
-                sound = prefs.getBoolean("sound", true)
-                "Backup restored (${summary.first} habits, ${summary.second} tasks)."
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                "Restore failed: ${e.localizedMessage}"
+        if (uri != null && !backupBusy) {
+            scope.launch {
+                backupBusy = true
+                try {
+                    val summary = withContext(Dispatchers.IO) { importBackup(app, uri) }
+                    showNotice("Restored ${summary.first} habits, ${summary.second} tasks.")
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    val reason = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unexpected error."
+                    showNotice("Restore failed: $reason")
+                } finally {
+                    backupBusy = false
+                }
             }
         }
     }
+
     fun openSettings(intent: Intent) {
         try {
             context.startActivity(intent)
         } catch (_: Exception) {
-            message = "Couldn't open system settings. Open them from your device settings."
+            showNotice("Couldn't open system settings.")
         }
     }
 
-    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    val sheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
 
     Box(
         Modifier
             .fillMaxSize()
             .background(palette.scrim)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onBack
+            )
             .statusBarsPadding()
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 12.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
             shape = sheetShape,
             color = Color.Transparent,
             border = BorderStroke(1.dp, palette.glassBorder)
         ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .background(palette.modalGradient, sheetShape)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
+            Box(Modifier.fillMaxSize()) {
+                Column(
                     Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(42.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.30f))
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .fillMaxSize()
+                        .background(palette.modalGradient, sheetShape)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ProfileAvatar(name = name, avatar = avatar, size = 48.dp, onClick = { editingProfile = !editingProfile })
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(40.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.28f))
+                    )
+
+                    // Header row: avatar + identity + edit + close
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ProfileAvatar(
+                            name = name,
+                            avatar = avatar,
+                            size = 52.dp,
+                            onClick = { editingProfile = !editingProfile }
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { editingProfile = !editingProfile }
+                                .padding(vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = name.trim().ifEmpty { "Add your name" },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (name.isBlank()) palette.textSecondary else palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val countSummary = buildList {
+                                add("${activeHabits.size} active ${if (activeHabits.size == 1) "habit" else "habits"}")
+                                if (archived.isNotEmpty()) add("${archived.size} archived")
+                            }.joinToString(" · ")
+                            Text(
+                                text = countSummary,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (bio.isNotBlank()) {
+                                Text(
+                                    text = bio.trim(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.accentAmber,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                         LiquidGlassIconCircle(
-                            icon = Icons.Default.Edit,
-                            contentDescription = "Edit profile",
-                            size = 38.dp,
-                            iconSize = 18.dp,
+                            icon = if (editingProfile) Icons.Default.Check else Icons.Default.Edit,
+                            contentDescription = if (editingProfile) "Done editing" else "Edit profile",
+                            size = 36.dp,
+                            iconSize = 17.dp,
                             solidBlack = editingProfile,
                             onClick = { editingProfile = !editingProfile }
                         )
+                        LiquidGlassIconCircle(
+                            icon = Icons.Default.Close,
+                            contentDescription = "Close profile",
+                            size = 36.dp,
+                            iconSize = 17.dp,
+                            onClick = onBack
+                        )
                     }
-                    LiquidGlassIconCircle(
-                        icon = Icons.Default.Close,
-                        contentDescription = "Close profile",
-                        size = 38.dp,
-                        iconSize = 18.dp,
-                        onClick = onBack
-                    )
-                }
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        name.trim().ifEmpty { "PebbleShift Explorer" },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary
-                    )
-                    Text(
-                        "${activeHabits.size} active ${if (activeHabits.size == 1) "habit" else "habits"} • $identityCount ${if (identityCount == 1) "identity" else "identities"}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary
-                    )
-                    if (bio.isNotBlank()) {
-                        Text(bio.trim(), style = MaterialTheme.typography.bodySmall, color = palette.accentAmber)
+                    AnimatedVisibility(
+                        visible = editingProfile,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        SettingsGroupCard {
+                            Column(
+                                modifier = Modifier.padding(vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Edit profile",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.textPrimary
+                                    )
+                                    TextButton(
+                                        onClick = { editingProfile = false },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("Done", color = palette.accentAmber)
+                                    }
+                                }
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    items(avatarChoices, key = { it.ifEmpty { "initials" } }) { choice ->
+                                        val selected = avatar == choice
+                                        Surface(
+                                            onClick = { avatar = choice; prefs.edit().putString("avatar", choice).apply() },
+                                            shape = CircleShape,
+                                            color = if (selected) palette.obsidian else Color.White.copy(alpha = 0.12f),
+                                            border = BorderStroke(
+                                                if (selected) 2.dp else 1.dp,
+                                                if (selected) palette.accentRimBorder else palette.glassSubtleBorder
+                                            ),
+                                            modifier = Modifier.size(42.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                if (choice.isBlank()) {
+                                                    val init = profileInitials(name)
+                                                    if (init.isNotEmpty()) {
+                                                        Text(init, fontWeight = FontWeight.Bold, color = palette.pureWhite, maxLines = 1)
+                                                    } else {
+                                                        Icon(Icons.Default.Person, "Default icon", tint = palette.pureWhite, modifier = Modifier.size(19.dp))
+                                                    }
+                                                } else {
+                                                    Text(choice, fontSize = 19.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = name,
+                                    onValueChange = {
+                                        val capped = it.take(50)
+                                        name = capped
+                                        prefs.edit().putString("name", capped).apply()
+                                    },
+                                    label = { Text("Display name") },
+                                    placeholder = { Text("Your name") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = glassOutlinedFieldColors(),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                                )
+                                OutlinedTextField(
+                                    value = bio,
+                                    onValueChange = {
+                                        val capped = it.take(100)
+                                        bio = capped
+                                        prefs.edit().putString("bio", capped).apply()
+                                    },
+                                    label = { Text("Personal motto (optional)") },
+                                    placeholder = { Text("e.g. Steady steps every day") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = glassOutlinedFieldColors(),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                                )
+                            }
+                        }
                     }
-                }
 
-                if (editingProfile || name.isBlank()) {
-                    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
-                        Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Appearance group
+                    Spacer(Modifier.height(2.dp))
+                    SectionLabel("Appearance", color = palette.textSecondary)
+                    SettingsGroupCard {
+                        Column(
+                            modifier = Modifier.padding(top = 14.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Edit profile", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                                if (name.isNotBlank()) {
-                                    TextButton(onClick = { editingProfile = false }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                                        Text("Done", color = palette.accentAmber)
+                                Text("Color theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                                val previewTheme = AppIconManager.resolveTargetTheme(matchAppIcon, colorTheme.id)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(RoundedCornerShape(7.dp))
+                                            .background(Brush.linearGradient(listOf(previewTheme.swatchStart, previewTheme.swatchEnd))),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_pebble_notif),
+                                            contentDescription = "App icon preview",
+                                            tint = palette.pureWhite,
+                                            modifier = Modifier.size(15.dp)
+                                        )
                                     }
+                                    Text(colorTheme.label, style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
                                 }
                             }
-                            Text("Avatar", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary, modifier = Modifier.padding(horizontal = 16.dp))
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(avatarChoices, key = { it.ifEmpty { "initials" } }) { choice ->
-                                    val selected = avatar == choice
-                                    Surface(
-                                        onClick = { avatar = choice; prefs.edit().putString("avatar", choice).apply() },
-                                        shape = CircleShape,
-                                        color = if (selected) palette.obsidian else Color.White.copy(alpha = 0.12f),
-                                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) palette.accentRimBorder else palette.glassSubtleBorder),
-                                        modifier = Modifier.size(44.dp)
+                                items(GlassColorTheme.entries, key = { it.id }) { option ->
+                                    val selected = colorTheme == option
+                                    LiquidGlassPill(
+                                        selected = selected,
+                                        onClick = {
+                                            colorTheme = option
+                                            prefs.edit().putString("color_theme", option.id).apply()
+                                        },
+                                        contentPadding = PaddingValues(start = 7.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            if (choice.isBlank()) {
-                                                val init = profileInitials(name)
-                                                if (init.isNotEmpty()) Text(init, fontWeight = FontWeight.Bold, color = palette.pureWhite)
-                                                else Icon(Icons.Default.Person, "Default icon", tint = palette.pureWhite, modifier = Modifier.size(20.dp))
-                                            } else {
-                                                Text(choice, fontSize = 20.sp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clip(CircleShape)
+                                                .background(Brush.linearGradient(listOf(option.swatchStart, option.swatchEnd))),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (selected) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = palette.pureWhite,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
                                             }
                                         }
+                                        Spacer(Modifier.width(7.dp))
+                                        Text(option.label, style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
                             }
-                            OutlinedTextField(
-                                value = name,
-                                onValueChange = { name = it; prefs.edit().putString("name", it).apply() },
-                                label = { Text("Display name") },
-                                placeholder = { Text("Your name") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                colors = glassOutlinedFieldColors(),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                            )
-                            OutlinedTextField(
-                                value = bio,
-                                onValueChange = { bio = it; prefs.edit().putString("bio", it).apply() },
-                                label = { Text("Identity motto (optional)") },
-                                placeholder = { Text("e.g. a mindful reader") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                colors = glassOutlinedFieldColors(),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                            )
                         }
-                    }
-                }
 
-                Spacer(Modifier.height(4.dp))
-                SectionLabel("Notifications", color = palette.accentAmber)
-                ProfileTile(
-                    title = "Habit & task reminders",
-                    subtitle = "Receive reminders at each item's scheduled time.",
-                    trailing = {
-                        Switch(
-                            checked = notifications,
-                            onCheckedChange = {
-                                notifications = it
-                                prefs.edit().putBoolean("notifications", it).apply()
-                                scope.launch { app.reminders.reschedule() }
-                            },
-                            colors = pebbleSwitchColors()
-                        )
-                    }
-                )
-                ProfileTile(
-                    title = "Notification settings",
-                    onClick = { openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) },
-                    trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary) }
-                )
-                if (Build.VERSION.SDK_INT >= 31) {
-                    ProfileTile(
-                        title = "Exact alarm access",
-                        subtitle = if (exactAllowed) "Allowed — timely reminder delivery" else "Tap to allow exact alarm timing",
-                        onClick = { openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) },
-                        trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary) }
-                    )
-                }
+                        SettingsDivider()
 
-                Spacer(Modifier.height(4.dp))
-                SectionLabel("Settings", color = palette.accentAmber)
-                ProfileTile(
-                    title = "Themed app icon",
-                    subtitle = "Match home screen logo color to your theme when you leave the app",
-                    trailing = {
-                        Switch(
-                            checked = matchAppIcon,
-                            onCheckedChange = {
-                                matchAppIcon = it
-                                prefs.edit().putBoolean(AppIconManager.PREF_MATCH_APP_ICON, it).apply()
-                            },
-                            colors = pebbleSwitchColors()
-                        )
-                    }
-                )
-                LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
-                    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Color theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                            val previewTheme = AppIconManager.resolveTargetTheme(matchAppIcon, colorTheme.id)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Brush.linearGradient(listOf(previewTheme.swatchStart, previewTheme.swatchEnd))),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_pebble_notif),
-                                        contentDescription = "App icon preview",
-                                        tint = palette.pureWhite,
-                                        modifier = Modifier.size(16.dp)
+                            Text("Mode", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
+                                    val selected = mode == value
+                                    val bg by animateColorAsState(
+                                        targetValue = if (selected) palette.obsidian else Color.Transparent,
+                                        animationSpec = tween(160),
+                                        label = "theme mode pill"
                                     )
-                                }
-                                Text(colorTheme.label, style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
-                            }
-                        }
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(GlassColorTheme.entries, key = { it.id }) { option ->
-                                val selected = colorTheme == option
-                                LiquidGlassPill(
-                                    selected = selected,
-                                    onClick = {
-                                        colorTheme = option
-                                        prefs.edit().putString("color_theme", option.id).apply()
-                                    },
-                                    contentPadding = PaddingValues(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(Brush.linearGradient(listOf(option.swatchStart, option.swatchEnd))),
-                                        contentAlignment = Alignment.Center
+                                    Surface(
+                                        onClick = {
+                                            mode = value
+                                            prefs.edit().putString("theme", value).apply()
+                                        },
+                                        shape = RoundedCornerShape(50),
+                                        color = bg,
+                                        border = if (selected) BorderStroke(1.dp, palette.accentRimBorder) else null,
+                                        modifier = Modifier.weight(1f)
                                     ) {
-                                        if (selected) {
-                                            Icon(
-                                                Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = palette.pureWhite,
-                                                modifier = Modifier.size(13.dp)
+                                        Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) palette.pureWhite else palette.textSecondary,
+                                                maxLines = 1
                                             )
                                         }
                                     }
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(option.label, style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
                                 }
                             }
                         }
-                    }
-                }
-                ProfileTile(
-                    title = "Themed app icon",
-                    subtitle = "Match home screen logo color to your theme when you leave the app",
-                    trailing = {
-                        Switch(
-                            checked = matchAppIcon,
-                            onCheckedChange = {
-                                matchAppIcon = it
-                                prefs.edit().putBoolean(AppIconManager.PREF_MATCH_APP_ICON, it).apply()
-                            },
-                            colors = pebbleSwitchColors()
-                        )
-                    }
-                )
-                LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Appearance", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
-                                LiquidGlassPill(
-                                    selected = mode == value,
-                                    onClick = { mode = value; prefs.edit().putString("theme", value).apply() }
-                                ) {
-                                    Text(label, style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
-                                }
-                            }
-                        }
-                    }
-                }
-                ProfileTile(
-                    title = "Compact view",
-                    subtitle = "Use compact rows for habits and to-do items",
-                    trailing = {
-                        Switch(
-                            checked = compactMode,
-                            onCheckedChange = { compactMode = it; prefs.edit().putBoolean("compact_mode", it).apply() },
-                            colors = pebbleSwitchColors()
-                        )
-                    }
-                )
-                ProfileTile(
-                    title = "Play sounds",
-                    subtitle = "Chime when completing to-do items",
-                    trailing = {
-                        Switch(
-                            checked = sound,
-                            onCheckedChange = { sound = it; prefs.edit().putBoolean("sound", it).apply() },
-                            colors = pebbleSwitchColors()
-                        )
-                    }
-                )
-                ProfileTile(
-                    title = "Haptic feedback",
-                    subtitle = "Subtle vibration when checking off habits",
-                    trailing = {
-                        Switch(
-                            checked = haptics,
-                            onCheckedChange = { haptics = it; prefs.edit().putBoolean("haptics", it).apply() },
-                            colors = pebbleSwitchColors()
-                        )
-                    }
-                )
 
-                if (archived.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    SectionLabel("Archived habits", color = palette.accentAmber)
-                    archived.forEach { h ->
-                        ProfileTile(
-                            title = "${h.emoji} ${h.name.capitalizeFirst()}",
+                        SettingsDivider()
+
+                        val toggleMatchIcon = {
+                            val next = !matchAppIcon
+                            matchAppIcon = next
+                            prefs.edit().putBoolean(AppIconManager.PREF_MATCH_APP_ICON, next).apply()
+                        }
+                        SettingsRow(
+                            title = "Themed app icon",
+                            subtitle = "Updates when you leave the app",
+                            onClick = toggleMatchIcon,
                             trailing = {
-                                TextButton(onClick = { vm.saveHabit(h.copy(archived = false)) }) {
-                                    Text("Restore", color = palette.accentAmber)
-                                }
+                                Switch(
+                                    checked = matchAppIcon,
+                                    onCheckedChange = {
+                                        matchAppIcon = it
+                                        prefs.edit().putBoolean(AppIconManager.PREF_MATCH_APP_ICON, it).apply()
+                                    },
+                                    colors = pebbleSwitchColors()
+                                )
                             }
                         )
                     }
-                }
 
-                Spacer(Modifier.height(4.dp))
-                SectionLabel("Data & Backup", color = palette.accentAmber)
-                ProfileTile(
-                    title = "Export backup",
-                    subtitle = "Save habits, history, tasks, and profile settings",
-                    onClick = { export.launch("pebbleshift-backup.json") },
-                    trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary) }
-                )
-                ProfileTile(
-                    title = "Restore backup",
-                    subtitle = "Restore from a JSON backup (supports older & current versions)",
-                    onClick = { confirm = true },
-                    trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary) }
-                )
-                if (message.isNotBlank()) {
-                    Text(message, style = MaterialTheme.typography.bodySmall, color = palette.accentAmber)
-                }
-
-                Spacer(Modifier.height(4.dp))
-                SectionLabel("App Version", color = palette.accentAmber)
-                val appVersionText = remember {
-                    try {
-                        val info = if (Build.VERSION.SDK_INT >= 33) {
-                            context.packageManager.getPackageInfo(
-                                context.packageName,
-                                android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                    // Notifications group
+                    Spacer(Modifier.height(2.dp))
+                    SectionLabel("Notifications", color = palette.textSecondary)
+                    SettingsGroupCard {
+                        val setNotifications: (Boolean) -> Unit = { enabled ->
+                            notifications = enabled
+                            prefs.edit().putBoolean("notifications", enabled).apply()
+                            scope.launch { app.reminders.reschedule() }
+                        }
+                        SettingsRow(
+                            title = "Reminders",
+                            subtitle = "Notify at scheduled habit & task times",
+                            onClick = { setNotifications(!notifications) },
+                            trailing = {
+                                Switch(
+                                    checked = notifications,
+                                    onCheckedChange = setNotifications,
+                                    colors = pebbleSwitchColors()
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Notification settings",
+                            subtitle = if (notifPermissionGranted) null else "Permission off — tap to allow",
+                            subtitleColor = if (notifPermissionGranted) null else Color(0xFFFFB2B8),
+                            onClick = {
+                                openSettings(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                )
+                            },
+                            trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
+                        )
+                        if (Build.VERSION.SDK_INT >= 31) {
+                            SettingsDivider()
+                            SettingsRow(
+                                title = "Exact alarms",
+                                subtitle = if (exactAllowed) "Allowed" else "Tap to allow timely reminders",
+                                subtitleColor = if (exactAllowed) palette.textMuted else palette.accentAmber,
+                                onClick = {
+                                    openSettings(
+                                        Intent(
+                                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
+                                },
+                                trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
                             )
-                        } else {
-                            @Suppress("DEPRECATION")
-                            context.packageManager.getPackageInfo(context.packageName, 0)
                         }
-                        val code = if (Build.VERSION.SDK_INT >= 28) {
-                            info.longVersionCode
-                        } else {
-                            @Suppress("DEPRECATION")
-                            info.versionCode.toLong()
-                        }
-                        "Version ${info.versionName ?: "1.0"} (build $code)"
-                    } catch (_: Exception) {
-                        "Version 1.0"
                     }
+
+                    // Preferences group
+                    Spacer(Modifier.height(2.dp))
+                    SectionLabel("Preferences", color = palette.textSecondary)
+                    SettingsGroupCard {
+                        SettingsRow(
+                            title = "Compact view",
+                            subtitle = "Denser rows for habits and to-do items",
+                            onClick = {
+                                val next = !compactMode
+                                compactMode = next
+                                prefs.edit().putBoolean("compact_mode", next).apply()
+                            },
+                            trailing = {
+                                Switch(
+                                    checked = compactMode,
+                                    onCheckedChange = {
+                                        compactMode = it
+                                        prefs.edit().putBoolean("compact_mode", it).apply()
+                                    },
+                                    colors = pebbleSwitchColors()
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Completion sounds",
+                            subtitle = "Chime when finishing to-do items",
+                            onClick = {
+                                val next = !sound
+                                sound = next
+                                prefs.edit().putBoolean("sound", next).apply()
+                            },
+                            trailing = {
+                                Switch(
+                                    checked = sound,
+                                    onCheckedChange = {
+                                        sound = it
+                                        prefs.edit().putBoolean("sound", it).apply()
+                                    },
+                                    colors = pebbleSwitchColors()
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Haptic feedback",
+                            subtitle = "Subtle vibration on completions and actions",
+                            onClick = {
+                                val next = !haptics
+                                haptics = next
+                                prefs.edit().putBoolean("haptics", next).apply()
+                            },
+                            trailing = {
+                                Switch(
+                                    checked = haptics,
+                                    onCheckedChange = {
+                                        haptics = it
+                                        prefs.edit().putBoolean("haptics", it).apply()
+                                    },
+                                    colors = pebbleSwitchColors()
+                                )
+                            }
+                        )
+                    }
+
+                    // Archived habits (only shown when non-empty)
+                    if (archived.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        SectionLabel("Archived habits · ${archived.size}", color = palette.textSecondary)
+                        SettingsGroupCard {
+                            archived.forEachIndexed { idx, h ->
+                                SettingsRow(
+                                    title = "${h.emoji} ${h.name.capitalizeFirst()}",
+                                    trailing = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            TextButton(
+                                                onClick = {
+                                                    vm.saveHabit(h.copy(archived = false))
+                                                    showNotice("Restored ${h.name.capitalizeFirst()}")
+                                                }
+                                            ) {
+                                                Text("Restore", color = palette.accentAmber)
+                                            }
+                                            IconButton(
+                                                onClick = { deleteArchivedTarget = h },
+                                                modifier = Modifier.size(34.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Delete ${h.name}",
+                                                    tint = palette.textMuted,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                )
+                                if (idx < archived.lastIndex) SettingsDivider()
+                            }
+                        }
+                    }
+
+                    // Data & Backup group
+                    Spacer(Modifier.height(2.dp))
+                    SectionLabel("Data & Backup", color = palette.textSecondary)
+                    SettingsGroupCard {
+                        SettingsRow(
+                            title = "Export backup",
+                            subtitle = if (backupBusy) "Working..." else "Save habits, history, tasks, and settings",
+                            enabled = !backupBusy,
+                            onClick = { export.launch("pebbleshift-backup.json") },
+                            trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Restore backup",
+                            subtitle = "Import from a JSON backup file",
+                            enabled = !backupBusy,
+                            onClick = { confirmRestore = true },
+                            trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
+                        )
+                    }
+
+                    val appVersionText = remember {
+                        try {
+                            val info = if (Build.VERSION.SDK_INT >= 33) {
+                                context.packageManager.getPackageInfo(
+                                    context.packageName,
+                                    PackageManager.PackageInfoFlags.of(0)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                context.packageManager.getPackageInfo(context.packageName, 0)
+                            }
+                            val code = if (Build.VERSION.SDK_INT >= 28) {
+                                info.longVersionCode
+                            } else {
+                                @Suppress("DEPRECATION")
+                                info.versionCode.toLong()
+                            }
+                            "PebbleShift · v${info.versionName ?: "1.0"} (build $code)"
+                        } catch (_: Exception) {
+                            "PebbleShift · v1.0"
+                        }
+                    }
+                    Text(
+                        text = appVersionText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 18.dp)
+                    )
                 }
-                ProfileTile(title = appVersionText)
-                Spacer(Modifier.height(12.dp))
+
+                SnackbarHost(
+                    hostState = snackbar,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                ) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        shape = RoundedCornerShape(50),
+                        containerColor = palette.obsidian,
+                        contentColor = palette.pureWhite,
+                        actionColor = palette.accentOrange
+                    )
+                }
             }
         }
     }
-    if (confirm) {
+
+    if (confirmRestore) {
         AlertDialog(
-            onDismissRequest = { confirm = false },
+            onDismissRequest = { confirmRestore = false },
             title = { Text("Restore backup?") },
             text = { Text("This replaces your current habits, history, tasks, and restored settings. Export a backup first if needed.") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirm = false
+                        confirmRestore = false
                         import.launch(arrayOf("application/json", "text/*", "application/octet-stream", "*/*"))
                     }
                 ) { Text("Choose file") }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Cancel") } }
+        )
+    }
+
+    deleteArchivedTarget?.let { h ->
+        AlertDialog(
+            onDismissRequest = { deleteArchivedTarget = null },
+            title = { Text("Delete archived habit?") },
+            text = { Text("${h.name.capitalizeFirst()} and its history will be permanently deleted.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.deleteHabit(h)
+                        deleteArchivedTarget = null
+                        showNotice("Deleted ${h.name.capitalizeFirst()}")
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleteArchivedTarget = null }) { Text("Cancel") } }
         )
     }
 }
@@ -784,46 +1086,51 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
     val hs = root.optJSONArray("habits") ?: error("Backup missing habits list.")
     val es = root.optJSONArray("entries") ?: JSONArray()
     val ts = root.optJSONArray("tasks") ?: JSONArray()
-    val habits = (0 until hs.length()).map {
-        val o = hs.getJSONObject(it)
-        Habit(
-            id = o.getLong("id"),
-            name = o.getString("name"),
-            emoji = o.optString("emoji", "🌱").ifBlank { "🌱" },
-            note = o.optString("note", ""),
-            daysMask = o.optInt("daysMask", 127),
-            reminderMinutes = nullableInt(o, "reminderMinutes"),
-            createdEpochDay = o.getLong("createdEpochDay"),
-            archived = o.optBoolean("archived", false),
-            cue = o.optString("cue", ""),
-            identity = o.optString("identity", "")
-        )
-    }
-    val entries = (0 until es.length()).map {
-        val o = es.getJSONObject(it)
-        HabitEntry(
-            habitId = o.getLong("habitId"),
-            epochDay = o.getLong("epochDay"),
-            status = o.getInt("status"),
-            completedAt = nullableLong(o, "completedAt")
-        )
-    }
-    val tasks = (0 until ts.length()).map {
-        val o = ts.getJSONObject(it)
-        Task(
-            id = o.getLong("id"),
-            title = o.getString("title"),
-            completed = o.optBoolean("completed", false),
-            dueAt = nullableLong(o, "dueAt"),
-            reminderAt = nullableLong(o, "reminderAt"),
-            createdEpochDay = o.optLong("createdEpochDay", 0L)
-        )
+    val (habits, entries, tasks) = try {
+        val parsedHabits = (0 until hs.length()).map {
+            val o = hs.getJSONObject(it)
+            Habit(
+                id = o.getLong("id"),
+                name = o.getString("name"),
+                emoji = o.optString("emoji", "🌱").ifBlank { "🌱" },
+                note = o.optString("note", ""),
+                daysMask = o.optInt("daysMask", 127),
+                reminderMinutes = nullableInt(o, "reminderMinutes"),
+                createdEpochDay = o.getLong("createdEpochDay"),
+                archived = o.optBoolean("archived", false),
+                cue = o.optString("cue", ""),
+                identity = o.optString("identity", "")
+            )
+        }
+        val parsedEntries = (0 until es.length()).map {
+            val o = es.getJSONObject(it)
+            HabitEntry(
+                habitId = o.getLong("habitId"),
+                epochDay = o.getLong("epochDay"),
+                status = o.getInt("status"),
+                completedAt = nullableLong(o, "completedAt")
+            )
+        }
+        val parsedTasks = (0 until ts.length()).map {
+            val o = ts.getJSONObject(it)
+            Task(
+                id = o.getLong("id"),
+                title = o.getString("title"),
+                completed = o.optBoolean("completed", false),
+                dueAt = nullableLong(o, "dueAt"),
+                reminderAt = nullableLong(o, "reminderAt"),
+                createdEpochDay = o.optLong("createdEpochDay", 0L)
+            )
+        }
+        Triple(parsedHabits, parsedEntries, parsedTasks)
+    } catch (_: JSONException) {
+        error("Backup file is corrupted or missing required fields.")
     }
     val settings = root.optJSONObject("settings")?.let { s ->
         BackupSettings(
-            name = s.optString("name", ""),
+            name = s.optString("name", "").take(50),
             avatar = s.optString("avatar", ""),
-            bio = s.optString("bio", ""),
+            bio = s.optString("bio", "").take(100),
             themeMode = normalizeThemeMode(s.optString("theme", "system")),
             colorThemeId = GlassColorTheme.fromId(s.optString("color_theme", GlassColorTheme.RED.id)).id,
             compactMode = s.optBoolean("compact_mode", false),

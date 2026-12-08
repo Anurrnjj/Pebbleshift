@@ -47,4 +47,21 @@ class TaskFilteringTest {
 
         assertNull(taskEffectiveDate(legacyTask, zone))
     }
+
+    @Test
+    fun allToggleOnDifferentDateDoesNotIncludeOtherDaysTasks() {
+        val dayAfterTomorrow = tomorrow.plusDays(1)
+        val yesterdayTask = Task(id = 1, title = "Yesterday task", completed = false, dueAt = millisOn(yesterday), createdEpochDay = yesterday.toEpochDay())
+        val todayTask = Task(id = 2, title = "Today task", completed = false, dueAt = millisOn(today), createdEpochDay = today.toEpochDay())
+        val tomorrowTask = Task(id = 3, title = "Tomorrow task", completed = false, dueAt = millisOn(tomorrow), createdEpochDay = today.toEpochDay())
+        val laterTask = Task(id = 4, title = "Later task", completed = false, dueAt = millisOn(dayAfterTomorrow), createdEpochDay = today.toEpochDay())
+
+        val allTasks = listOf(yesterdayTask, todayTask, tomorrowTask, laterTask)
+
+        val onTomorrow = filterVisibleTasks(allTasks, selected = tomorrow, today = today, showAllTasks = true, zone = zone)
+        assertEquals(listOf(3L), onTomorrow.map { it.id })
+
+        val onYesterday = filterVisibleTasks(allTasks, selected = yesterday, today = today, showAllTasks = true, zone = zone)
+        assertEquals(listOf(1L), onYesterday.map { it.id })
+    }
 }
