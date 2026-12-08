@@ -106,10 +106,12 @@ fun AppRoot(vm: HabitViewModel) {
     var showHabitCreator by remember { mutableStateOf(false) }
     var habitSessionId by remember { mutableIntStateOf(0) }
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
+    var prefillHabit by remember { mutableStateOf<Habit?>(null) }
     var showTaskCreator by remember { mutableStateOf(false) }
     var taskSessionId by remember { mutableIntStateOf(0) }
     var editingTask by remember { mutableStateOf<Task?>(null) }
     var taskInitialDate by remember { mutableStateOf<LocalDate?>(null) }
+    var prefillTaskTitle by remember { mutableStateOf<String?>(null) }
     var deleteHabitFromCreator by remember { mutableStateOf<Habit?>(null) }
     val profileTransition = remember { MutableTransitionState(false) }.apply { targetState = showProfile }
     val habitTransition = remember { MutableTransitionState(false) }.apply { targetState = showHabitCreator }
@@ -169,6 +171,7 @@ fun AppRoot(vm: HabitViewModel) {
                                 onOpenHabitCreator = {
                                     if (!showProfile && !showTaskCreator) {
                                         editingHabit = it
+                                        prefillHabit = null
                                         habitSessionId++
                                         showHabitCreator = true
                                     }
@@ -181,6 +184,7 @@ fun AppRoot(vm: HabitViewModel) {
                                     if (!showProfile && !showHabitCreator) {
                                         editingTask = taskToEdit
                                         taskInitialDate = initialDate
+                                        prefillTaskTitle = null
                                         taskSessionId++
                                         showTaskCreator = true
                                     }
@@ -190,7 +194,27 @@ fun AppRoot(vm: HabitViewModel) {
                                 vm = vm,
                                 onOpenProfile = openProfileSafe
                             )
-                            else -> MindsetScreen(onOpenProfile = openProfileSafe)
+                            else -> MindsetScreen(
+                                vm = vm,
+                                onOpenProfile = openProfileSafe,
+                                onCreateHabit = { draft ->
+                                    if (!showProfile && !showTaskCreator) {
+                                        editingHabit = null
+                                        prefillHabit = draft
+                                        habitSessionId++
+                                        showHabitCreator = true
+                                    }
+                                },
+                                onCreateTask = { title ->
+                                    if (!showProfile && !showHabitCreator) {
+                                        editingTask = null
+                                        taskInitialDate = vm.today.value
+                                        prefillTaskTitle = title
+                                        taskSessionId++
+                                        showTaskCreator = true
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -222,6 +246,7 @@ fun AppRoot(vm: HabitViewModel) {
                 key(habitSessionId) {
                     HabitCreatorScreen(
                         existing = editingHabit,
+                        prefill = prefillHabit,
                         onDismiss = { showHabitCreator = false },
                         onSave = { vm.saveHabit(it); showHabitCreator = false },
                         onDelete = { showHabitCreator = false; deleteHabitFromCreator = it }
@@ -240,6 +265,7 @@ fun AppRoot(vm: HabitViewModel) {
                     TaskCreatorScreen(
                         existing = editingTask,
                         initialDate = taskInitialDate,
+                        prefillTitle = prefillTaskTitle,
                         onDismiss = { showTaskCreator = false },
                         onSave = { vm.saveTask(it); showTaskCreator = false }
                     )

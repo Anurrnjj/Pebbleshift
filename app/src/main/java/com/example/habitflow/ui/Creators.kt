@@ -339,19 +339,33 @@ private val identityCreatorHints = listOf(
 @Composable
 fun HabitCreatorScreen(
     existing: Habit?,
+    prefill: Habit? = null,
     onDismiss: () -> Unit,
     onSave: (Habit) -> Unit,
     onDelete: (Habit) -> Unit
 ) {
     val palette = PebbleTheme.palette
-    var step by remember { mutableIntStateOf(0) }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var cue by remember { mutableStateOf(existing?.cue ?: "") }
-    var identity by remember { mutableStateOf(existing?.identity ?: "") }
-    var note by remember { mutableStateOf(existing?.note ?: "") }
-    var emoji by remember { mutableStateOf(existing?.emoji ?: "🌱") }
-    var mask by remember { mutableIntStateOf(existing?.daysMask ?: 127) }
-    var minutes by remember { mutableStateOf(existing?.reminderMinutes) }
+    val seed = existing ?: prefill
+    var step by remember {
+        mutableIntStateOf(
+            if (existing == null && prefill != null && prefill.name.isNotBlank()) {
+                when {
+                    prefill.cue.isBlank() -> 1
+                    prefill.identity.isBlank() -> 2
+                    else -> 3
+                }
+            } else {
+                0
+            }
+        )
+    }
+    var name by remember { mutableStateOf(seed?.name ?: "") }
+    var cue by remember { mutableStateOf(seed?.cue ?: "") }
+    var identity by remember { mutableStateOf(seed?.identity ?: "") }
+    var note by remember { mutableStateOf(seed?.note ?: "") }
+    var emoji by remember { mutableStateOf(seed?.emoji ?: "🌱") }
+    var mask by remember { mutableIntStateOf(seed?.daysMask ?: 127) }
+    var minutes by remember { mutableStateOf(seed?.reminderMinutes) }
     var startDate by remember {
         mutableStateOf(existing?.let { LocalDate.ofEpochDay(it.createdEpochDay) } ?: LocalDate.now())
     }
@@ -856,12 +870,15 @@ private val taskCreatorHints = listOf(
 fun TaskCreatorScreen(
     existing: Task? = null,
     initialDate: LocalDate? = null,
+    prefillTitle: String? = null,
     onDismiss: () -> Unit,
     onSave: (Task) -> Unit
 ) {
     val palette = PebbleTheme.palette
-    var step by remember { mutableIntStateOf(0) }
-    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var step by remember {
+        mutableIntStateOf(if (existing == null && !prefillTitle.isNullOrBlank()) 1 else 0)
+    }
+    var title by remember { mutableStateOf(existing?.title ?: prefillTitle.orEmpty()) }
     var due by remember {
         mutableStateOf(
             if (existing != null) existing.dueAt
