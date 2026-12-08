@@ -1228,7 +1228,14 @@ fun TaskCreatorScreen(
                                 submitted = true
                                 focusManager.clearFocus()
                                 keyboard?.hide()
-                                onSave((existing ?: Task(title = "")).copy(title = title.capitalizeFirst(), dueAt = due, reminderAt = reminder))
+                                val defaultCreatedDay = (initialDate ?: LocalDate.now()).toEpochDay()
+                                onSave(
+                                    (existing ?: Task(title = "", createdEpochDay = defaultCreatedDay)).copy(
+                                        title = title.capitalizeFirst(),
+                                        dueAt = due,
+                                        reminderAt = reminder
+                                    )
+                                )
                             } else if (reminder != null && reminder!! <= current) {
                                 now = current
                             }

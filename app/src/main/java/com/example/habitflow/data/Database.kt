@@ -18,7 +18,14 @@ import kotlinx.coroutines.flow.Flow
 )
 @Entity(primaryKeys = ["habitId", "epochDay"], foreignKeys = [ForeignKey(entity = Habit::class, parentColumns = ["id"], childColumns = ["habitId"], onDelete = ForeignKey.CASCADE)], indices = [Index("habitId")])
 data class HabitEntry(val habitId: Long, val epochDay: Long, val status: Int) // 1 DONE, 2 FAILED; absence is NONE
-@Entity data class Task(@PrimaryKey(autoGenerate = true) val id: Long = 0, val title: String, val completed: Boolean = false, val dueAt: Long? = null, val reminderAt: Long? = null)
+@Entity data class Task(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val completed: Boolean = false,
+    val dueAt: Long? = null,
+    val reminderAt: Long? = null,
+    @ColumnInfo(defaultValue = "0") val createdEpochDay: Long = java.time.LocalDate.now().toEpochDay()
+)
 @Dao interface HabitDao {
     @Query("DELETE FROM Habit") suspend fun clearAll()
     @Query("SELECT * FROM Habit ORDER BY id DESC") fun observeHabits(): Flow<List<Habit>>
@@ -41,5 +48,5 @@ data class HabitEntry(val habitId: Long, val epochDay: Long, val status: Int) //
     @Upsert suspend fun save(task: Task): Long
     @Delete suspend fun delete(task: Task)
 }
-@Database(entities = [Habit::class, HabitEntry::class, Task::class], version = 3, exportSchema = false)
+@Database(entities = [Habit::class, HabitEntry::class, Task::class], version = 4, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() { abstract fun habits(): HabitDao; abstract fun tasks(): TaskDao }

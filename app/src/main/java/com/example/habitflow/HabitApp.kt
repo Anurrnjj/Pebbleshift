@@ -22,6 +22,11 @@ class HabitApp : Application() {
                         db.execSQL("ALTER TABLE Habit ADD COLUMN cue TEXT NOT NULL DEFAULT ''")
                         db.execSQL("ALTER TABLE Habit ADD COLUMN identity TEXT NOT NULL DEFAULT ''")
                     }
+                },
+                object : Migration(3, 4) {
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE Task ADD COLUMN createdEpochDay INTEGER NOT NULL DEFAULT 0")
+                    }
                 }
             )
             .build()

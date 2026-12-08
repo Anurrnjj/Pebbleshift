@@ -14,7 +14,8 @@ data class BackupSettings(
     val compactMode: Boolean = false,
     val notifications: Boolean = true,
     val sound: Boolean = true,
-    val haptics: Boolean = true
+    val haptics: Boolean = true,
+    val matchAppIcon: Boolean = true
 )
 
 data class BackupPayload(

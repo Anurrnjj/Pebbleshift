@@ -1,6 +1,7 @@
 package com.example.habitflow
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.habitflow.ui.AppIconManager
 import com.example.habitflow.ui.AppRoot
 import com.example.habitflow.ui.GlassColorTheme
 import com.example.habitflow.ui.PebbleGlassTheme
@@ -48,11 +50,13 @@ class MainActivity : ComponentActivity() {
             val prefs = remember { getSharedPreferences("settings", Context.MODE_PRIVATE) }
             var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
             var colorThemeId by remember { mutableStateOf(prefs.getString("color_theme", GlassColorTheme.RED.id) ?: GlassColorTheme.RED.id) }
+            var matchAppIcon by remember { mutableStateOf(prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)) }
             DisposableEffect(prefs) {
                 val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                     when (key) {
                         "theme" -> mode = prefs.getString("theme", "system") ?: "system"
                         "color_theme" -> colorThemeId = prefs.getString("color_theme", GlassColorTheme.RED.id) ?: GlassColorTheme.RED.id
+                        AppIconManager.PREF_MATCH_APP_ICON -> matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
                     }
                 }
                 prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -64,6 +68,20 @@ class MainActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
             val colorTheme = GlassColorTheme.fromId(colorThemeId)
+            val effectiveIconTheme = AppIconManager.resolveTargetTheme(matchAppIcon, colorTheme.id)
+            LaunchedEffect(effectiveIconTheme) {
+                val headerColor = AppIconManager.accentArgbFor(effectiveIconTheme)
+                val taskDesc = if (Build.VERSION.SDK_INT >= 33) {
+                    ActivityManager.TaskDescription.Builder()
+                        .setLabel("PebbleShift")
+                        .setPrimaryColor(headerColor)
+                        .build()
+                } else {
+                    @Suppress("DEPRECATION")
+                    ActivityManager.TaskDescription("PebbleShift", null, headerColor)
+                }
+                setTaskDescription(taskDesc)
+            }
             val activePalette = pebblePalette(colorTheme, dark)
             MaterialTheme(
                 colorScheme = if (dark) {
@@ -118,5 +136,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppIconManager.syncLauncherIcon(applicationContext)
     }
 }

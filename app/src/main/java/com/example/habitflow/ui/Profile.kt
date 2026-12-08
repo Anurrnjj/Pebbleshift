@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
 import com.example.habitflow.HabitApp
+import com.example.habitflow.R
 import com.example.habitflow.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -202,6 +204,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     var editingProfile by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
     var colorTheme by remember { mutableStateOf(GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))) }
+    var matchAppIcon by remember { mutableStateOf(prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
     var exactAllowed by remember { mutableStateOf(app.reminders.canScheduleExact()) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -244,6 +247,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 avatar = prefs.getString("avatar", "") ?: ""
                 mode = prefs.getString("theme", "system") ?: "system"
                 colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))
+                matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
                 notifications = prefs.getBoolean("notifications", true)
                 compactMode = prefs.getBoolean("compact_mode", false)
                 haptics = prefs.getBoolean("haptics", true)
@@ -437,6 +441,20 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
 
                 Spacer(Modifier.height(4.dp))
                 SectionLabel("Settings", color = palette.accentAmber)
+                ProfileTile(
+                    title = "Themed app icon",
+                    subtitle = "Match home screen logo color to your theme when you leave the app",
+                    trailing = {
+                        Switch(
+                            checked = matchAppIcon,
+                            onCheckedChange = {
+                                matchAppIcon = it
+                                prefs.edit().putBoolean(AppIconManager.PREF_MATCH_APP_ICON, it).apply()
+                            },
+                            colors = pebbleSwitchColors()
+                        )
+                    }
+                )
                 LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
                     Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -445,7 +463,24 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("Color theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                            Text(colorTheme.label, style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
+                            val previewTheme = AppIconManager.resolveTargetTheme(matchAppIcon, colorTheme.id)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Brush.linearGradient(listOf(previewTheme.swatchStart, previewTheme.swatchEnd))),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_pebble_notif),
+                                        contentDescription = "App icon preview",
+                                        tint = palette.pureWhite,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(colorTheme.label, style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
+                            }
                         }
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -485,6 +520,20 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         }
                     }
                 }
+                ProfileTile(
+                    title = "Themed app icon",
+                    subtitle = "Match home screen logo color to your theme when you leave the app",
+                    trailing = {
+                        Switch(
+                            checked = matchAppIcon,
+                            onCheckedChange = {
+                                matchAppIcon = it
+                                prefs.edit().putBoolean(AppIconManager.PREF_MATCH_APP_ICON, it).apply()
+                            },
+                            colors = pebbleSwitchColors()
+                        )
+                    }
+                )
                 LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Appearance", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
@@ -628,7 +677,8 @@ private fun readCurrentSettings(app: HabitApp): BackupSettings {
         compactMode = prefs.getBoolean("compact_mode", false),
         notifications = prefs.getBoolean("notifications", true),
         sound = prefs.getBoolean("sound", true),
-        haptics = prefs.getBoolean("haptics", true)
+        haptics = prefs.getBoolean("haptics", true),
+        matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
     )
 }
 
@@ -643,6 +693,7 @@ private fun applyRestoredSettings(app: HabitApp, settings: BackupSettings) {
         .putBoolean("notifications", settings.notifications)
         .putBoolean("sound", settings.sound)
         .putBoolean("haptics", settings.haptics)
+        .putBoolean(AppIconManager.PREF_MATCH_APP_ICON, settings.matchAppIcon)
         .apply()
 }
 
@@ -689,6 +740,7 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
                         .put("completed", t.completed)
                         .put("dueAt", t.dueAt ?: JSONObject.NULL)
                         .put("reminderAt", t.reminderAt ?: JSONObject.NULL)
+                        .put("createdEpochDay", t.createdEpochDay)
                 )
             }
         }
@@ -702,6 +754,7 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             .put("notifications", settings.notifications)
             .put("sound", settings.sound)
             .put("haptics", settings.haptics)
+            .put(AppIconManager.PREF_MATCH_APP_ICON, settings.matchAppIcon)
         val payloadObj = JSONObject()
             .put("format", BACKUP_FORMAT_V2)
             .put("exportedAt", System.currentTimeMillis())
@@ -760,7 +813,8 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             title = o.getString("title"),
             completed = o.optBoolean("completed", false),
             dueAt = nullableLong(o, "dueAt"),
-            reminderAt = nullableLong(o, "reminderAt")
+            reminderAt = nullableLong(o, "reminderAt"),
+            createdEpochDay = o.optLong("createdEpochDay", 0L)
         )
     }
     val settings = root.optJSONObject("settings")?.let { s ->
@@ -773,7 +827,8 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             compactMode = s.optBoolean("compact_mode", false),
             notifications = s.optBoolean("notifications", true),
             sound = s.optBoolean("sound", true),
-            haptics = s.optBoolean("haptics", true)
+            haptics = s.optBoolean("haptics", true),
+            matchAppIcon = s.optBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
         )
     }
     val payload = BackupPayload(format = format, habits = habits, entries = entries, tasks = tasks, settings = settings)

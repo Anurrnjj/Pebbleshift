@@ -20,6 +20,8 @@ import com.example.habitflow.R
 import com.example.habitflow.data.Habit
 import com.example.habitflow.data.HabitEntry
 import com.example.habitflow.data.Task
+import com.example.habitflow.ui.AppIconManager
+import com.example.habitflow.ui.GlassColorTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,11 +40,19 @@ private const val ACTION_SNOOZE_FIRE = "com.example.habitflow.SNOOZE_FIRE"
 private const val ACTION_MARK_DONE = "com.example.habitflow.MARK_DONE"
 private const val ACTION_SNOOZE = "com.example.habitflow.SNOOZE"
 private const val SNOOZE_MILLIS = 15 * 60_000L
-private const val BRAND_COLOR = 0xFFB4232C.toInt()
 
 class Reminders(private val context: Context) {
     private val alarm = context.getSystemService(AlarmManager::class.java)
     private val notificationsManager = context.getSystemService(NotificationManager::class.java)
+
+    private fun brandColor(): Int {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val theme = AppIconManager.resolveTargetTheme(
+            matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true),
+            colorThemeId = prefs.getString("color_theme", GlassColorTheme.RED.id)
+        )
+        return AppIconManager.accentArgbFor(theme)
+    }
 
     fun createChannel() {
         notificationsManager.deleteNotificationChannel("reminders")
@@ -168,7 +178,7 @@ class Reminders(private val context: Context) {
         val snoozeAction = pendingBroadcast(ACTION_SNOOZE, "action-snooze", type, id)
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_pebble_notif)
-            .setColor(BRAND_COLOR)
+            .setColor(brandColor())
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
