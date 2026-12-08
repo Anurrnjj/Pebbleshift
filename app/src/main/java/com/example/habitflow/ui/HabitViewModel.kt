@@ -11,8 +11,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
+import java.time.ZoneId
 
-data class Stats(val completed: Int = 0, val percent: Int = 0, val current: Int = 0, val best: Int = 0, val neverMissTwice: Boolean = true, val weekly: List<Float> = emptyList(), val monthly: List<Float> = emptyList(), val perHabit: Map<Long, Pair<Int, Int>> = emptyMap())
+data class Stats(
+    val completed: Int = 0,
+    val percent: Int = 0,
+    val current: Int = 0,
+    val best: Int = 0,
+    val neverMissTwice: Boolean = true,
+    val weekly: List<Float> = emptyList(),
+    val monthly: List<Float> = emptyList(),
+    val perHabit: Map<Long, Pair<Int, Int>> = emptyMap(),
+    val todayCompleted: Int = 0,
+    val todayTotal: Int = 0
+)
+
+data class TaskStats(
+    val todayCompleted: Int = 0,
+    val todayTotal: Int = 0,
+    val todayPercent: Int = 0,
+    val upcomingOpen: Int = 0,
+    val totalCompleted: Int = 0,
+    val totalTasks: Int = 0,
+    val overallPercent: Int = 0,
+    val weeklyCompleted: List<Int> = emptyList()
+)
 class HabitViewModel(app: Application) : AndroidViewModel(app) {
     private val application = app as HabitApp
     private val repo = application.repository
@@ -29,7 +52,12 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     val achievements = combine(repo.habits, repo.entries, todayFlow) { h, e, currentDay -> calculateAchievements(h, e, currentDay) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val habitAchievements = combine(repo.habits, repo.entries, todayFlow) { h, e, currentDay -> calculateHabitAchievements(h, e, currentDay) }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val dataLoaded: StateFlow<Boolean> = combine(repo.habits, repo.entries) { _, _ -> true }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val stats = combine(repo.habits, repo.entries, todayFlow) { h, e, currentDay -> calculateStats(h, e, currentDay) }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Stats())
+    val taskStats = combine(repo.tasks, todayFlow) { t, currentDay -> calculateTaskStats(t, currentDay) }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TaskStats())
     fun refreshDate() { val now = LocalDate.now(); if (todayFlow.value != now) todayFlow.value = now }
     fun setDone(id: Long, day: Long, done: Boolean) { refreshDate(); if (day <= LocalDate.now().toEpochDay()) viewModelScope.launch { habitMutex.withLock { repo.setDone(id, day, done); if (done && day == LocalDate.now().toEpochDay()) application.reminders.dismiss("habit", id) } } }
     fun saveHabit(h: Habit) { viewModelScope.launch { habitMutex.withLock { val id = repo.saveHabit(h); application.reminders.habit(h.copy(id = if (h.id == 0L) id else h.id)) } } }
@@ -64,9 +92,49 @@ fun calculateStats(habits: List<Habit>, entries: List<HabitEntry>, today: LocalD
     val per = active.associate { h -> var a = 0; var b = 0; var x = LocalDate.ofEpochDay(h.createdEpochDay.coerceAtMost(today.toEpochDay())); while (!x.isAfter(today)) { if (scheduled(h,x)) { b++; if (map[h.id to x.toEpochDay()]?.status == 1) a++ }; x = x.plusDays(1) }; h.id to (a to if (b == 0) 0 else a * 100 / b) }
     val statusMap = map.mapValues { it.value.status }
     val habitStreaks = active.map { h -> habitStreak(h, statusMap, today) }
-    return Stats(done, if (total == 0) 0 else done * 100 / total,
-        habitStreaks.maxOfOrNull { it.current } ?: 0, habitStreaks.maxOfOrNull { it.best } ?: 0,
-        misses < 2, weekly, monthly, per)
+    val (todayDone, todayScheduled) = counts(today)
+    return Stats(
+        completed = done,
+        percent = if (total == 0) 0 else done * 100 / total,
+        current = habitStreaks.maxOfOrNull { it.current } ?: 0,
+        best = habitStreaks.maxOfOrNull { it.best } ?: 0,
+        neverMissTwice = misses < 2,
+        weekly = weekly,
+        monthly = monthly,
+        perHabit = per,
+        todayCompleted = todayDone,
+        todayTotal = todayScheduled
+    )
+}
+
+fun calculateTaskStats(
+    tasks: List<Task>,
+    today: LocalDate = LocalDate.now(),
+    zone: ZoneId = ZoneId.systemDefault()
+): TaskStats {
+    val withDate = tasks.map { it to taskEffectiveDate(it, zone) }
+    val todayTasks = withDate.filter { it.second == today }.map { it.first }
+    val todayCompleted = todayTasks.count { it.completed }
+    val todayTotal = todayTasks.size
+    val todayPercent = if (todayTotal == 0) 0 else todayCompleted * 100 / todayTotal
+    val upcomingOpen = withDate.count { (task, day) -> !task.completed && day != null && day.isAfter(today) }
+    val totalCompleted = tasks.count { it.completed }
+    val totalTasks = tasks.size
+    val overallPercent = if (totalTasks == 0) 0 else totalCompleted * 100 / totalTasks
+    val weeklyCompleted = (6 downTo 0).map { offset ->
+        val day = today.minusDays(offset.toLong())
+        withDate.count { (task, effectiveDay) -> task.completed && effectiveDay == day }
+    }
+    return TaskStats(
+        todayCompleted = todayCompleted,
+        todayTotal = todayTotal,
+        todayPercent = todayPercent,
+        upcomingOpen = upcomingOpen,
+        totalCompleted = totalCompleted,
+        totalTasks = totalTasks,
+        overallPercent = overallPercent,
+        weeklyCompleted = weeklyCompleted
+    )
 }
 
 /** Badges are calculated from retained history and are not permanent awards. */
@@ -96,4 +164,105 @@ fun calculateAchievements(habits: List<Habit>, entries: List<HabitEntry>, today:
         Achievement("thirty", "In it for the long run", "Reach a 30-occurrence streak on one habit.", best, 30, "scheduled days"),
         Achievement("week", "Perfect week", "Complete every scheduled habit over the last 7 calendar days.", if (perfect) 1 else 0, 1, "week")
     )
+}
+
+enum class BadgeShape { HEXAGON, FLAME }
+
+data class HabitBadge(
+    val id: String,
+    val habitId: Long,
+    val habitName: String,
+    val habitEmoji: String,
+    val habitIdentity: String,
+    val label: String,
+    val badgeNumber: String,
+    val target: Int,
+    val progress: Int,
+    val isStreak: Boolean,
+    val shape: BadgeShape,
+    val unlocked: Boolean
+)
+
+data class HabitAchievementGroup(
+    val habit: Habit,
+    val totalRepetitions: Int,
+    val currentStreak: Int,
+    val bestStreak: Int,
+    val badges: List<HabitBadge>,
+    val showcaseBadges: List<HabitBadge>
+)
+
+private val repBadgeTargets = listOf(1, 3, 5, 10, 25, 50, 100)
+private val streakBadgeTargets = listOf(7, 21, 30, 60)
+
+fun calculateHabitAchievements(
+    habits: List<Habit>,
+    entries: List<HabitEntry>,
+    today: LocalDate = LocalDate.now()
+): List<HabitAchievementGroup> {
+    val active = habits.filterNot { it.archived }
+    val lookup = entries.associate { (it.habitId to it.epochDay) to it.status }
+    return active.map { h ->
+        val totalReps = entries.count { entry ->
+            entry.habitId == h.id &&
+                entry.status == 1 &&
+                entry.epochDay in h.createdEpochDay..today.toEpochDay() &&
+                scheduled(h, LocalDate.ofEpochDay(entry.epochDay))
+        }
+        val streak = habitStreak(h, lookup, today)
+        val repBadges = repBadgeTargets.map { target ->
+            HabitBadge(
+                id = "habit_${h.id}_rep_$target",
+                habitId = h.id,
+                habitName = h.name,
+                habitEmoji = h.emoji,
+                habitIdentity = h.identity,
+                label = if (target == 1) "1 Repetition" else "$target Repetitions",
+                badgeNumber = "$target",
+                target = target,
+                progress = totalReps.coerceAtMost(target),
+                isStreak = false,
+                shape = BadgeShape.HEXAGON,
+                unlocked = totalReps >= target
+            )
+        }
+        val streakBadges = streakBadgeTargets.map { target ->
+            HabitBadge(
+                id = "habit_${h.id}_streak_$target",
+                habitId = h.id,
+                habitName = h.name,
+                habitEmoji = h.emoji,
+                habitIdentity = h.identity,
+                label = "$target Day Streak",
+                badgeNumber = "$target",
+                target = target,
+                progress = streak.best.coerceAtMost(target),
+                isStreak = true,
+                shape = BadgeShape.FLAME,
+                unlocked = streak.best >= target
+            )
+        }
+        val streakFocus = streakBadges.firstOrNull { !it.unlocked } ?: streakBadges.last()
+        val showcase = when {
+            totalReps < 3 -> repBadges.take(3)
+            totalReps < 5 && streak.best < 7 -> listOf(repBadges[1], repBadges[2], streakBadges[0])
+            else -> {
+                val nextLockedRep = repBadges.firstOrNull { !it.unlocked }
+                if (nextLockedRep == null) {
+                    listOf(repBadges[repBadges.lastIndex - 1], repBadges.last(), streakFocus)
+                } else {
+                    val latestUnlockedRep = repBadges.lastOrNull { it.unlocked } ?: repBadges.first()
+                    listOf(latestUnlockedRep, nextLockedRep, streakFocus)
+                }
+            }
+        }
+        HabitAchievementGroup(
+            habit = h,
+            totalRepetitions = totalReps,
+            currentStreak = streak.current,
+            bestStreak = streak.best,
+            badges = repBadges + streakBadges,
+            showcaseBadges = showcase
+        )
+    }
 }

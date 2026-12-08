@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -16,17 +17,36 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.habitflow.data.Habit
 import com.example.habitflow.mindset.*
 import java.time.LocalDate
 import kotlin.math.roundToInt
+
+private val PaperInk = Color(0xFF14161A)
+private val PaperBody = Color(0xFF2B303A)
+private val PaperMuted = Color(0xFF666C78)
+private val PaperPillBg = Color(0xFFECEEF1)
+private val PaperButtonBg = Color(0xFFEAECEF)
+private val PaperCardBg = Color(0xFFF6F7F9)
+private val PaperDivider = Color(0x18000000)
+private val PaperObsidian = Color(0xFF111216)
 
 @Composable
 internal fun MindsetDetailSheet(
@@ -44,8 +64,9 @@ internal fun MindsetDetailSheet(
     val palette = PebbleTheme.palette
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    val clipboard = LocalClipboardManager.current
     val scrollState = rememberScrollState()
+    val cardShape = RoundedCornerShape(30.dp)
 
     val itemId = remember(selection) {
         when (selection) {
@@ -60,157 +81,311 @@ internal fun MindsetDetailSheet(
             is MindsetSelection.Book -> selection.item.id
         }
     }
+    val (headerIcon, headerTitle) = remember(selection) { headerMetaFor(selection) }
     val isBookmarked = userState.isBookmarked(itemId)
     val shareSummary = remember(selection) { buildShareText(selection) }
+    val accentInk = palette.materialPrimaryLight
 
     LaunchedEffect(itemId) {
         scrollState.scrollTo(0)
     }
 
-    Box(
-        Modifier
+    BoxWithConstraints(
+        modifier = Modifier
             .fillMaxSize()
-            .background(palette.scrim)
+            .background(Color.Black.copy(alpha = if (palette.isDark) 0.68f else 0.56f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
             .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center
     ) {
+        val maxPopupHeight = (maxHeight * 0.90f).coerceAtLeast(360.dp)
+
         Surface(
+            shape = cardShape,
+            color = Color.White,
+            contentColor = PaperInk,
+            shadowElevation = 22.dp,
+            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 12.dp),
-            shape = sheetShape,
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, palette.glassBorder)
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .heightIn(max = maxPopupHeight)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(palette.modalGradient, sheetShape)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.materialContainerLight.copy(alpha = 0.78f),
+                                    palette.accentOrange.copy(alpha = 0.14f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.96f, size.height * 0.44f),
+                                radius = size.width * 0.92f
+                            )
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.accentAmber.copy(alpha = 0.15f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.12f, size.height * 0.95f),
+                                radius = size.width * 0.75f
+                            )
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.materialContainerLight.copy(alpha = 0.36f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.85f, size.height * 0.08f),
+                                radius = size.width * 0.55f
+                            )
+                        )
+                    }
             ) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(42.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.30f))
-                )
-
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LiquidGlassIconCircle(
-                            icon = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            contentDescription = if (isBookmarked) "Remove bookmark" else "Save bookmark",
-                            size = 38.dp,
-                            iconSize = 18.dp,
-                            solidBlack = isBookmarked,
-                            onClick = {
-                                store.toggleBookmark(itemId)
-                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onMessage(if (isBookmarked) "Removed from saved" else "Saved to bookmarks")
-                            }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = headerIcon,
+                            contentDescription = null,
+                            tint = PaperInk,
+                            modifier = Modifier.size(20.dp)
                         )
-                        LiquidGlassIconCircle(
-                            icon = Icons.Default.Share,
-                            contentDescription = "Share insight",
-                            size = 38.dp,
-                            iconSize = 18.dp,
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_SEND)
-                                    .setType("text/plain")
-                                    .putExtra(Intent.EXTRA_TEXT, shareSummary)
-                                try {
-                                    context.startActivity(Intent.createChooser(intent, "Share from PebbleShift"))
-                                } catch (_: Exception) {
-                                    onMessage("Unable to open share menu.")
-                                }
-                            }
+                        Text(
+                            text = headerTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = PaperInk
                         )
                     }
-                    LiquidGlassIconCircle(
-                        icon = Icons.Default.Close,
-                        contentDescription = "Close detail",
-                        size = 38.dp,
-                        iconSize = 18.dp,
-                        onClick = onDismiss
-                    )
+                    Surface(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                        color = PaperButtonBg,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = PaperInk,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
 
-                when (selection) {
-                    is MindsetSelection.Quote -> QuoteDetailContent(
-                        item = selection.item,
-                        practiced = itemId in userState.practicedIds,
-                        onTogglePracticed = { store.togglePracticed(itemId) },
-                        onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
-                        onCreateTask = onCreateTask
-                    )
-                    is MindsetSelection.Principle -> PrincipleDetailContent(
-                        item = selection.item,
-                        practiced = itemId in userState.practicedIds,
-                        onTogglePracticed = { store.togglePracticed(itemId) },
-                        onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
-                        onCreateTask = onCreateTask
-                    )
-                    is MindsetSelection.Law -> FourLawDetailContent(
-                        law = selection.item,
-                        userState = userState,
-                        onToggleChecklist = { idx ->
-                            store.toggleLawChecklist(selection.item.id, idx)
+                HorizontalDivider(color = PaperDivider, thickness = 1.dp)
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 22.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    when (selection) {
+                        is MindsetSelection.Quote -> QuoteDetailContent(
+                            item = selection.item,
+                            practiced = itemId in userState.practicedIds,
+                            accentInk = accentInk,
+                            onTogglePracticed = { store.togglePracticed(itemId) },
+                            onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
+                            onCreateTask = onCreateTask
+                        )
+                        is MindsetSelection.Principle -> PrincipleDetailContent(
+                            item = selection.item,
+                            practiced = itemId in userState.practicedIds,
+                            accentInk = accentInk,
+                            onTogglePracticed = { store.togglePracticed(itemId) },
+                            onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
+                            onCreateTask = onCreateTask
+                        )
+                        is MindsetSelection.Law -> FourLawDetailContent(
+                            law = selection.item,
+                            userState = userState,
+                            accentInk = accentInk,
+                            onToggleChecklist = { idx ->
+                                store.toggleLawChecklist(selection.item.id, idx)
+                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            },
+                            onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) }
+                        )
+                        is MindsetSelection.Reminder -> ReminderDetailContent(
+                            item = selection.item,
+                            practiced = itemId in userState.practicedIds,
+                            accentInk = accentInk,
+                            onTogglePracticed = { store.togglePracticed(itemId) },
+                            onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
+                            onCreateTask = onCreateTask
+                        )
+                        is MindsetSelection.Challenge -> ChallengeDetailContent(
+                            item = selection.item,
+                            doneToday = userState.isChallengeDoneToday(selection.item.id, today),
+                            hapticsEnabled = hapticsEnabled,
+                            accentInk = accentInk,
+                            onToggleDone = {
+                                val wasDone = userState.isChallengeDoneToday(selection.item.id, today)
+                                store.toggleChallengeToday(selection.item.id, today)
+                                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onMessage(if (!wasDone) "Challenge marked complete!" else "Challenge unchecked")
+                            },
+                            onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
+                            onCreateTask = onCreateTask
+                        )
+                        is MindsetSelection.Example -> ExampleDetailContent(
+                            item = selection.item,
+                            accentInk = accentInk,
+                            onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
+                            onCreateTask = onCreateTask
+                        )
+                        is MindsetSelection.Reflection -> ReflectionDetailContent(
+                            exercise = selection.item,
+                            store = store,
+                            userState = userState,
+                            hapticsEnabled = hapticsEnabled,
+                            accentInk = accentInk,
+                            onCreateHabit = onCreateHabit,
+                            onCreateTask = onCreateTask,
+                            onUpdateIdentityMotto = onUpdateIdentityMotto,
+                            onMessage = onMessage
+                        )
+                        is MindsetSelection.Chapter -> ChapterDetailContent(chapter = selection.item, accentInk = accentInk)
+                        is MindsetSelection.Book -> BookDetailContent(book = selection.item, accentInk = accentInk)
+                    }
+                }
+
+                HorizontalDivider(color = PaperDivider, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = {
+                            store.toggleBookmark(itemId)
                             if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMessage(if (isBookmarked) "Removed from saved" else "Saved to bookmarks")
                         },
-                        onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) }
-                    )
-                    is MindsetSelection.Reminder -> ReminderDetailContent(
-                        item = selection.item,
-                        practiced = itemId in userState.practicedIds,
-                        onTogglePracticed = { store.togglePracticed(itemId) },
-                        onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
-                        onCreateTask = onCreateTask
-                    )
-                    is MindsetSelection.Challenge -> ChallengeDetailContent(
-                        item = selection.item,
-                        doneToday = userState.isChallengeDoneToday(selection.item.id, today),
-                        hapticsEnabled = hapticsEnabled,
-                        onToggleDone = {
-                            val wasDone = userState.isChallengeDoneToday(selection.item.id, today)
-                            store.toggleChallengeToday(selection.item.id, today)
-                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onMessage(if (!wasDone) "Challenge marked complete!" else "Challenge unchecked")
-                        },
-                        onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
-                        onCreateTask = onCreateTask
-                    )
-                    is MindsetSelection.Example -> ExampleDetailContent(
-                        item = selection.item,
-                        onCreateHabit = { prefill -> onCreateHabit(prefill.toHabit()) },
-                        onCreateTask = onCreateTask
-                    )
-                    is MindsetSelection.Reflection -> ReflectionDetailContent(
-                        exercise = selection.item,
-                        store = store,
-                        userState = userState,
-                        hapticsEnabled = hapticsEnabled,
-                        onCreateHabit = onCreateHabit,
-                        onCreateTask = onCreateTask,
-                        onUpdateIdentityMotto = onUpdateIdentityMotto,
-                        onMessage = onMessage
-                    )
-                    is MindsetSelection.Chapter -> ChapterDetailContent(chapter = selection.item)
-                    is MindsetSelection.Book -> BookDetailContent(book = selection.item)
-                }
+                        shape = CircleShape,
+                        color = if (isBookmarked) palette.materialContainerLight else PaperButtonBg,
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isBookmarked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = if (isBookmarked) "Remove favorite" else "Save favorite",
+                                tint = if (isBookmarked) accentInk else PaperInk,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
 
-                Spacer(Modifier.height(16.dp))
+                    Surface(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(shareSummary))
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMessage("Copied to clipboard")
+                        },
+                        shape = CircleShape,
+                        color = PaperButtonBg,
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = "Copy text",
+                                tint = PaperInk,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, shareSummary)
+                            try {
+                                context.startActivity(Intent.createChooser(intent, "Share from PebbleShift"))
+                            } catch (_: Exception) {
+                                onMessage("Unable to open share menu.")
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = PaperObsidian,
+                        contentColor = Color.White,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "Share",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+private fun headerMetaFor(selection: MindsetSelection): Pair<ImageVector, String> = when (selection) {
+    is MindsetSelection.Quote -> Icons.Default.AutoAwesome to "Daily Quote"
+    is MindsetSelection.Principle -> Icons.Default.Lightbulb to "Daily Lesson"
+    is MindsetSelection.Law -> Icons.Default.CheckCircle to "Four Laws"
+    is MindsetSelection.Reminder -> Icons.Default.Notifications to "Mindset Reminder"
+    is MindsetSelection.Challenge -> Icons.Default.Flag to "Daily Challenge"
+    is MindsetSelection.Example -> Icons.Default.Explore to "Real-Life Example"
+    is MindsetSelection.Reflection -> Icons.Default.Psychology to "Reflection Lab"
+    is MindsetSelection.Chapter -> Icons.Default.MenuBook to "Atomic Habits"
+    is MindsetSelection.Book -> Icons.Default.MenuBook to "Book Summary"
 }
 
 private fun HabitPrefill.toHabit() = Habit(
@@ -222,43 +397,23 @@ private fun HabitPrefill.toHabit() = Habit(
 )
 
 @Composable
-private fun DetailSectionCard(
-    eyebrow: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = false, borderBrush = palette.glassSubtleBorder) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(eyebrow, color = palette.accentAmber)
-            content()
-        }
-    }
-}
-
-@Composable
-private fun DetailSourceFooter(source: MindsetSource) {
-    val palette = PebbleTheme.palette
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White.copy(alpha = 0.06f),
-        border = BorderStroke(1.dp, palette.glassSubtleBorder),
-        modifier = Modifier.fillMaxWidth()
+private fun PaperTagRow(vararg tags: String, accentInk: Color? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MindsetOriginBadge(source.origin)
-                Text(source.author, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-            }
-            Text(
-                text = source.displayLabel(),
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted
-            )
-            if (source.origin == SourceOrigin.PEBBLESHIFT_ORIGINAL) {
+        tags.filter { it.isNotBlank() }.forEachIndexed { idx, label ->
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (idx == 0 && accentInk != null) PaperPillBg else PaperPillBg
+            ) {
                 Text(
-                    text = "PebbleShift-original educational cue — not a verbatim book quote.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (idx == 0 && accentInk != null) accentInk else PaperBody,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 )
             }
         }
@@ -266,8 +421,106 @@ private fun DetailSourceFooter(source: MindsetSource) {
 }
 
 @Composable
-private fun NumberedStepsList(steps: List<String>) {
-    val palette = PebbleTheme.palette
+private fun PaperHeadline(text: String) {
+    Text(
+        text = text,
+        fontFamily = FontFamily.Serif,
+        fontSize = 25.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.Normal,
+        color = PaperInk
+    )
+}
+
+@Composable
+private fun PaperLeadParagraph(lead: String, body: String) {
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = PaperInk)) {
+                append(lead)
+                append(" ")
+            }
+            append(body)
+        },
+        fontFamily = FontFamily.Serif,
+        fontSize = 16.sp,
+        lineHeight = 25.sp,
+        color = PaperBody
+    )
+}
+
+@Composable
+private fun PaperParagraph(text: String, accentColor: Color = PaperBody) {
+    Text(
+        text = text,
+        fontFamily = FontFamily.Serif,
+        fontSize = 16.sp,
+        lineHeight = 25.sp,
+        color = accentColor
+    )
+}
+
+@Composable
+private fun PaperSectionBox(
+    title: String,
+    accentInk: Color,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = PaperCardBg.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.07f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = accentInk
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PaperSourceFooter(source: MindsetSource) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = PaperCardBg.copy(alpha = 0.82f),
+        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.07f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "${source.origin.badgeLabel} · ${source.author}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = PaperInk
+            )
+            Text(
+                text = source.displayLabel(),
+                style = MaterialTheme.typography.bodySmall,
+                color = PaperMuted
+            )
+            if (source.origin == SourceOrigin.PEBBLESHIFT_ORIGINAL) {
+                Text(
+                    text = "PebbleShift-original educational cue — not a verbatim book quote.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PaperMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaperNumberedSteps(steps: List<String>, accentInk: Color) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         steps.forEachIndexed { idx, step ->
             Row(
@@ -276,46 +529,109 @@ private fun NumberedStepsList(steps: List<String>) {
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = palette.obsidian,
-                    border = BorderStroke(1.dp, palette.accentRimBorder),
+                    color = PaperPillBg,
                     modifier = Modifier.size(24.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text("${idx + 1}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = palette.accentAmber)
+                        Text("${idx + 1}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accentInk)
                     }
                 }
-                Text(step, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary, modifier = Modifier.weight(1f))
+                Text(
+                    text = step,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 15.5.sp,
+                    lineHeight = 23.sp,
+                    color = PaperBody,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ImplementActionsRow(
+private fun PaperImplementActions(
     habitLabel: String? = null,
     onCreateHabit: (() -> Unit)? = null,
     taskLabel: String = "Add to To-Do",
-    onCreateTask: (() -> Unit)? = null
+    onCreateTask: (() -> Unit)? = null,
+    accentInk: Color
 ) {
-    val palette = PebbleTheme.palette
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onCreateHabit != null) {
-            BlackActionPill(onClick = onCreateHabit, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(habitLabel ?: "Install as Habit", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Surface(
+                onClick = onCreateHabit,
+                shape = RoundedCornerShape(50),
+                color = PaperObsidian,
+                contentColor = Color.White,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(habitLabel ?: "Install as Habit", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                }
             }
         }
         if (onCreateTask != null) {
-            LiquidGlassPill(
-                selected = false,
+            Surface(
                 onClick = onCreateTask,
+                shape = RoundedCornerShape(50),
+                color = PaperCardBg,
+                border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.12f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.CheckCircle, null, tint = palette.accentAmber, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(taskLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.pureWhite)
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.CheckCircle, null, tint = accentInk, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(taskLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = PaperInk)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun PaperPracticedToggle(
+    practiced: Boolean,
+    labelActive: String,
+    labelInactive: String,
+    accentInk: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (practiced) accentInk.copy(alpha = 0.12f) else PaperCardBg,
+        border = BorderStroke(1.dp, if (practiced) accentInk.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.10f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = if (practiced) Icons.Default.Check else Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = accentInk,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (practiced) labelActive else labelInactive,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (practiced) accentInk else PaperInk
+            )
         }
     }
 }
@@ -324,195 +640,203 @@ private fun ImplementActionsRow(
 private fun QuoteDetailContent(
     item: MindsetQuote,
     practiced: Boolean,
+    accentInk: Color,
     onTogglePracticed: () -> Unit,
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    val palette = PebbleTheme.palette
-    MindsetOriginBadge(item.source.origin)
-    Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+    PaperTagRow(item.categoryTag, item.source.origin.badgeLabel, accentInk = accentInk)
+    PaperHeadline(item.title)
 
-    StackedGlassDeck {
-        Text(
-            text = "“${item.quoteText}”",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 30.sp,
-            color = palette.textPrimary
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = item.source.displayLabel(),
-            style = MaterialTheme.typography.labelMedium,
-            color = palette.accentAmber
-        )
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = PaperCardBg.copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(accentInk)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "“${item.quoteText}”",
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 19.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = PaperInk
+                )
+                Text(
+                    text = item.source.displayLabel(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentInk
+                )
+            }
+        }
     }
 
-    DetailSectionCard("Simple meaning") {
-        Text(item.meaning, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
-    DetailSectionCard("Core intention") {
-        Text(item.authorIntent, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-    }
-    DetailSectionCard("Apply today") {
-        Text(item.application, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
+    PaperLeadParagraph("Simple meaning:", item.meaning)
+    PaperLeadParagraph("Core intention:", item.authorIntent)
+    PaperLeadParagraph("Apply today:", item.application)
 
-    ImplementActionsRow(
+    PaperImplementActions(
         habitLabel = "Turn into a PebbleShift Habit",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
         taskLabel = "Add action to Today's To-Do",
-        onCreateTask = { onCreateTask(item.taskSuggestion ?: item.application) }
+        onCreateTask = { onCreateTask(item.taskSuggestion ?: item.application) },
+        accentInk = accentInk
     )
 
-    LiquidGlassPill(
-        selected = practiced,
-        onClick = onTogglePracticed,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Icon(if (practiced) Icons.Default.Check else Icons.Default.AutoAwesome, null, tint = palette.accentAmber, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            if (practiced) "Applied today" else "Mark as practiced",
-            style = MaterialTheme.typography.labelLarge,
-            color = palette.pureWhite
-        )
-    }
+    PaperPracticedToggle(
+        practiced = practiced,
+        labelActive = "Applied today",
+        labelInactive = "Mark as practiced",
+        accentInk = accentInk,
+        onClick = onTogglePracticed
+    )
 
-    DetailSourceFooter(item.source)
+    PaperSourceFooter(item.source)
 }
 
 @Composable
 private fun PrincipleDetailContent(
     item: MindsetPrinciple,
     practiced: Boolean,
+    accentInk: Color,
     onTogglePracticed: () -> Unit,
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    val palette = PebbleTheme.palette
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MindsetOriginBadge(item.source.origin)
-        MindsetChipBadge("${item.estimatedMinutes} min")
-        MindsetChipBadge(item.difficulty.label)
-    }
-    Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+    PaperTagRow("${item.estimatedMinutes} min read", item.difficulty.label, item.source.origin.badgeLabel, accentInk = accentInk)
+    PaperHeadline(item.title)
 
-    DetailSectionCard("The idea") {
-        Text(item.summary, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
-    DetailSectionCard("Why it works") {
-        Text(item.whyItWorks, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-    }
-    DetailSectionCard("Step-by-step playbook") {
-        NumberedStepsList(item.actionSteps)
-    }
-    DetailSectionCard("Real example") {
-        Text(item.example, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-    }
-    DetailSectionCard("Watch out for") {
-        Text(item.commonMistakes, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFFD6DA))
-    }
-    DetailSectionCard("Quick exercise today (${item.estimatedMinutes} min)") {
-        Text(item.quickExercise, style = MaterialTheme.typography.bodyLarge, color = palette.accentAmber)
+    PaperParagraph(item.summary)
+    PaperLeadParagraph("Why it works?", item.whyItWorks)
+    PaperLeadParagraph("Real example:", item.example)
+
+    PaperSectionBox("Step-by-step playbook", accentInk = accentInk) {
+        PaperNumberedSteps(item.actionSteps, accentInk = accentInk)
     }
 
-    ImplementActionsRow(
-        habitLabel = "Create Habit from Principle",
+    PaperLeadParagraph("Watch out for:", item.commonMistakes)
+
+    PaperSectionBox("Quick exercise today (${item.estimatedMinutes} min)", accentInk = accentInk) {
+        PaperParagraph(item.quickExercise, accentColor = PaperInk)
+    }
+
+    PaperImplementActions(
+        habitLabel = "Create Habit from Lesson",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
         taskLabel = "Schedule quick exercise in To-Do",
-        onCreateTask = { onCreateTask(item.taskSuggestion ?: item.quickExercise) }
+        onCreateTask = { onCreateTask(item.taskSuggestion ?: item.quickExercise) },
+        accentInk = accentInk
     )
 
-    LiquidGlassPill(
-        selected = practiced,
-        onClick = onTogglePracticed,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Icon(if (practiced) Icons.Default.Check else Icons.Default.AutoAwesome, null, tint = palette.accentAmber, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (practiced) "Applied" else "Mark principle applied", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
-    }
+    PaperPracticedToggle(
+        practiced = practiced,
+        labelActive = "Applied",
+        labelInactive = "Mark lesson applied",
+        accentInk = accentInk,
+        onClick = onTogglePracticed
+    )
 
-    DetailSourceFooter(item.source)
+    PaperSourceFooter(item.source)
 }
 
 @Composable
 private fun FourLawDetailContent(
     law: FourLawModule,
     userState: MindsetUserState,
+    accentInk: Color,
     onToggleChecklist: (Int) -> Unit,
     onCreateHabit: (HabitPrefill) -> Unit
 ) {
-    val palette = PebbleTheme.palette
     var breakBadMode by remember(law.id) { mutableStateOf(false) }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MindsetOriginBadge(law.source.origin)
-        MindsetChipBadge(law.stageName, highlighted = true)
-    }
-    Text(
-        text = if (breakBadMode) law.inversionTitle else "Law ${law.number}: ${law.title}",
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.Bold,
-        color = palette.textPrimary
-    )
+    PaperTagRow("Law ${law.number}", law.stageName, law.source.origin.badgeLabel, accentInk = accentInk)
+    PaperHeadline(if (breakBadMode) law.inversionTitle else "Law ${law.number}: ${law.title}")
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        LiquidGlassPill(selected = !breakBadMode, onClick = { breakBadMode = false }, modifier = Modifier.weight(1f)) {
-            Text("Build Good Habit", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
-        }
-        LiquidGlassPill(selected = breakBadMode, onClick = { breakBadMode = true }, modifier = Modifier.weight(1f)) {
-            Text("Break Bad Habit", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
-        }
-    }
-
-    DetailSectionCard("Core principle") {
-        Text(law.corePrinciple, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
-
-    DetailSectionCard(if (breakBadMode) "Steps to break an unwanted habit" else "Steps to install a good habit") {
-        NumberedStepsList(if (breakBadMode) law.breakBadSteps else law.buildGoodSteps)
-    }
-
-    DetailSectionCard(if (breakBadMode) "Inversion example" else "Practical example") {
-        Text(if (breakBadMode) law.badExample else law.goodExample, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-    }
-
-    DetailSectionCard("Core techniques") {
-        law.strategies.forEach { strat ->
+        listOf(false to "Build Good Habit", true to "Break Bad Habit").forEach { (isBreak, label) ->
+            val selected = breakBadMode == isBreak
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.06f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                modifier = Modifier.fillMaxWidth()
+                onClick = { breakBadMode = isBreak },
+                shape = RoundedCornerShape(50),
+                color = if (selected) PaperObsidian else PaperPillBg,
+                modifier = Modifier.weight(1f)
             ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(strat.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.accentAmber)
-                        Text(strat.sourceRef, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                    }
-                    Text(strat.description, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color.White else PaperBody
+                    )
                 }
             }
         }
     }
 
-    DetailSectionCard("Common mistakes") {
+    PaperLeadParagraph("Core principle:", law.corePrinciple)
+
+    PaperSectionBox(
+        title = if (breakBadMode) "Steps to break an unwanted habit" else "Steps to install a good habit",
+        accentInk = accentInk
+    ) {
+        PaperNumberedSteps(if (breakBadMode) law.breakBadSteps else law.buildGoodSteps, accentInk = accentInk)
+    }
+
+    PaperLeadParagraph(
+        lead = if (breakBadMode) "Inversion example:" else "Practical example:",
+        body = if (breakBadMode) law.badExample else law.goodExample
+    )
+
+    PaperSectionBox("Core techniques", accentInk = accentInk) {
+        law.strategies.forEach { strat ->
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(strat.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = accentInk)
+                        Text(strat.sourceRef, style = MaterialTheme.typography.labelSmall, color = PaperMuted)
+                    }
+                    Text(strat.description, style = MaterialTheme.typography.bodySmall, color = PaperBody)
+                }
+            }
+        }
+    }
+
+    PaperSectionBox("Common mistakes", accentInk = accentInk) {
         law.commonMistakes.forEach { mistake ->
-            Text("• $mistake", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFFD6DA))
+            Text("• $mistake", fontFamily = FontFamily.Serif, fontSize = 15.sp, lineHeight = 22.sp, color = Color(0xFF9F1239))
         }
     }
 
     val checkedCount = law.checklist.indices.count { userState.isLawCheckChecked(law.id, it) }
-    DetailSectionCard("Interactive checklist · $checkedCount / ${law.checklist.size}") {
+    PaperSectionBox("Interactive checklist · $checkedCount / ${law.checklist.size}", accentInk = accentInk) {
         law.checklist.forEachIndexed { idx, label ->
             val checked = userState.isLawCheckChecked(law.id, idx)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = if (checked) 0.11f else 0.04f))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (checked) accentInk.copy(alpha = 0.10f) else Color.White)
                     .clickable { onToggleChecklist(idx) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -520,81 +844,96 @@ private fun FourLawDetailContent(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (checked) palette.pureWhite else Color.Transparent,
-                    border = BorderStroke(1.5.dp, if (checked) palette.accentRimBorder else palette.glassBorder),
-                    modifier = Modifier.size(24.dp)
+                    color = if (checked) accentInk else Color.Transparent,
+                    border = BorderStroke(1.5.dp, if (checked) accentInk else Color.Black.copy(alpha = 0.28f)),
+                    modifier = Modifier.size(22.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        if (checked) Icon(Icons.Default.Check, null, tint = palette.obsidian, modifier = Modifier.size(15.dp))
+                        if (checked) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
                     }
                 }
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary, modifier = Modifier.weight(1f))
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = PaperInk, modifier = Modifier.weight(1f))
             }
         }
     }
 
-    DetailSectionCard("How 20 Classic Books support Law ${law.number}") {
+    PaperSectionBox("How 20 Classic Books support Law ${law.number}", accentInk = accentInk) {
         law.bookCrossReferences.forEach { row ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${row.book} (${row.author})", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = palette.accentAmber)
-                Text(row.insight, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                Text("${row.book} (${row.author})", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accentInk)
+                Text(row.insight, style = MaterialTheme.typography.bodySmall, color = PaperBody)
             }
             if (row != law.bookCrossReferences.last()) {
-                HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                HorizontalDivider(color = PaperDivider)
             }
         }
     }
 
-    ImplementActionsRow(
+    PaperImplementActions(
         habitLabel = "Design a Habit Using Law ${law.number}",
-        onCreateHabit = { onCreateHabit(law.habitPrefill) }
+        onCreateHabit = { onCreateHabit(law.habitPrefill) },
+        accentInk = accentInk
     )
 
-    DetailSourceFooter(law.source)
+    PaperSourceFooter(law.source)
 }
 
 @Composable
 private fun ReminderDetailContent(
     item: MindsetReminder,
     practiced: Boolean,
+    accentInk: Color,
     onTogglePracticed: () -> Unit,
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    val palette = PebbleTheme.palette
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MindsetOriginBadge(item.source.origin)
-        MindsetChipBadge(item.situation.label, highlighted = true)
-    }
-    Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+    PaperTagRow(item.situation.label, item.source.origin.badgeLabel, accentInk = accentInk)
+    PaperHeadline(item.title)
 
-    StackedGlassDeck {
-        Text(item.shortReminder, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-        Spacer(Modifier.height(6.dp))
-        Text("Best moment: ${item.situationLabel}", style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = PaperCardBg.copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = item.shortReminder,
+                fontFamily = FontFamily.Serif,
+                fontSize = 19.sp,
+                lineHeight = 27.sp,
+                fontWeight = FontWeight.Medium,
+                color = PaperInk
+            )
+            Text(
+                text = "Best moment: ${item.situationLabel}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accentInk
+            )
+        }
     }
 
-    DetailSectionCard("Why it helps") {
-        Text(item.explanation, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
-    DetailSectionCard("Action right now") {
-        Text(item.practicalAction, style = MaterialTheme.typography.bodyLarge, color = palette.accentAmber)
-    }
+    PaperLeadParagraph("Why it helps:", item.explanation)
+    PaperLeadParagraph("Action right now:", item.practicalAction)
 
-    ImplementActionsRow(
+    PaperImplementActions(
         habitLabel = "Create Habit from Reminder",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
         taskLabel = "Add this action to Today's To-Do",
-        onCreateTask = { onCreateTask(item.taskSuggestion ?: item.practicalAction) }
+        onCreateTask = { onCreateTask(item.taskSuggestion ?: item.practicalAction) },
+        accentInk = accentInk
     )
 
-    LiquidGlassPill(selected = practiced, onClick = onTogglePracticed, modifier = Modifier.fillMaxWidth()) {
-        Icon(if (practiced) Icons.Default.Check else Icons.Default.Bolt, null, tint = palette.accentAmber, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (practiced) "Applied" else "Mark reminder acted on", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
-    }
+    PaperPracticedToggle(
+        practiced = practiced,
+        labelActive = "Applied",
+        labelInactive = "Mark reminder acted on",
+        accentInk = accentInk,
+        onClick = onTogglePracticed
+    )
 
-    DetailSourceFooter(item.source)
+    PaperSourceFooter(item.source)
 }
 
 @Composable
@@ -602,91 +941,85 @@ private fun ChallengeDetailContent(
     item: DailyChallenge,
     doneToday: Boolean,
     hapticsEnabled: Boolean,
+    accentInk: Color,
     onToggleDone: () -> Unit,
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    val palette = PebbleTheme.palette
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MindsetOriginBadge(item.source.origin)
-        MindsetChipBadge("${item.estimatedMinutes} min")
-        MindsetChipBadge(item.difficulty.label, highlighted = true)
-    }
-    Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+    PaperTagRow("${item.estimatedMinutes} min", item.difficulty.label, item.source.origin.badgeLabel, accentInk = accentInk)
+    PaperHeadline(item.title)
 
-    DetailSectionCard("Objective") {
-        Text(item.objective, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
-    DetailSectionCard("How to do it") {
-        Text(item.instructions, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
-    DetailSectionCard("Completion target") {
-        Text(item.completionCondition, style = MaterialTheme.typography.bodyMedium, color = palette.accentAmber)
-    }
-    DetailSectionCard("Habit science principle") {
-        Text(item.principle, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-    }
+    PaperLeadParagraph("Objective:", item.objective)
+    PaperLeadParagraph("How to do it:", item.instructions)
+    PaperLeadParagraph("Completion target:", item.completionCondition)
+    PaperLeadParagraph("Habit science:", item.principle)
 
     MindsetTimerWidget(
         initialSeconds = if (item.hasTwoMinTimer) 120 else (item.estimatedMinutes.coerceIn(2, 15) * 60),
         title = if (item.hasTwoMinTimer) "2-Minute Starter Timer" else "Challenge Focus Timer",
-        hapticsEnabled = hapticsEnabled
+        hapticsEnabled = hapticsEnabled,
+        onWhitePaper = true
     )
 
-    BlackActionPill(onClick = onToggleDone, modifier = Modifier.fillMaxWidth()) {
-        Icon(if (doneToday) Icons.Default.Check else Icons.Default.Flag, null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            if (doneToday) "Completed Today ✓ (Tap to Undo)" else "Mark Challenge Complete Today",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold
-        )
+    Surface(
+        onClick = onToggleDone,
+        shape = RoundedCornerShape(50),
+        color = if (doneToday) accentInk else PaperObsidian,
+        contentColor = Color.White,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(if (doneToday) Icons.Default.Check else Icons.Default.Flag, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (doneToday) "Completed Today ✓ (Tap to Undo)" else "Mark Challenge Complete Today",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
     }
 
-    ImplementActionsRow(
+    PaperImplementActions(
         habitLabel = "Turn Challenge into Recurring Habit",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
         taskLabel = "Schedule Challenge in To-Do",
-        onCreateTask = { onCreateTask("${item.title}: ${item.objective}") }
+        onCreateTask = { onCreateTask("${item.title}: ${item.objective}") },
+        accentInk = accentInk
     )
 
-    DetailSourceFooter(item.source)
+    PaperSourceFooter(item.source)
 }
 
 @Composable
 private fun ExampleDetailContent(
     item: RealLifeExample,
+    accentInk: Color,
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    val palette = PebbleTheme.palette
-    MindsetOriginBadge(item.source.origin)
-    Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+    PaperTagRow(item.principle, item.source.origin.badgeLabel, accentInk = accentInk)
+    PaperHeadline(item.title)
 
-    DetailSectionCard("Situation") {
-        Text(item.situation, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-    }
-    DetailSectionCard("The problem") {
-        Text(item.problem, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-    }
-    DetailSectionCard("What changed") {
-        Text(item.whatChanged, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
-    DetailSectionCard("Key takeaway (${item.principle})") {
-        Text(item.lesson, style = MaterialTheme.typography.bodyLarge, color = palette.accentAmber)
-    }
-    DetailSectionCard("How to apply this") {
-        Text(item.practicalApplication, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-    }
+    PaperLeadParagraph("Situation:", item.situation)
+    PaperLeadParagraph("The problem:", item.problem)
+    PaperLeadParagraph("What changed:", item.whatChanged)
+    PaperLeadParagraph("Key takeaway (${item.principle}):", item.lesson)
+    PaperLeadParagraph("How to apply this:", item.practicalApplication)
 
-    ImplementActionsRow(
+    PaperImplementActions(
         habitLabel = "Turn Lesson into Habit",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
         taskLabel = "Add application to To-Do",
-        onCreateTask = { onCreateTask(item.practicalApplication) }
+        onCreateTask = { onCreateTask(item.practicalApplication) },
+        accentInk = accentInk
     )
 
-    DetailSourceFooter(item.source)
+    PaperSourceFooter(item.source)
 }
 
 @Composable
@@ -695,51 +1028,48 @@ private fun ReflectionDetailContent(
     store: MindsetStore,
     userState: MindsetUserState,
     hapticsEnabled: Boolean,
+    accentInk: Color,
     onCreateHabit: (Habit) -> Unit,
     onCreateTask: (String) -> Unit,
     onUpdateIdentityMotto: (String) -> Unit,
     onMessage: (String) -> Unit
 ) {
-    val palette = PebbleTheme.palette
     val haptic = LocalHapticFeedback.current
     val completed = userState.isReflectionCompleted(exercise.id)
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MindsetOriginBadge(exercise.source.origin)
-        MindsetChipBadge("${exercise.estimatedMinutes} min")
-    }
-    Text(exercise.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+    PaperTagRow("${exercise.estimatedMinutes} min", exercise.source.origin.badgeLabel, accentInk = accentInk)
+    PaperHeadline(exercise.title)
 
-    DetailSectionCard("Purpose & instructions") {
-        Text(exercise.purpose, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
+    PaperParagraph(exercise.purpose)
+    PaperSectionBox("Instructions", accentInk = accentInk) {
+        PaperNumberedSteps(exercise.instructions, accentInk = accentInk)
         Spacer(Modifier.height(4.dp))
-        NumberedStepsList(exercise.instructions)
-        Spacer(Modifier.height(4.dp))
-        Text("Goal: ${exercise.completionCondition}", style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
+        Text("Goal: ${exercise.completionCondition}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = accentInk)
     }
 
     if (exercise.interactiveMode == ReflectionInteractiveMode.SCORECARD_BUILDER) {
-        ScorecardInteractiveSection(store = store, items = userState.scorecardItems)
+        ScorecardInteractiveSection(store = store, items = userState.scorecardItems, accentInk = accentInk)
     }
 
     if (exercise.interactiveMode == ReflectionInteractiveMode.TWO_MIN_SHRINKER) {
         MindsetTimerWidget(
             initialSeconds = 120,
             title = "Run Your 2-Minute Gateway Now",
-            hapticsEnabled = hapticsEnabled
+            hapticsEnabled = hapticsEnabled,
+            onWhitePaper = true
         )
     }
 
     if (exercise.fields.isNotEmpty()) {
-        DetailSectionCard("Your reflection workspace (saved automatically)") {
+        PaperSectionBox("Your reflection workspace (saved automatically)", accentInk = accentInk) {
             exercise.fields.forEach { spec ->
                 val value = userState.fieldValue(exercise.id, spec.key, if (spec.isSlider) "3" else "")
                 if (spec.isSlider) {
                     val numeric = value.toFloatOrNull()?.coerceIn(1f, 5f) ?: 3f
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(spec.label, style = MaterialTheme.typography.labelLarge, color = palette.textPrimary, modifier = Modifier.weight(1f))
-                            Text("${numeric.roundToInt()}/5", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = palette.accentAmber)
+                            Text(spec.label, style = MaterialTheme.typography.labelLarge, color = PaperInk, modifier = Modifier.weight(1f))
+                            Text("${numeric.roundToInt()}/5", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accentInk)
                         }
                         Slider(
                             value = numeric,
@@ -747,14 +1077,14 @@ private fun ReflectionDetailContent(
                             valueRange = 1f..5f,
                             steps = 3,
                             colors = SliderDefaults.colors(
-                                thumbColor = palette.pureWhite,
-                                activeTrackColor = palette.accentOrange,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.20f)
+                                thumbColor = PaperObsidian,
+                                activeTrackColor = accentInk,
+                                inactiveTrackColor = Color.Black.copy(alpha = 0.14f)
                             )
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(spec.sliderMinLabel, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                            Text(spec.sliderMaxLabel, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                            Text(spec.sliderMinLabel, style = MaterialTheme.typography.labelSmall, color = PaperMuted)
+                            Text(spec.sliderMaxLabel, style = MaterialTheme.typography.labelSmall, color = PaperMuted)
                         }
                     }
                 } else {
@@ -766,76 +1096,83 @@ private fun ReflectionDetailContent(
                         singleLine = !spec.isMultiline,
                         minLines = if (spec.isMultiline) 2 else 1,
                         maxLines = if (spec.isMultiline) 5 else 2,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = palette.pureWhite,
-                            unfocusedTextColor = palette.pureWhite,
-                            focusedContainerColor = Color.White.copy(alpha = 0.06f),
-                            unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
-                            focusedBorderColor = palette.accentOrange,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-                            focusedLabelColor = palette.accentAmber,
-                            unfocusedLabelColor = palette.textSecondary,
-                            focusedPlaceholderColor = palette.textMuted,
-                            unfocusedPlaceholderColor = palette.textMuted,
-                            cursorColor = palette.accentOrange
+                            focusedTextColor = PaperInk,
+                            unfocusedTextColor = PaperInk,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            focusedBorderColor = accentInk,
+                            unfocusedBorderColor = Color.Black.copy(alpha = 0.20f),
+                            focusedLabelColor = accentInk,
+                            unfocusedLabelColor = PaperMuted,
+                            focusedPlaceholderColor = PaperMuted,
+                            unfocusedPlaceholderColor = PaperMuted,
+                            cursorColor = accentInk
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
 
-            LiveBuilderPreview(exercise = exercise, userState = userState)
+            LiveBuilderPreview(exercise = exercise, userState = userState, accentInk = accentInk)
         }
     }
 
     ReflectionExportActions(
         exercise = exercise,
         userState = userState,
+        accentInk = accentInk,
         onCreateHabit = onCreateHabit,
         onCreateTask = onCreateTask,
         onUpdateIdentityMotto = onUpdateIdentityMotto,
         onMessage = onMessage
     )
 
-    BlackActionPill(
+    Surface(
         onClick = {
             store.toggleReflectionCompleted(exercise.id)
             if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             onMessage(if (!completed) "Reflection marked complete!" else "Reflection marked open")
         },
+        shape = RoundedCornerShape(50),
+        color = if (completed) accentInk else PaperObsidian,
+        contentColor = Color.White,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Icon(if (completed) Icons.Default.Check else Icons.Default.Edit, null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            if (completed) "Reflection Completed ✓ (Tap to Undo)" else "Mark Reflection Complete",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(if (completed) Icons.Default.Check else Icons.Default.Edit, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (completed) "Reflection Completed ✓ (Tap to Undo)" else "Mark Reflection Complete",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
     }
 
-    DetailSourceFooter(exercise.source)
+    PaperSourceFooter(exercise.source)
 }
 
 @Composable
 private fun ScorecardInteractiveSection(
     store: MindsetStore,
-    items: List<ScorecardItem>
+    items: List<ScorecardItem>,
+    accentInk: Color
 ) {
-    val palette = PebbleTheme.palette
     var newBehavior by remember { mutableStateOf("") }
     var selectedRating by remember { mutableStateOf("+") }
 
-    DetailSectionCard("Interactive Habits Scorecard") {
+    PaperSectionBox("Interactive Habits Scorecard", accentInk = accentInk) {
         val goodCount = items.count { it.rating == "+" }
         val neutralCount = items.count { it.rating == "=" }
         val badCount = items.count { it.rating == "-" }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MindsetChipBadge("+ Good: $goodCount", highlighted = goodCount > 0)
-            MindsetChipBadge("= Neutral: $neutralCount")
-            MindsetChipBadge("- Drain: $badCount")
-        }
+        PaperTagRow("+ Good: $goodCount", "= Neutral: $neutralCount", "- Drain: $badCount")
 
         OutlinedTextField(
             value = newBehavior,
@@ -843,19 +1180,19 @@ private fun ScorecardInteractiveSection(
             label = { Text("Add daily behavior") },
             placeholder = { Text("e.g. Checked phone in bed") },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = palette.pureWhite,
-                unfocusedTextColor = palette.pureWhite,
-                focusedContainerColor = Color.White.copy(alpha = 0.06f),
-                unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
-                focusedBorderColor = palette.accentOrange,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-                focusedLabelColor = palette.accentAmber,
-                unfocusedLabelColor = palette.textSecondary,
-                focusedPlaceholderColor = palette.textMuted,
-                unfocusedPlaceholderColor = palette.textMuted,
-                cursorColor = palette.accentOrange
+                focusedTextColor = PaperInk,
+                unfocusedTextColor = PaperInk,
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
+                focusedBorderColor = accentInk,
+                unfocusedBorderColor = Color.Black.copy(alpha = 0.20f),
+                focusedLabelColor = accentInk,
+                unfocusedLabelColor = PaperMuted,
+                focusedPlaceholderColor = PaperMuted,
+                unfocusedPlaceholderColor = PaperMuted,
+                cursorColor = accentInk
             ),
             modifier = Modifier.fillMaxWidth()
         )
@@ -865,27 +1202,42 @@ private fun ScorecardInteractiveSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf("+" to "+ Good", "=" to "= Neutral", "-" to "- Drain").forEach { (symbol, label) ->
-                LiquidGlassPill(
-                    selected = selectedRating == symbol,
+                val selected = selectedRating == symbol
+                Surface(
                     onClick = { selectedRating = symbol },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) PaperObsidian else PaperPillBg
                 ) {
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color.White else PaperBody,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
                 }
             }
             Spacer(Modifier.weight(1f))
-            LiquidGlassIconCircle(
-                icon = Icons.Default.Add,
-                contentDescription = "Add scorecard item",
-                size = 36.dp,
-                solidBlack = newBehavior.isNotBlank(),
+            Surface(
                 onClick = {
                     if (newBehavior.isNotBlank()) {
                         store.addScorecardItem(newBehavior, selectedRating)
                         newBehavior = ""
                     }
+                },
+                shape = CircleShape,
+                color = if (newBehavior.isNotBlank()) PaperObsidian else PaperButtonBg,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = "Add scorecard item",
+                        tint = if (newBehavior.isNotBlank()) Color.White else PaperInk,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-            )
+            }
         }
 
         if (items.isNotEmpty()) {
@@ -894,8 +1246,8 @@ private fun ScorecardInteractiveSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -910,17 +1262,16 @@ private fun ScorecardInteractiveSection(
                             store.updateScorecardRating(idx, next)
                         },
                         shape = CircleShape,
-                        color = palette.obsidian,
-                        border = BorderStroke(1.dp, palette.accentRimBorder),
+                        color = PaperPillBg,
                         modifier = Modifier.size(28.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(entry.rating, fontWeight = FontWeight.Bold, color = palette.accentAmber)
+                            Text(entry.rating, fontWeight = FontWeight.Bold, color = accentInk)
                         }
                     }
-                    Text(entry.text, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary, modifier = Modifier.weight(1f))
+                    Text(entry.text, style = MaterialTheme.typography.bodyMedium, color = PaperInk, modifier = Modifier.weight(1f))
                     IconButton(onClick = { store.removeScorecardItem(idx) }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "Remove", tint = palette.textMuted, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Delete, contentDescription = "Remove", tint = PaperMuted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -931,9 +1282,9 @@ private fun ScorecardInteractiveSection(
 @Composable
 private fun LiveBuilderPreview(
     exercise: ReflectionExercise,
-    userState: MindsetUserState
+    userState: MindsetUserState,
+    accentInk: Color
 ) {
-    val palette = PebbleTheme.palette
     val preview = when (exercise.interactiveMode) {
         ReflectionInteractiveMode.INTENTION_BUILDER -> {
             val behavior = userState.fieldValue(exercise.id, "behavior").trim().ifEmpty { "[behavior]" }
@@ -971,15 +1322,15 @@ private fun LiveBuilderPreview(
     if (preview.isNotBlank()) {
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = palette.obsidian,
-            border = BorderStroke(1.dp, palette.accentRimBorder),
+            color = accentInk.copy(alpha = 0.09f),
+            border = BorderStroke(1.dp, accentInk.copy(alpha = 0.25f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
                 text = preview,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = palette.accentAmber,
+                color = accentInk,
                 modifier = Modifier.padding(12.dp)
             )
         }
@@ -990,17 +1341,15 @@ private fun LiveBuilderPreview(
 private fun ReflectionExportActions(
     exercise: ReflectionExercise,
     userState: MindsetUserState,
+    accentInk: Color,
     onCreateHabit: (Habit) -> Unit,
     onCreateTask: (String) -> Unit,
     onUpdateIdentityMotto: (String) -> Unit,
     onMessage: (String) -> Unit
 ) {
-    val palette = PebbleTheme.palette
-
     if (exercise.supportsIdentityMottoExport) {
         val identityVal = userState.fieldValue(exercise.id, "identity").trim()
-        LiquidGlassPill(
-            selected = false,
+        Surface(
             onClick = {
                 if (identityVal.isBlank()) {
                     onMessage("Enter your identity statement above first.")
@@ -1009,11 +1358,20 @@ private fun ReflectionExportActions(
                     onMessage("Updated your Profile Identity Motto!")
                 }
             },
+            shape = RoundedCornerShape(50),
+            color = PaperCardBg,
+            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.12f)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(Icons.Default.Person, null, tint = palette.accentAmber, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Save as Profile Identity Motto", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Default.Person, null, tint = accentInk, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Save as Profile Identity Motto", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = PaperInk)
+            }
         }
     }
 
@@ -1050,9 +1408,10 @@ private fun ReflectionExportActions(
                 Habit(name = name, note = exercise.purpose, emoji = "🌱")
             }
         }
-        ImplementActionsRow(
+        PaperImplementActions(
             habitLabel = "Create Habit from This Reflection",
-            onCreateHabit = { onCreateHabit(draftHabit) }
+            onCreateHabit = { onCreateHabit(draftHabit) },
+            accentInk = accentInk
         )
     }
 
@@ -1067,63 +1426,48 @@ private fun ReflectionExportActions(
             else -> ""
         }.ifEmpty { exercise.title }
 
-        ImplementActionsRow(
+        PaperImplementActions(
             taskLabel = "Add Next Action to To-Do",
-            onCreateTask = { onCreateTask(suggestedTask) }
+            onCreateTask = { onCreateTask(suggestedTask) },
+            accentInk = accentInk
         )
     }
 }
 
 @Composable
-private fun ChapterDetailContent(chapter: AtomicChapterSummary) {
-    val palette = PebbleTheme.palette
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MindsetOriginBadge(SourceOrigin.ATOMIC_HABITS)
-        MindsetChipBadge(chapter.numberLabel, highlighted = true)
-        MindsetChipBadge(chapter.pageRange)
-    }
-    Text(chapter.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+private fun ChapterDetailContent(chapter: AtomicChapterSummary, accentInk: Color) {
+    PaperTagRow(chapter.numberLabel, chapter.pageRange, SourceOrigin.ATOMIC_HABITS.badgeLabel, accentInk = accentInk)
+    PaperHeadline(chapter.title)
 
-    DetailSectionCard("Story & anchor") {
-        Text(chapter.narrativeHook, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
-    DetailSectionCard("Core frameworks") {
+    PaperLeadParagraph("Story & anchor:", chapter.narrativeHook)
+
+    PaperSectionBox("Core frameworks", accentInk = accentInk) {
         chapter.keyFrameworks.forEach { fw ->
-            Text("• $fw", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+            Text("• $fw", fontFamily = FontFamily.Serif, fontSize = 15.5.sp, lineHeight = 23.sp, color = PaperBody)
         }
     }
-    DetailSectionCard("Chapter takeaway") {
-        Text(chapter.takeaway, style = MaterialTheme.typography.bodyLarge, color = palette.accentAmber)
-    }
-    DetailSourceFooter(MindsetSources.atomicHabits(chapter.numberLabel, chapter.pageRange))
+
+    PaperLeadParagraph("Chapter takeaway:", chapter.takeaway)
+    PaperSourceFooter(MindsetSources.atomicHabits(chapter.numberLabel, chapter.pageRange))
 }
 
 @Composable
-private fun BookDetailContent(book: CompanionBookSummary) {
-    val palette = PebbleTheme.palette
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MindsetOriginBadge(SourceOrigin.CLASSIC_BOOK)
-        MindsetChipBadge("#${book.rank} Classic", highlighted = true)
-        MindsetChipBadge(book.year)
-    }
-    Text(book.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-    Text("${book.author} · ${book.focusArea}", style = MaterialTheme.typography.titleSmall, color = palette.accentAmber)
+private fun BookDetailContent(book: CompanionBookSummary, accentInk: Color) {
+    PaperTagRow("#${book.rank} Classic", book.year, book.focusArea, accentInk = accentInk)
+    PaperHeadline(book.title)
+    Text("${book.author} · ${book.focusArea}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = accentInk)
 
-    DetailSectionCard("Core framework") {
-        Text(book.coreFramework, style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
-    }
-    DetailSectionCard("Key chapters & tools") {
+    PaperLeadParagraph("Core framework:", book.coreFramework)
+
+    PaperSectionBox("Key chapters & tools", accentInk = accentInk) {
         book.keyChapters.forEach { ch ->
-            Text("• $ch", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+            Text("• $ch", fontFamily = FontFamily.Serif, fontSize = 15.5.sp, lineHeight = 23.sp, color = PaperBody)
         }
     }
-    DetailSectionCard("Connection to Atomic Habits") {
-        Text(book.atomicParallel, style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-    }
-    DetailSectionCard("Top takeaway") {
-        Text(book.topTakeaway, style = MaterialTheme.typography.bodyLarge, color = palette.accentAmber)
-    }
-    DetailSourceFooter(MindsetSources.classic(book.title, book.author, "Core Summary"))
+
+    PaperLeadParagraph("Connection to Atomic Habits:", book.atomicParallel)
+    PaperLeadParagraph("Top takeaway:", book.topTakeaway)
+    PaperSourceFooter(MindsetSources.classic(book.title, book.author, "Core Summary"))
 }
 
 private fun buildShareText(selection: MindsetSelection): String = when (selection) {

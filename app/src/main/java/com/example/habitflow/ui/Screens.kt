@@ -125,6 +125,46 @@ fun AppRoot(vm: HabitViewModel) {
         taskTransition.currentState || taskTransition.targetState || !taskTransition.isIdle
     BackHandler(enabled = showProfile) { showProfile = false }
 
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val appDataLoaded by vm.dataLoaded.collectAsStateWithLifecycle()
+    val trackedHabits by vm.habits.collectAsStateWithLifecycle()
+    val habitAchievements by vm.habitAchievements.collectAsStateWithLifecycle()
+    val globalMilestones by vm.achievements.collectAsStateWithLifecycle()
+    val seenStore = remember(context) { SeenAchievementsStore(context) }
+    var celebrationQueue by remember { mutableStateOf<List<AchievementCelebration>>(emptyList()) }
+
+    LaunchedEffect(appDataLoaded, trackedHabits, habitAchievements, globalMilestones) {
+        if (!appDataLoaded || globalMilestones.isEmpty()) return@LaunchedEffect
+        if (trackedHabits.any { !it.archived } && habitAchievements.isEmpty()) return@LaunchedEffect
+        val allUnlockedKeys = buildSet {
+            habitAchievements.forEach { g ->
+                g.badges.filter { it.unlocked }.forEach { add(it.id) }
+            }
+            globalMilestones.filter { it.unlocked }.forEach { add("milestone_${it.id}") }
+        }
+        if (!seenStore.isSeeded()) {
+            seenStore.markSeen(allUnlockedKeys, markSeeded = true)
+            return@LaunchedEffect
+        }
+        val newlyUnlocked = collectNewlyUnlockedCelebrations(
+            groups = habitAchievements,
+            milestones = globalMilestones,
+            seenKeys = seenStore.getSeenKeys()
+        )
+        if (newlyUnlocked.isNotEmpty()) {
+            seenStore.markSeen(newlyUnlocked.map { it.key }.toSet())
+            val queuedKeys = celebrationQueue.mapTo(mutableSetOf()) { it.key }
+            val fresh = newlyUnlocked.filter { it.key !in queuedKeys }
+            if (fresh.isNotEmpty()) {
+                if (PebbleTheme.hapticsEnabled) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                celebrationQueue = celebrationQueue + fresh
+            }
+        }
+    }
+
     val palette = PebbleTheme.palette
     val screenCurveShape = RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)
 
@@ -275,6 +315,16 @@ fun AppRoot(vm: HabitViewModel) {
                 }
             }
         }
+
+        AchievementUnlockPopupOverlay(
+            celebration = celebrationQueue.firstOrNull(),
+            onShare = { item -> shareAchievementText(context, item.shareText) },
+            onDismiss = {
+                if (celebrationQueue.isNotEmpty()) {
+                    celebrationQueue = celebrationQueue.drop(1)
+                }
+            }
+        )
     }
 
     deleteHabitFromCreator?.let { h ->
@@ -286,6 +336,45 @@ fun AppRoot(vm: HabitViewModel) {
             dismissButton = { TextButton(onClick = { deleteHabitFromCreator = null }) { Text("Cancel") } }
         )
     }
+}
+
+internal fun collectNewlyUnlockedCelebrations(
+    groups: List<HabitAchievementGroup>,
+    milestones: List<Achievement>,
+    seenKeys: Set<String>
+): List<AchievementCelebration> {
+    val result = mutableListOf<AchievementCelebration>()
+    groups.forEach { group ->
+        val subtitle = group.habit.identity.trim().ifEmpty { "Consistency builds your identity" }
+        group.badges.forEach { badge ->
+            if (badge.unlocked && badge.id !in seenKeys) {
+                result += AchievementCelebration(
+                    key = badge.id,
+                    title = "${badge.habitName.capitalizeFirst()}: ${badge.label}",
+                    subtitle = subtitle,
+                    badgeNumber = badge.badgeNumber,
+                    shape = badge.shape,
+                    isStreak = badge.isStreak,
+                    shareText = "I unlocked ${badge.label} for ${badge.habitName} on Pebbleshift!"
+                )
+            }
+        }
+    }
+    milestones.forEach { milestone ->
+        val key = "milestone_${milestone.id}"
+        if (milestone.unlocked && key !in seenKeys) {
+            result += AchievementCelebration(
+                key = key,
+                title = milestone.title,
+                subtitle = milestone.description,
+                badgeNumber = "★",
+                shape = BadgeShape.HEXAGON,
+                isStreak = milestone.id in setOf("seven", "thirty", "week"),
+                shareText = "I unlocked '${milestone.title}' on Pebbleshift! ${milestone.description}"
+            )
+        }
+    }
+    return result
 }
 
 @Composable
@@ -1868,14 +1957,32 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
     val habits by vm.habits.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
+    val taskStats by vm.taskStats.collectAsStateWithLifecycle()
+    val streaks by vm.streaks.collectAsStateWithLifecycle()
     val milestones by vm.achievements.collectAsStateWithLifecycle()
-    val unlocked = milestones.count { it.unlocked }
-    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Progress, 1 = Milestones
+    val habitAchievements by vm.habitAchievements.collectAsStateWithLifecycle()
+    val unlockedHabitBadges = remember(habitAchievements) {
+        habitAchievements.sumOf { g -> g.badges.count { it.unlocked } }
+    }
+    val totalHabitBadges = remember(habitAchievements) {
+        habitAchievements.sumOf { it.badges.size }
+    }
+    val unlocked = unlockedHabitBadges + milestones.count { it.unlocked }
+    val totalAchievements = totalHabitBadges + milestones.size
+    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Progress, 1 = Achievements
+    var selectedAchievementGroupId by remember { mutableStateOf<Long?>(null) }
+    val selectedAchievementGroup = remember(selectedAchievementGroupId, habitAchievements) {
+        habitAchievements.firstOrNull { it.habit.id == selectedAchievementGroupId }
+    }
+    BackHandler(enabled = selectedAchievementGroup != null) { selectedAchievementGroupId = null }
     var monthly by rememberSaveable { mutableStateOf(false) }
     val today by vm.today.collectAsStateWithLifecycle()
     val active = remember(habits) { habits.filterNot { it.archived } }
     val lookup = remember(entries) { entries.associate { (it.habitId to it.epochDay) to it.status } }
+    val shortDayFormatter = remember { DateTimeFormatter.ofPattern("E") }
+    val blockDateFormatter = remember { DateTimeFormatter.ofPattern("M/d") }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 36.dp),
@@ -1886,8 +1993,8 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                 TabTopBar(profile = profile, onOpenProfile = onOpenProfile)
                 ScreenHeading(
                     eyebrow = "Your analytics",
-                    title = "Habit progress",
-                    subtitle = "Great work! Every action you take is a vote for the type of person you wish to become."
+                    title = "Progress",
+                    subtitle = "Habits lead your identity. Track your consistency first, plus daily to-do follow-through."
                 )
             }
         }
@@ -1923,7 +2030,7 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                             .height(46.dp)
                     ) {}
                     Row(Modifier.fillMaxWidth()) {
-                        listOf("Progress", "Milestones").forEachIndexed { index, label ->
+                        listOf("Progress", "Achievements").forEachIndexed { index, label ->
                             val selected = subTab == index
                             val textColor by animateColorAsState(
                                 targetValue = if (selected) palette.pureWhite else palette.textSecondary,
@@ -1955,22 +2062,22 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
         }
 
         if (subTab == 1) {
-            item(key = "milestones-header", contentType = "heading") {
+            item(key = "achievements-header", contentType = "heading") {
                 Row(
                     Modifier.fillMaxWidth().animateItem(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        SectionLabel("Your milestones", color = palette.accentAmber)
-                        Text("Milestones", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                        SectionLabel("Habit badges", color = palette.accentAmber)
+                        Text("Achievements", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     }
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = palette.pureWhite
                     ) {
                         Text(
-                            "$unlocked / ${milestones.size}",
+                            "$unlocked / $totalAchievements",
                             color = palette.obsidian,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelLarge,
@@ -1979,9 +2086,44 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                     }
                 }
             }
+            if (habitAchievements.isEmpty()) {
+                item(key = "habit-achievements-empty", contentType = "empty") {
+                    Box(Modifier.animateItem()) {
+                        EmptyState(
+                            "No habit badges yet",
+                            "Add an active habit to start collecting repetition hexagons and streak flame badges.",
+                            "✦"
+                        )
+                    }
+                }
+            } else {
+                items(habitAchievements, key = { "habit-ach-${it.habit.id}" }, contentType = { "habit-achievement" }) { group ->
+                    HabitAchievementShowcaseCard(
+                        group = group,
+                        modifier = Modifier.animateItem(),
+                        onShare = {
+                            val unlockedBadges = group.badges.count { it.unlocked }
+                            shareAchievementText(
+                                context,
+                                "${group.habit.name}: ${group.totalRepetitions} repetitions & $unlockedBadges badges unlocked on Pebbleshift!"
+                            )
+                        },
+                        onViewAll = { selectedAchievementGroupId = group.habit.id }
+                    )
+                }
+            }
+            item(key = "milestones-header", contentType = "heading") {
+                Column(
+                    Modifier.padding(top = 6.dp).animateItem(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    SectionLabel("Overall milestones", color = palette.accentAmber)
+                    Text("Journey Milestones", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                }
+            }
             item(key = "milestones-note", contentType = "heading") {
                 Text(
-                    "Calculated from active habits and retained history. Milestones update as you edit, archive, or build streaks.",
+                    "Calculated from active habits and retained history. Badges unlock as you build repetitions and streaks.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                     modifier = Modifier.animateItem()
@@ -1990,204 +2132,390 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
             items(milestones, key = { "milestone-${it.id}" }, contentType = { "milestone" }) { milestone ->
                 MilestoneCard(milestone, modifier = Modifier.animateItem())
             }
-        } else if (active.isEmpty()) {
+        } else if (active.isEmpty() && taskStats.totalTasks == 0) {
             item(key = "empty", contentType = "empty") {
                 Box(Modifier.animateItem()) {
-                    EmptyState("Your story starts here", "Add a habit to see your votes, trends, and milestones.", "✦")
+                    EmptyState("Your story starts here", "Add a habit or to-do task to see your votes, trends, and milestones.", "✦")
                 }
             }
         } else {
-            item(key = "repetitions-hero", contentType = "hero") {
-                val voteWord = if (stats.completed == 1) "vote" else "votes"
-                val voteText = "${stats.completed} $voteWord"
-                val dotColors = remember(palette) {
-                    listOf(palette.accentOrange, palette.accentAmber, Color(0xFF5AD47A), Color(0xFF60A5FA))
-                }
-                Box(Modifier.animateItem()) {
-                StackedGlassDeck {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Total repetitions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                        Surface(
-                            onClick = {
-                                val shareIntent = Intent(Intent.ACTION_SEND)
-                                    .setType("text/plain")
-                                    .putExtra(Intent.EXTRA_TEXT, "I've cast $voteText towards becoming a better me on PebbleShift!")
-                                try { context.startActivity(Intent.createChooser(shareIntent, "Share progress")) } catch (_: Exception) {}
-                            },
-                            shape = RoundedCornerShape(50),
-                            color = palette.obsidian,
-                            border = BorderStroke(1.dp, palette.accentRimBorder)
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text("Share", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.pureWhite)
-                                Icon(Icons.Default.Share, contentDescription = "Share progress", tint = palette.pureWhite, modifier = Modifier.size(16.dp))
-                            }
-                        }
+            item(key = "habits-section-header", contentType = "heading") {
+                Row(
+                    Modifier.fillMaxWidth().animateItem(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SectionLabel("Primary focus", color = palette.accentAmber)
+                        Text("Habits", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text("${stats.completed}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        buildAnnotatedString {
-                            append("I've cast ")
-                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline, color = palette.accentAmber)) {
-                                append(voteText)
-                            }
-                            append(" towards becoming a better me.")
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        lineHeight = 26.sp,
-                        color = palette.textPrimary
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(70.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(palette.doneGradient)
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = palette.pureWhite,
-                            modifier = Modifier.align(Alignment.BottomEnd)
-                        ) {
-                            Text(
-                                "${stats.completed}",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.obsidian,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        active.forEachIndexed { idx, h ->
-                            val count = stats.perHabit[h.id]?.first ?: 0
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = Color.White.copy(alpha = 0.09f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(10.dp).background(dotColors[idx % dotColors.size], CircleShape))
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(
-                                        "${h.emoji} ${h.name.capitalizeFirst()}",
-                                        Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text("$count", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-            }
-
-            item(key = "overview", contentType = "overview") {
-                Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatCard("Completions", "${stats.completed}", Modifier.weight(1f))
-                        StatCard("Completion rate", "${stats.percent}%", Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatCard("Current streak", "${stats.current}", Modifier.weight(1f))
-                        StatCard("Best streak", "${stats.best}", Modifier.weight(1f))
-                    }
-                    Text(
-                        "Streaks show the highest for any active habit, in scheduled occurrences. Rates include scheduled days through today.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
-                    )
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = palette.obsidian,
                         border = BorderStroke(1.dp, palette.accentRimBorder)
                     ) {
                         Text(
-                            if (stats.neverMissTwice) "✦ Never miss twice: on track" else "✦ Two scheduled days missed — a fresh start is one check away",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.pureWhite,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                            if (active.isEmpty()) "0 active" else "${stats.todayCompleted}/${stats.todayTotal} today",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accentAmber,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
                 }
             }
 
-            item(key = "chart", contentType = "chart") {
-                LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(28.dp), smoked = true) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Completion trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LiquidGlassPill(selected = !monthly, onClick = { monthly = false }) {
-                                Text("7 days", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
-                            }
-                            LiquidGlassPill(selected = monthly, onClick = { monthly = true }) {
-                                Text("30 days", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
-                            }
-                        }
-                        Text(
-                            if (monthly) "Six consecutive 5-day periods" else "Last 7 days · oldest to newest",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
+            if (active.isEmpty()) {
+                item(key = "habits-empty", contentType = "empty") {
+                    Box(Modifier.animateItem()) {
+                        EmptyState(
+                            "Build your first habit",
+                            "Habits are your primary progress engine. Add one on the Habits tab to track streaks and heatmaps.",
+                            "✦"
                         )
-                        val values = if (monthly) stats.monthly else stats.weekly
-                        BarChart(values)
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                            values.forEach { value ->
-                                Text(
-                                    "${(value * 100).roundToInt()}%",
-                                    Modifier.weight(1f),
-                                    textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.textPrimary,
-                                    maxLines = 1
+                    }
+                }
+            } else {
+                item(key = "repetitions-hero", contentType = "hero") {
+                    val voteWord = if (stats.completed == 1) "vote" else "votes"
+                    val voteText = "${stats.completed} $voteWord"
+                    val dotColors = remember(palette) {
+                        listOf(palette.accentOrange, palette.accentAmber, Color(0xFF5AD47A), Color(0xFF60A5FA))
+                    }
+                    val todayRatio = if (stats.todayTotal == 0) 0f else stats.todayCompleted.toFloat() / stats.todayTotal
+                    val animatedTodayRatio by animateFloatAsState(
+                        targetValue = todayRatio.coerceIn(0f, 1f),
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                        label = "progress hero today ring"
+                    )
+                    val overallRatio by animateFloatAsState(
+                        targetValue = (stats.percent / 100f).coerceIn(0f, 1f),
+                        animationSpec = tween(420, easing = FastOutSlowInEasing),
+                        label = "progress hero overall bar"
+                    )
+                    Box(Modifier.animateItem()) {
+                        StackedGlassDeck {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Habit identity votes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                                Surface(
+                                    onClick = {
+                                        val shareIntent = Intent(Intent.ACTION_SEND)
+                                            .setType("text/plain")
+                                            .putExtra(Intent.EXTRA_TEXT, "I've cast $voteText towards becoming a better me on PebbleShift!")
+                                        try { context.startActivity(Intent.createChooser(shareIntent, "Share progress")) } catch (_: Exception) {}
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = palette.obsidian,
+                                    border = BorderStroke(1.dp, palette.accentRimBorder)
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text("Share", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.pureWhite)
+                                        Icon(Icons.Default.Share, contentDescription = "Share progress", tint = palette.pureWhite, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("${stats.completed}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                                    Text(
+                                        buildAnnotatedString {
+                                            append("Cast ")
+                                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline, color = palette.accentAmber)) {
+                                                append(voteText)
+                                            }
+                                            append(" for who you are becoming.")
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        lineHeight = 22.sp,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.obsidian,
+                                    border = BorderStroke(1.dp, palette.accentRimBorder),
+                                    modifier = Modifier.size(72.dp)
+                                ) {
+                                    Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(
+                                            progress = { animatedTodayRatio },
+                                            modifier = Modifier.fillMaxSize(),
+                                            strokeWidth = 5.dp,
+                                            strokeCap = StrokeCap.Round,
+                                            color = palette.accentOrange,
+                                            trackColor = Color.White.copy(alpha = 0.14f)
+                                        )
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                "${(animatedTodayRatio * 100).roundToInt()}%",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.pureWhite
+                                            )
+                                            Text(
+                                                "today",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 9.sp,
+                                                color = palette.textMuted
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Overall habit rate", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                                    Text("${stats.percent}%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = palette.accentAmber)
+                                }
+                                LinearProgressIndicator(
+                                    progress = { overallRatio },
+                                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+                                    color = palette.accentOrange,
+                                    trackColor = Color.White.copy(alpha = 0.14f),
+                                    strokeCap = StrokeCap.Round
                                 )
                             }
+                            Spacer(Modifier.height(14.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                active.forEachIndexed { idx, h ->
+                                    val (count, pct) = stats.perHabit[h.id] ?: (0 to 0)
+                                    val streakVal = streaks[h.id]?.current ?: 0
+                                    val dotColor = dotColors[idx % dotColors.size]
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = Color.White.copy(alpha = 0.08f),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Box(Modifier.size(9.dp).background(dotColor, CircleShape))
+                                                Text(
+                                                    "${h.emoji} ${h.name.capitalizeFirst()}",
+                                                    Modifier.weight(1f),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = palette.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (streakVal > 0) {
+                                                    Text("⚡${streakVal}d", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = palette.accentAmber)
+                                                }
+                                                Text("$pct%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = palette.pureWhite)
+                                                Text("($count)", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { (pct / 100f).coerceIn(0f, 1f) },
+                                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
+                                                color = dotColor,
+                                                trackColor = Color.White.copy(alpha = 0.10f),
+                                                strokeCap = StrokeCap.Round
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        Text(
-                            "Periods with no scheduled habits are shown as 0%.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted
-                        )
+                    }
+                }
+
+                item(key = "overview", contentType = "overview") {
+                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatCard(
+                                label = "Habit rate",
+                                value = "${stats.percent}%",
+                                subtitle = "${stats.completed} total votes",
+                                progress = stats.percent / 100f,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatCard(
+                                label = "Today's habits",
+                                value = "${stats.todayCompleted}/${stats.todayTotal}",
+                                subtitle = if (stats.todayTotal == 0) "Rest day" else "${stats.todayCompleted * 100 / stats.todayTotal}% done",
+                                progress = if (stats.todayTotal == 0) 0f else stats.todayCompleted.toFloat() / stats.todayTotal,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatCard(
+                                label = "Current streak",
+                                value = "${stats.current}d",
+                                subtitle = "Best active run",
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatCard(
+                                label = "Best streak",
+                                value = "${stats.best}d",
+                                subtitle = "All-time peak",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = palette.obsidian,
+                            border = BorderStroke(1.dp, palette.accentRimBorder)
+                        ) {
+                            Text(
+                                if (stats.neverMissTwice) "✦ Never miss twice: on track" else "✦ Two scheduled days missed — a fresh start is one check away",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.pureWhite,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                            )
+                        }
+                    }
+                }
+
+                item(key = "chart", contentType = "chart") {
+                    LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(28.dp), smoked = true) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Habit completion trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    LiquidGlassPill(selected = !monthly, onClick = { monthly = false }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                        Text("7d", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
+                                    LiquidGlassPill(selected = monthly, onClick = { monthly = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                        Text("30d", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    }
+                                }
+                            }
+                            Text(
+                                if (monthly) "Six consecutive 5-day blocks through today" else "Last 7 days · oldest to today",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                            val values = if (monthly) stats.monthly else stats.weekly
+                            val labels = remember(monthly, today) {
+                                if (monthly) {
+                                    (5 downTo 0).map { today.minusDays((it * 5).toLong()).format(blockDateFormatter) }
+                                } else {
+                                    (6 downTo 0).map { today.minusDays(it.toLong()).format(shortDayFormatter).take(1) }
+                                }
+                            }
+                            BarChart(values)
+                            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                                values.forEachIndexed { idx, value ->
+                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            "${(value * 100).roundToInt()}%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.textPrimary,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            labels.getOrElse(idx) { "" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "breakdown", contentType = "heading") {
+                    Text("Habit heatmaps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary, modifier = Modifier.animateItem())
+                }
+
+                items(active, key = { "stat-${it.id}" }, contentType = { "breakdown" }) { h ->
+                    val data = stats.perHabit[h.id] ?: (0 to 0)
+                    val streakVal = streaks[h.id]?.current ?: 0
+                    LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(30.dp), smoked = true) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${h.emoji}  ${h.name.capitalizeFirst()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                                    Text("${data.second}% rate · ${data.first} completions", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                                }
+                                if (streakVal > 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = palette.obsidian,
+                                        border = BorderStroke(1.dp, palette.accentRimBorder)
+                                    ) {
+                                        Text(
+                                            "⚡ ${streakVal}d",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.accentAmber,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text("Last 30 days", style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
+                            Spacer(Modifier.height(6.dp))
+                            Heatmap(h, lookup, today, onGlass = true)
+                        }
                     }
                 }
             }
 
-            item(key = "breakdown", contentType = "heading") {
-                Text("By habit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary, modifier = Modifier.animateItem())
+            item(key = "todo-section-header", contentType = "heading") {
+                Column(
+                    Modifier.padding(top = 6.dp).animateItem(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    SectionLabel("To-Do metrics", color = palette.accentAmber)
+                    Text("To-do follow-through", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                }
             }
 
-            items(active, key = { "stat-${it.id}" }, contentType = { "breakdown" }) { h ->
-                val data = stats.perHabit[h.id] ?: (0 to 0)
-                LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(30.dp), smoked = true) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                        Text("${h.emoji}  ${h.name.capitalizeFirst()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                        Text("${data.second}% completion · ${data.first} completions", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                        Spacer(Modifier.height(12.dp))
-                        Text("Last 30 days", style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
-                        Spacer(Modifier.height(6.dp))
-                        Heatmap(h, lookup, today, onGlass = true)
-                    }
+            item(key = "todo-metrics-cards", contentType = "todo-metrics") {
+                Box(Modifier.animateItem()) {
+                    TodoMetricsSection(taskStats = taskStats, today = today)
                 }
             }
         }
+    }
+
+    AnimatedVisibility(
+        visible = selectedAchievementGroup != null,
+        enter = fadeIn() + slideInVertically { it / 10 },
+        exit = fadeOut() + slideOutVertically { it / 10 }
+    ) {
+        selectedAchievementGroup?.let { group ->
+            HabitBadgesDetailSheet(
+                group = group,
+                onShare = {
+                    val unlockedBadges = group.badges.count { it.unlocked }
+                    shareAchievementText(
+                        context,
+                        "${group.habit.name}: ${group.totalRepetitions} repetitions & $unlockedBadges badges unlocked on Pebbleshift!"
+                    )
+                },
+                onDismiss = { selectedAchievementGroupId = null }
+            )
+        }
+    }
     }
 }
 
@@ -2264,23 +2592,221 @@ fun MilestoneCard(milestone: Achievement, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
+fun StatCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    progress: Float? = null
+) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(modifier = modifier, shape = RoundedCornerShape(28.dp), smoked = true) {
-        Column(Modifier.padding(18.dp)) {
+    LiquidGlassCard(modifier = modifier, shape = RoundedCornerShape(26.dp), smoked = true) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 label.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textSecondary,
                 letterSpacing = 0.7.sp
             )
-            Spacer(Modifier.height(10.dp))
             Text(
                 value,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = palette.pureWhite
             )
+            if (progress != null) {
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                    color = palette.accentOrange,
+                    trackColor = Color.White.copy(alpha = 0.14f),
+                    strokeCap = StrokeCap.Round
+                )
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodoMetricsSection(taskStats: TaskStats, today: LocalDate) {
+    val palette = PebbleTheme.palette
+    if (taskStats.totalTasks == 0) {
+        LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true) {
+            Row(
+                Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = palette.obsidian,
+                    border = BorderStroke(1.dp, palette.glassSubtleBorder),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.CheckCircle, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("No to-do tasks yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                    Text("Tasks you add and finish on the To-Do tab will show daily follow-through here.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                }
+            }
+        }
+        return
+    }
+
+    val todayRatio by animateFloatAsState(
+        targetValue = (taskStats.todayPercent / 100f).coerceIn(0f, 1f),
+        animationSpec = tween(380, easing = FastOutSlowInEasing),
+        label = "todo today ratio"
+    )
+    val dayInitialFormatter = remember { DateTimeFormatter.ofPattern("E") }
+    val dayLabels = remember(today) {
+        (6 downTo 0).map { today.minusDays(it.toLong()).format(dayInitialFormatter).take(1) }
+    }
+    val maxWeekly = remember(taskStats.weeklyCompleted) {
+        (taskStats.weeklyCompleted.maxOrNull() ?: 0).coerceAtLeast(1)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Today's to-do", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                        Text(
+                            if (taskStats.todayTotal == 0) "Nothing scheduled for today" else "${taskStats.todayCompleted} of ${taskStats.todayTotal} finished",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = palette.obsidian,
+                        border = BorderStroke(1.dp, palette.accentRimBorder)
+                    ) {
+                        Text(
+                            "${taskStats.todayPercent}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accentAmber,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                LinearProgressIndicator(
+                    progress = { todayRatio },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+                    color = palette.accentAmber,
+                    trackColor = Color.White.copy(alpha = 0.14f),
+                    strokeCap = StrokeCap.Round
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TodoMiniMetricTile("Upcoming", "${taskStats.upcomingOpen}", "planned open", Modifier.weight(1f))
+                    TodoMiniMetricTile("All-time", "${taskStats.totalCompleted}", "tasks done", Modifier.weight(1f))
+                    TodoMiniMetricTile("Follow-through", "${taskStats.overallPercent}%", "${taskStats.totalTasks} total", Modifier.weight(1f))
+                }
+            }
+        }
+
+        LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("7-day tasks finished", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                    Text(
+                        "${taskStats.weeklyCompleted.sum()} this week",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.accentAmber
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(92.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    taskStats.weeklyCompleted.forEachIndexed { idx, count ->
+                        val ratio = count.toFloat() / maxWeekly
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            Text(
+                                "$count",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal,
+                                color = if (count > 0) palette.pureWhite else palette.textMuted
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.55f)
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White.copy(alpha = 0.10f)),
+                                contentAlignment = Alignment.BottomCenter
+                            ) {
+                                if (count > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .fillMaxHeight(ratio.coerceIn(0.18f, 1f))
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange)))
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                dayLabels.getOrElse(idx) { "" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (idx == taskStats.weeklyCompleted.lastIndex) palette.accentAmber else palette.textMuted
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodoMiniMetricTile(
+    label: String,
+    value: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
+    val palette = PebbleTheme.palette
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White.copy(alpha = 0.07f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        modifier = modifier
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.pureWhite)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

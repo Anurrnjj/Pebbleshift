@@ -468,6 +468,7 @@ internal fun MindsetTimerWidget(
     initialSeconds: Int = 120,
     title: String = "Two-Minute Starter Timer",
     hapticsEnabled: Boolean = true,
+    onWhitePaper: Boolean = false,
     onTimerComplete: (() -> Unit)? = null
 ) {
     val palette = PebbleTheme.palette
@@ -500,11 +501,13 @@ internal fun MindsetTimerWidget(
     val secs = remainingSeconds % 60
     val formatted = "%d:%02d".format(mins, secs)
 
-    LiquidGlassCard(
-        shape = RoundedCornerShape(24.dp),
-        smoked = false,
-        borderBrush = palette.accentRimBorder
-    ) {
+    val cardContent: @Composable () -> Unit = {
+        val labelTint = if (onWhitePaper) palette.materialPrimaryLight else palette.accentAmber
+        val titleTint = if (onWhitePaper) Color(0xFF14161A) else palette.textPrimary
+        val trackTint = if (onWhitePaper) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
+        val resetSurfaceBg = if (onWhitePaper) Color(0xFFE9EBEE) else Color.Transparent
+        val resetIconTint = if (onWhitePaper) Color(0xFF14161A) else palette.pureWhite
+
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -515,12 +518,12 @@ internal fun MindsetTimerWidget(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    SectionLabel(title, color = palette.accentAmber)
+                    SectionLabel(title, color = labelTint)
                     Text(
                         text = if (finished) "Session complete — momentum started!" else formatted,
                         style = if (finished) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary
+                        color = titleTint
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -537,41 +540,99 @@ internal fun MindsetTimerWidget(
                             running = !running
                         }
                     )
-                    LiquidGlassIconCircle(
-                        icon = Icons.Default.Replay,
-                        contentDescription = "Reset timer",
-                        size = 42.dp,
-                        onClick = {
-                            running = false
-                            finished = false
-                            remainingSeconds = totalSeconds
+                    if (onWhitePaper) {
+                        Surface(
+                            onClick = {
+                                running = false
+                                finished = false
+                                remainingSeconds = totalSeconds
+                            },
+                            shape = CircleShape,
+                            color = resetSurfaceBg,
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Replay, contentDescription = "Reset timer", tint = resetIconTint, modifier = Modifier.size(20.dp))
+                            }
                         }
-                    )
+                    } else {
+                        LiquidGlassIconCircle(
+                            icon = Icons.Default.Replay,
+                            contentDescription = "Reset timer",
+                            size = 42.dp,
+                            onClick = {
+                                running = false
+                                finished = false
+                                remainingSeconds = totalSeconds
+                            }
+                        )
+                    }
                 }
             }
             LinearProgressIndicator(
                 progress = { animatedProgress },
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
-                color = palette.accentOrange,
-                trackColor = Color.White.copy(alpha = 0.16f),
+                color = if (onWhitePaper) palette.materialPrimaryLight else palette.accentOrange,
+                trackColor = trackTint,
                 strokeCap = StrokeCap.Round
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(120 to "2m", 300 to "5m", 600 to "10m").forEach { (sec, label) ->
-                    LiquidGlassPill(
-                        selected = totalSeconds == sec,
-                        onClick = {
-                            running = false
-                            finished = false
-                            totalSeconds = sec
-                            remainingSeconds = sec
-                        },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
+                    val selected = totalSeconds == sec
+                    if (onWhitePaper) {
+                        Surface(
+                            onClick = {
+                                running = false
+                                finished = false
+                                totalSeconds = sec
+                                remainingSeconds = sec
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) Color(0xFF14161A) else Color(0xFFECEEF1)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else Color(0xFF2D3139),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    } else {
+                        LiquidGlassPill(
+                            selected = selected,
+                            onClick = {
+                                running = false
+                                finished = false
+                                totalSeconds = sec
+                                remainingSeconds = sec
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
+                        }
                     }
                 }
             }
+        }
+    }
+
+    if (onWhitePaper) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Color(0xFFF6F7F9),
+            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            cardContent()
+        }
+    } else {
+        LiquidGlassCard(
+            shape = RoundedCornerShape(24.dp),
+            smoked = false,
+            borderBrush = palette.accentRimBorder
+        ) {
+            cardContent()
         }
     }
 }
