@@ -118,6 +118,7 @@ private fun atomicBookExamples(): List<RealLifeExample> = listOf(
         principle = "Belonging in a close tribe frequently overpowers individual willpower.",
         whatChanged = "Recognizing peer imitation as the root reveals why shifting social norms or joining healthier groups transforms change.",
         lesson = "Audit which habits are contagious in your close circle and proactively build supportive friendships.",
+        practicalApplication = "List the habits most normalized in your close circle and intentionally spend time with people modeling your goals.",
         tags = listOf("tribe", "social", "mindset"),
         source = MindsetSources.atomicHabits("Ch 10", "PDF p. 103")
     ),
@@ -225,6 +226,7 @@ private fun atomicBookExamples(): List<RealLifeExample> = listOf(
         principle = "Social and personal accountability work best when consequences feel immediate and concrete.",
         whatChanged = "Just as early seatbelt enforcement laws paired buckling up with clear immediate accountability, written habit contracts compress future costs into today.",
         lesson = "Pair important habits with an immediate, crystal-clear check-in.",
+        practicalApplication = "Write a short habit contract with an immediate penalty and ask a trusted friend to witness it.",
         tags = listOf("accountability", "contract", "satisfying"),
         source = MindsetSources.atomicHabits("Ch 17", "PDF p. 176-178")
     ),

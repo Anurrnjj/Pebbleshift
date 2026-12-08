@@ -275,7 +275,7 @@ data class MindsetSearchEntry(
 /** Deterministic daily pickers so each day surfaces a fresh item without consecutive repeats. */
 object MindsetDailyEngine {
     private const val QUOTE_SALT = 0x517CC1B727220A95L
-    private const val CHALLENGE_SALT = 0x94D049BB133111EBL
+    private const val CHALLENGE_SALT = 0x49D049BB133111EBL
     private const val REMINDER_SALT = 0x6C62272E07BB0142L
 
     private fun shuffledIndices(size: Int, cycleIndex: Long, salt: Long): List<Int> {
