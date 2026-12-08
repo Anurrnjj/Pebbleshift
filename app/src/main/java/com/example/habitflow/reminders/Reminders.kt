@@ -248,7 +248,7 @@ class ReminderReceiver : BroadcastReceiver() {
                             val today = LocalDate.now().toEpochDay()
                             app.db.withTransaction {
                                 if (app.db.habits().get(id) != null) {
-                                    app.db.habits().setEntry(HabitEntry(id, today, 1))
+                                    app.db.habits().setEntry(HabitEntry(id, today, 1, System.currentTimeMillis()))
                                 }
                             }
                             app.reminders.dismiss("habit", id)

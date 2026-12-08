@@ -10,8 +10,14 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class Stats(
     val completed: Int = 0,
@@ -23,7 +29,13 @@ data class Stats(
     val monthly: List<Float> = emptyList(),
     val perHabit: Map<Long, Pair<Int, Int>> = emptyMap(),
     val todayCompleted: Int = 0,
-    val todayTotal: Int = 0
+    val todayTotal: Int = 0,
+    val hourlyCompletions: List<Int> = List(24) { 0 },
+    val timeOfDayCounts: List<Int> = List(4) { 0 },
+    val peakHour: Int? = null,
+    val avgCompletionMinute: Int? = null,
+    val weekdayRates: List<Float> = List(7) { 0f },
+    val bestWeekday: Int? = null
 )
 
 data class TaskStats(
@@ -79,20 +91,77 @@ fun habitStreak(h: Habit, entries: Map<Pair<Long, Long>, Int>, today: LocalDate)
     return HabitStreak(current, best)
 }
 fun scheduled(h: Habit, day: LocalDate) = day.toEpochDay() >= h.createdEpochDay && h.daysMask and (1 shl (day.dayOfWeek.value - 1)) != 0
-fun calculateStats(habits: List<Habit>, entries: List<HabitEntry>, today: LocalDate = LocalDate.now()): Stats {
+fun calculateStats(
+    habits: List<Habit>,
+    entries: List<HabitEntry>,
+    today: LocalDate = LocalDate.now(),
+    zone: ZoneId = ZoneId.systemDefault()
+): Stats {
     val active = habits.filterNot { it.archived }
+    val activeIds = active.mapTo(mutableSetOf()) { it.id }
     val map = entries.associateBy { it.habitId to it.epochDay }
     val first = active.minOfOrNull { it.createdEpochDay } ?: today.toEpochDay()
     fun counts(day: LocalDate): Pair<Int, Int> { val hs = active.filter { scheduled(it, day) }; return hs.count { map[it.id to day.toEpochDay()]?.status == 1 } to hs.size }
     fun rate(start: LocalDate, end: LocalDate): Float { var done = 0; var total = 0; var d = start; while (!d.isAfter(end)) { val (a,b) = counts(d); done += a; total += b; d = d.plusDays(1) }; return if (total == 0) 0f else done.toFloat() / total }
     var d = LocalDate.ofEpochDay(first.coerceAtMost(today.toEpochDay())); var done = 0; var total = 0; var misses = 0
-    while (!d.isAfter(today)) { val (a,b) = counts(d); done += a; total += b; if (b > 0) { if (a == b) { misses = 0 } else if (d != today) { misses++ } }; d = d.plusDays(1) }
+    val weekdayDone = IntArray(7)
+    val weekdayTotal = IntArray(7)
+    while (!d.isAfter(today)) {
+        val (a, b) = counts(d)
+        done += a; total += b
+        val dowIdx = d.dayOfWeek.value - 1
+        weekdayDone[dowIdx] += a
+        weekdayTotal[dowIdx] += b
+        if (b > 0) {
+            if (a == b) { misses = 0 } else if (d != today) { misses++ }
+        }
+        d = d.plusDays(1)
+    }
     val weekly = (6 downTo 0).map { rate(today.minusDays(it.toLong()), today.minusDays(it.toLong())) }
     val monthly = (5 downTo 0).map { val end = today.minusDays((it * 5).toLong()); rate(end.minusDays(4), end) }
     val per = active.associate { h -> var a = 0; var b = 0; var x = LocalDate.ofEpochDay(h.createdEpochDay.coerceAtMost(today.toEpochDay())); while (!x.isAfter(today)) { if (scheduled(h,x)) { b++; if (map[h.id to x.toEpochDay()]?.status == 1) a++ }; x = x.plusDays(1) }; h.id to (a to if (b == 0) 0 else a * 100 / b) }
     val statusMap = map.mapValues { it.value.status }
     val habitStreaks = active.map { h -> habitStreak(h, statusMap, today) }
     val (todayDone, todayScheduled) = counts(today)
+
+    val hourly = IntArray(24)
+    val tod = IntArray(4) // 0: Morning (5-11), 1: Afternoon (12-16), 2: Evening (17-20), 3: Night (21-4)
+    var sinSum = 0.0
+    var cosSum = 0.0
+    var timedCount = 0
+    entries.forEach { entry ->
+        val ts = entry.completedAt
+        if (entry.status == 1 && entry.habitId in activeIds && ts != null && ts > 0L) {
+            val lt = Instant.ofEpochMilli(ts).atZone(zone).toLocalTime()
+            val h = lt.hour
+            hourly[h]++
+            val bucket = when (h) {
+                in 5..11 -> 0
+                in 12..16 -> 1
+                in 17..20 -> 2
+                else -> 3
+            }
+            tod[bucket]++
+            val mins = h * 60 + lt.minute
+            val angle = (mins / 1440.0) * 2.0 * PI
+            sinSum += sin(angle)
+            cosSum += cos(angle)
+            timedCount++
+        }
+    }
+    val peakHour = if (timedCount == 0) null else hourly.indices.maxByOrNull { hourly[it] }
+    val avgMinute = if (timedCount == 0) null else {
+        val avgAngle = atan2(sinSum / timedCount, cosSum / timedCount)
+        val norm = if (avgAngle < 0) avgAngle + 2.0 * PI else avgAngle
+        ((norm / (2.0 * PI)) * 1440.0).roundToInt() % 1440
+    }
+    val weekdayRates = (0..6).map { idx ->
+        if (weekdayTotal[idx] == 0) 0f else weekdayDone[idx].toFloat() / weekdayTotal[idx]
+    }
+    val bestWeekday = (0..6)
+        .filter { weekdayTotal[it] > 0 && weekdayDone[it] > 0 }
+        .maxByOrNull { weekdayRates[it] }
+
     return Stats(
         completed = done,
         percent = if (total == 0) 0 else done * 100 / total,
@@ -103,7 +172,13 @@ fun calculateStats(habits: List<Habit>, entries: List<HabitEntry>, today: LocalD
         monthly = monthly,
         perHabit = per,
         todayCompleted = todayDone,
-        todayTotal = todayScheduled
+        todayTotal = todayScheduled,
+        hourlyCompletions = hourly.toList(),
+        timeOfDayCounts = tod.toList(),
+        peakHour = peakHour,
+        avgCompletionMinute = avgMinute,
+        weekdayRates = weekdayRates,
+        bestWeekday = bestWeekday
     )
 }
 

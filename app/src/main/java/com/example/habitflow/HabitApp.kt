@@ -27,6 +27,11 @@ class HabitApp : Application() {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE Task ADD COLUMN createdEpochDay INTEGER NOT NULL DEFAULT 0")
                     }
+                },
+                object : Migration(4, 5) {
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE HabitEntry ADD COLUMN completedAt INTEGER")
+                    }
                 }
             )
             .build()

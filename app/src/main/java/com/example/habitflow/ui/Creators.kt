@@ -65,6 +65,12 @@ private data class BlankSegment(
     val stepIndex: Int
 )
 
+private data class SegmentRange(
+    val range: IntRange,
+    val stepIndex: Int,
+    val accent: Color
+)
+
 @Composable
 private fun UnderlinedSentence(
     segments: List<BlankSegment>,
@@ -77,7 +83,7 @@ private fun UnderlinedSentence(
     val placeholderColor = palette.pureWhite.copy(alpha = 0.50f)
 
     val (annotated, ranges) = remember(segments, activeStep, activeTextColor, filledMutedColor, placeholderColor) {
-        val list = mutableListOf<Pair<IntRange, Int>>()
+        val list = mutableListOf<SegmentRange>()
         val text = buildAnnotatedString {
             segments.forEach { seg ->
                 withStyle(SpanStyle(color = activeTextColor)) { append(seg.prefix) }
@@ -92,7 +98,7 @@ private fun UnderlinedSentence(
                 val weight = if (seg.value.isNotBlank()) FontWeight.Bold else FontWeight.Normal
                 withStyle(SpanStyle(color = color, fontWeight = weight)) { append(display) }
                 val end = length - 1
-                if (end >= start) list.add((start..end) to seg.stepIndex)
+                if (end >= start) list.add(SegmentRange(start..end, seg.stepIndex, seg.accent))
             }
         }
         text to list.toList()
@@ -112,35 +118,46 @@ private fun UnderlinedSentence(
             .fillMaxWidth()
             .drawBehind {
                 val layout = layoutResult ?: return@drawBehind
+                if (layout.layoutInput.text != annotated) return@drawBehind
+                val textLen = layout.layoutInput.text.length
+                if (textLen == 0) return@drawBehind
                 val stroke = 2.2.dp.toPx()
                 val yOffset = 1.dp.toPx()
-                ranges.forEachIndexed { idx, (range, _) ->
-                    val accent = segments[idx].accent
-                    val firstLine = layout.getLineForOffset(range.first)
-                    val lastLine = layout.getLineForOffset(range.last)
+                ranges.forEach { segRange ->
+                    val startOffset = segRange.range.first.coerceIn(0, textLen - 1)
+                    val endOffset = segRange.range.last.coerceIn(startOffset, textLen - 1)
+                    val firstLine = layout.getLineForOffset(startOffset)
+                    val lastLine = layout.getLineForOffset(endOffset)
                     for (line in firstLine..lastLine) {
-                        val lineStart = if (line == firstLine) range.first else layout.getLineStart(line)
-                        val lineEnd = if (line == lastLine) range.last + 1 else layout.getLineEnd(line, visibleEnd = true)
-                        val left = layout.getHorizontalPosition(lineStart, usePrimaryDirection = true)
-                        val right = layout.getHorizontalPosition(lineEnd, usePrimaryDirection = true)
-                        val y = layout.getLineBottom(line) - yOffset
-                        if (right > left) {
-                            drawLine(
-                                color = accent,
-                                start = Offset(left, y),
-                                end = Offset(right, y),
-                                strokeWidth = stroke,
-                                cap = StrokeCap.Round
-                            )
+                        val lineStart = if (line == firstLine) startOffset else layout.getLineStart(line)
+                        val lineEnd = if (line == lastLine) {
+                            (endOffset + 1).coerceAtMost(textLen)
+                        } else {
+                            layout.getLineEnd(line, visibleEnd = true).coerceAtMost(textLen)
+                        }
+                        if (lineEnd > lineStart) {
+                            val left = layout.getHorizontalPosition(lineStart, usePrimaryDirection = true)
+                            val right = layout.getHorizontalPosition(lineEnd, usePrimaryDirection = true)
+                            val y = layout.getLineBottom(line) - yOffset
+                            if (right > left) {
+                                drawLine(
+                                    color = segRange.accent,
+                                    start = Offset(left, y),
+                                    end = Offset(right, y),
+                                    strokeWidth = stroke,
+                                    cap = StrokeCap.Round
+                                )
+                            }
                         }
                     }
                 }
             }
-            .pointerInput(ranges) {
+            .pointerInput(annotated, ranges) {
                 detectTapGestures { offset ->
                     val layout = layoutResult ?: return@detectTapGestures
+                    if (layout.layoutInput.text != annotated) return@detectTapGestures
                     val pos = layout.getOffsetForPosition(offset)
-                    ranges.firstOrNull { pos in it.first }?.let { onStepClick(it.second) }
+                    ranges.firstOrNull { pos in it.range }?.let { onStepClick(it.stepIndex) }
                 }
             }
     )
@@ -339,7 +356,9 @@ private val identityCreatorHints = listOf(
 @Composable
 fun HabitCreatorScreen(
     existing: Habit?,
+    initialDate: LocalDate? = null,
     prefill: Habit? = null,
+    backHandlerEnabled: Boolean = true,
     onDismiss: () -> Unit,
     onSave: (Habit) -> Unit,
     onDelete: (Habit) -> Unit
@@ -367,7 +386,7 @@ fun HabitCreatorScreen(
     var mask by remember { mutableIntStateOf(seed?.daysMask ?: 127) }
     var minutes by remember { mutableStateOf(seed?.reminderMinutes) }
     var startDate by remember {
-        mutableStateOf(existing?.let { LocalDate.ofEpochDay(it.createdEpochDay) } ?: LocalDate.now())
+        mutableStateOf(existing?.let { LocalDate.ofEpochDay(it.createdEpochDay) } ?: initialDate ?: LocalDate.now())
     }
     var pickEmoji by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
@@ -388,7 +407,7 @@ fun HabitCreatorScreen(
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = backHandlerEnabled) {
         if (step > 0) step-- else onDismiss()
     }
 
@@ -437,13 +456,18 @@ fun HabitCreatorScreen(
                         }
                     )
                 }
-                LiquidGlassIconCircle(
-                    icon = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Close",
-                    size = 36.dp,
-                    iconSize = 20.dp,
-                    onClick = onDismiss
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (step < 3 && name.isNotBlank()) {
+                        CompactGlassActionPill(label = "Schedule") { step = 3 }
+                    }
+                    LiquidGlassIconCircle(
+                        icon = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Close",
+                        size = 36.dp,
+                        iconSize = 20.dp,
+                        onClick = onDismiss
+                    )
+                }
             }
 
             AnimatedContent(
@@ -546,7 +570,7 @@ fun HabitCreatorScreen(
 
                             LiquidGlassIconCircle(
                                 icon = Icons.Default.QuestionMark,
-                                contentDescription = "Atomic Habits tip",
+                                contentDescription = "Habit tip",
                                 size = 40.dp,
                                 iconSize = 18.dp,
                                 onClick = { showHelp = true },
@@ -618,7 +642,7 @@ fun HabitCreatorScreen(
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 OutlinedTextField(
                                     value = emoji,
-                                    onValueChange = { emoji = it },
+                                    onValueChange = { emoji = it.take(8) },
                                     modifier = Modifier.fillMaxWidth(),
                                     label = { Text("Or enter any emoji") },
                                     singleLine = true,
@@ -871,8 +895,10 @@ fun TaskCreatorScreen(
     existing: Task? = null,
     initialDate: LocalDate? = null,
     prefillTitle: String? = null,
+    backHandlerEnabled: Boolean = true,
     onDismiss: () -> Unit,
-    onSave: (Task) -> Unit
+    onSave: (Task) -> Unit,
+    onDelete: ((Task) -> Unit)? = null
 ) {
     val palette = PebbleTheme.palette
     var step by remember {
@@ -898,7 +924,7 @@ fun TaskCreatorScreen(
     var showHelp by remember { mutableStateOf(false) }
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(reminder) {
+    LaunchedEffect(due, reminder) {
         now = System.currentTimeMillis()
         while (reminder != null && reminder!! > now) {
             delay(1000)
@@ -909,8 +935,22 @@ fun TaskCreatorScreen(
     val dateTimeFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a") }
     fun format(v: Long?) = v?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dateTimeFormatter) }
     fun zoned(v: Long?) = Instant.ofEpochMilli(v ?: System.currentTimeMillis()).atZone(ZoneId.systemDefault())
-    fun withDate(existing: Long?, date: LocalDate, defaultHour: Int = 18): Long {
-        val time = existing?.let { zoned(it).toLocalTime() } ?: LocalTime.of(defaultHour, 0)
+    fun smartTodayTime(preferredHour: Int, ensureFuture: Boolean): LocalTime {
+        val current = LocalTime.now()
+        val nowMin = current.hour * 60 + current.minute
+        val prefMin = preferredHour * 60
+        if (!ensureFuture || prefMin > nowMin + 5) return LocalTime.of(preferredHour, 0)
+        val nextMin = ((current.hour + 1) * 60).coerceAtMost(23 * 60 + 59)
+        return LocalTime.of(nextMin / 60, nextMin % 60)
+    }
+    fun withDate(existingMillis: Long?, date: LocalDate, defaultHour: Int = 18, ensureFutureIfToday: Boolean = false): Long {
+        val isToday = date == LocalDate.now()
+        val existingTime = existingMillis?.let { zoned(it).toLocalTime() }
+        val time = when {
+            existingTime != null && (!ensureFutureIfToday || !isToday || existingTime.isAfter(LocalTime.now())) -> existingTime
+            isToday -> smartTodayTime(defaultHour, ensureFuture = ensureFutureIfToday)
+            else -> LocalTime.of(defaultHour, 0)
+        }
         return LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
     fun withTime(existingMillis: Long?, hour: Int, minute: Int): Long {
@@ -919,6 +959,9 @@ fun TaskCreatorScreen(
     }
     fun tomorrowAt(hour: Int, minute: Int = 0): Long =
         LocalDate.now().plusDays(1).atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    val isUnchangedPastReminder = existing != null && reminder != null && reminder == existing.reminderAt && reminder!! <= now
+    val hasInvalidPastReminder = reminder != null && reminder!! <= now && !isUnchangedPastReminder
 
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -930,7 +973,7 @@ fun TaskCreatorScreen(
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = backHandlerEnabled) {
         if (step > 0) step-- else onDismiss()
     }
 
@@ -979,13 +1022,18 @@ fun TaskCreatorScreen(
                         }
                     )
                 }
-                LiquidGlassIconCircle(
-                    icon = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Close",
-                    size = 36.dp,
-                    iconSize = 20.dp,
-                    onClick = onDismiss
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (step == 0 && title.isNotBlank()) {
+                        CompactGlassActionPill(label = "Schedule") { step = 1 }
+                    }
+                    LiquidGlassIconCircle(
+                        icon = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Close",
+                        size = 36.dp,
+                        iconSize = 20.dp,
+                        onClick = onDismiss
+                    )
+                }
             }
 
             AnimatedContent(
@@ -1107,7 +1155,7 @@ fun TaskCreatorScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 item(key = "due-today") {
-                                    LiquidGlassPill(selected = dueDate == todayDate, onClick = { due = withDate(due, todayDate, 20) }) {
+                                    LiquidGlassPill(selected = dueDate == todayDate, onClick = { due = withDate(due, todayDate, 20, ensureFutureIfToday = true) }) {
                                         Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                     }
                                 }
@@ -1210,11 +1258,18 @@ fun TaskCreatorScreen(
                                     Text("Pick time", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
                                 }
                             }
-                            if (reminder != null && reminder!! <= now) {
+                            if (hasInvalidPastReminder) {
                                 Text(
                                     "Choose a future reminder time or tap Clear.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFFFD6DA),
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                            } else if (isUnchangedPastReminder) {
+                                Text(
+                                    "This reminder already passed and will be cleared when saved.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textMuted,
                                     modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
@@ -1224,23 +1279,32 @@ fun TaskCreatorScreen(
                     BlackActionPill(
                         onClick = {
                             val current = System.currentTimeMillis()
-                            if (!submitted && (reminder == null || reminder!! > current)) {
+                            val unchangedPast = existing != null && reminder != null && reminder == existing.reminderAt && reminder!! <= current
+                            val effectiveReminder = if (unchangedPast) null else reminder
+                            if (!submitted && (effectiveReminder == null || effectiveReminder > current)) {
                                 submitted = true
                                 focusManager.clearFocus()
                                 keyboard?.hide()
-                                val defaultCreatedDay = (initialDate ?: LocalDate.now()).toEpochDay()
+                                val fallbackCreatedDay = (initialDate ?: LocalDate.now()).toEpochDay()
+                                val baseTask = existing ?: Task(title = "", createdEpochDay = fallbackCreatedDay)
+                                val safeCreatedDay = if (baseTask.createdEpochDay <= 0L && due == null) {
+                                    fallbackCreatedDay
+                                } else {
+                                    baseTask.createdEpochDay
+                                }
                                 onSave(
-                                    (existing ?: Task(title = "", createdEpochDay = defaultCreatedDay)).copy(
+                                    baseTask.copy(
                                         title = title.capitalizeFirst(),
                                         dueAt = due,
-                                        reminderAt = reminder
+                                        reminderAt = effectiveReminder,
+                                        createdEpochDay = safeCreatedDay
                                     )
                                 )
-                            } else if (reminder != null && reminder!! <= current) {
+                            } else if (reminder != null && reminder!! <= current && !unchangedPast) {
                                 now = current
                             }
                         },
-                        enabled = title.isNotBlank() && !submitted && (reminder == null || reminder!! > now),
+                        enabled = title.isNotBlank() && !submitted && !hasInvalidPastReminder,
                         modifier = Modifier.fillMaxWidth().height(54.dp)
                     ) {
                         Text(
@@ -1248,6 +1312,12 @@ fun TaskCreatorScreen(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+
+                    if (existing != null && onDelete != null) {
+                        TextButton(onClick = { onDelete(existing) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            Text("Delete task", color = Color(0xFFFFD6DA), fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     }
                 }
@@ -1259,7 +1329,7 @@ fun TaskCreatorScreen(
         PebbleDatePickerDialog(
             initialDate = due?.let { zoned(it).toLocalDate() } ?: initialDate ?: LocalDate.now(),
             onDismiss = { pickDueDate = false },
-            onConfirm = { date -> due = withDate(due, date); pickDueDate = false }
+            onConfirm = { date -> due = withDate(due, date, ensureFutureIfToday = due == null); pickDueDate = false }
         )
     }
     if (pickDueTime) {
@@ -1275,7 +1345,11 @@ fun TaskCreatorScreen(
         PebbleDatePickerDialog(
             initialDate = zoned(reminder ?: due).toLocalDate(),
             onDismiss = { pickRemDate = false },
-            onConfirm = { date -> reminder = withDate(reminder ?: due, date, 9); now = System.currentTimeMillis(); pickRemDate = false }
+            onConfirm = { date ->
+                reminder = withDate(reminder ?: due, date, 9, ensureFutureIfToday = true)
+                now = System.currentTimeMillis()
+                pickRemDate = false
+            }
         )
     }
     if (pickRemTime) {

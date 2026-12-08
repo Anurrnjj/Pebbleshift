@@ -728,6 +728,7 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
                         .put("habitId", e.habitId)
                         .put("epochDay", e.epochDay)
                         .put("status", e.status)
+                        .put("completedAt", e.completedAt ?: JSONObject.NULL)
                 )
             }
         }
@@ -803,7 +804,8 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
         HabitEntry(
             habitId = o.getLong("habitId"),
             epochDay = o.getLong("epochDay"),
-            status = o.getInt("status")
+            status = o.getInt("status"),
+            completedAt = nullableLong(o, "completedAt")
         )
     }
     val tasks = (0 until ts.length()).map {

@@ -17,7 +17,12 @@ import kotlinx.coroutines.flow.Flow
     @ColumnInfo(defaultValue = "") val identity: String = ""
 )
 @Entity(primaryKeys = ["habitId", "epochDay"], foreignKeys = [ForeignKey(entity = Habit::class, parentColumns = ["id"], childColumns = ["habitId"], onDelete = ForeignKey.CASCADE)], indices = [Index("habitId")])
-data class HabitEntry(val habitId: Long, val epochDay: Long, val status: Int) // 1 DONE, 2 FAILED; absence is NONE
+data class HabitEntry(
+    val habitId: Long,
+    val epochDay: Long,
+    val status: Int, // 1 DONE, 2 FAILED; absence is NONE
+    val completedAt: Long? = null
+)
 @Entity data class Task(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -48,5 +53,5 @@ data class HabitEntry(val habitId: Long, val epochDay: Long, val status: Int) //
     @Upsert suspend fun save(task: Task): Long
     @Delete suspend fun delete(task: Task)
 }
-@Database(entities = [Habit::class, HabitEntry::class, Task::class], version = 4, exportSchema = false)
+@Database(entities = [Habit::class, HabitEntry::class, Task::class], version = 5, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() { abstract fun habits(): HabitDao; abstract fun tasks(): TaskDao }

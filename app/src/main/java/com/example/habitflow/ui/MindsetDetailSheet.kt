@@ -31,6 +31,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -131,32 +132,11 @@ internal fun MindsetDetailSheet(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    palette.materialContainerLight.copy(alpha = 0.78f),
-                                    palette.accentOrange.copy(alpha = 0.14f),
+                                    palette.materialContainerLight.copy(alpha = 0.42f),
                                     Color.Transparent
                                 ),
-                                center = Offset(size.width * 0.96f, size.height * 0.44f),
-                                radius = size.width * 0.92f
-                            )
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    palette.accentAmber.copy(alpha = 0.15f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * 0.12f, size.height * 0.95f),
-                                radius = size.width * 0.75f
-                            )
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    palette.materialContainerLight.copy(alpha = 0.36f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * 0.85f, size.height * 0.08f),
-                                radius = size.width * 0.55f
+                                center = Offset(size.width * 0.92f, size.height * 0.14f),
+                                radius = size.width * 0.78f
                             )
                         )
                     }
@@ -377,15 +357,15 @@ internal fun MindsetDetailSheet(
 }
 
 private fun headerMetaFor(selection: MindsetSelection): Pair<ImageVector, String> = when (selection) {
-    is MindsetSelection.Quote -> Icons.Default.AutoAwesome to "Daily Quote"
-    is MindsetSelection.Principle -> Icons.Default.Lightbulb to "Daily Lesson"
-    is MindsetSelection.Law -> Icons.Default.CheckCircle to "Four Laws"
-    is MindsetSelection.Reminder -> Icons.Default.Notifications to "Mindset Reminder"
-    is MindsetSelection.Challenge -> Icons.Default.Flag to "Daily Challenge"
-    is MindsetSelection.Example -> Icons.Default.Explore to "Real-Life Example"
-    is MindsetSelection.Reflection -> Icons.Default.Psychology to "Reflection Lab"
-    is MindsetSelection.Chapter -> Icons.Default.MenuBook to "Atomic Habits"
-    is MindsetSelection.Book -> Icons.Default.MenuBook to "Book Summary"
+    is MindsetSelection.Quote -> Icons.Default.FormatQuote to "Quote"
+    is MindsetSelection.Principle -> Icons.Default.Lightbulb to "Guide"
+    is MindsetSelection.Law -> Icons.Default.CheckCircle to "4 Laws"
+    is MindsetSelection.Reminder -> Icons.Default.Notifications to "Cue"
+    is MindsetSelection.Challenge -> Icons.Default.Flag to "Challenge"
+    is MindsetSelection.Example -> Icons.Default.Explore to "Story"
+    is MindsetSelection.Reflection -> Icons.Default.Psychology to "Exercise"
+    is MindsetSelection.Chapter -> Icons.Default.MenuBook to "Chapter Notes"
+    is MindsetSelection.Book -> Icons.Default.MenuBook to "Book Notes"
 }
 
 private fun HabitPrefill.toHabit() = Habit(
@@ -413,6 +393,8 @@ private fun PaperTagRow(vararg tags: String, accentInk: Color? = null) {
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (idx == 0 && accentInk != null) accentInk else PaperBody,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 )
             }
@@ -489,34 +471,13 @@ private fun PaperSectionBox(
 }
 
 @Composable
-private fun PaperSourceFooter(source: MindsetSource) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = PaperCardBg.copy(alpha = 0.82f),
-        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.07f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = "${source.origin.badgeLabel} · ${source.author}",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = PaperInk
-            )
-            Text(
-                text = source.displayLabel(),
-                style = MaterialTheme.typography.bodySmall,
-                color = PaperMuted
-            )
-            if (source.origin == SourceOrigin.PEBBLESHIFT_ORIGINAL) {
-                Text(
-                    text = "PebbleShift-original educational cue — not a verbatim book quote.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PaperMuted
-                )
-            }
-        }
-    }
+private fun PaperQuietAttribution(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = PaperMuted,
+        modifier = Modifier.padding(top = 2.dp)
+    )
 }
 
 @Composable
@@ -645,13 +606,13 @@ private fun QuoteDetailContent(
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    PaperTagRow(item.categoryTag, item.source.origin.badgeLabel, accentInk = accentInk)
+    PaperTagRow(item.categoryTag, accentInk = accentInk)
     PaperHeadline(item.title)
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = PaperCardBg.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.06f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -677,37 +638,37 @@ private fun QuoteDetailContent(
                     fontWeight = FontWeight.Medium,
                     color = PaperInk
                 )
-                Text(
-                    text = item.source.displayLabel(),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accentInk
-                )
+                item.source.quietCredit()?.let { credit ->
+                    Text(
+                        text = "— $credit",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = PaperMuted
+                    )
+                }
             }
         }
     }
 
-    PaperLeadParagraph("Simple meaning:", item.meaning)
-    PaperLeadParagraph("Core intention:", item.authorIntent)
+    PaperLeadParagraph("In plain words:", item.meaning)
+    PaperLeadParagraph("Why it matters:", item.authorIntent)
     PaperLeadParagraph("Apply today:", item.application)
 
     PaperImplementActions(
-        habitLabel = "Turn into a PebbleShift Habit",
+        habitLabel = "Add as Habit",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
-        taskLabel = "Add action to Today's To-Do",
+        taskLabel = "Add to Today's To-Do",
         onCreateTask = { onCreateTask(item.taskSuggestion ?: item.application) },
         accentInk = accentInk
     )
 
     PaperPracticedToggle(
         practiced = practiced,
-        labelActive = "Applied today",
+        labelActive = "Practiced",
         labelInactive = "Mark as practiced",
         accentInk = accentInk,
         onClick = onTogglePracticed
     )
-
-    PaperSourceFooter(item.source)
 }
 
 @Composable
@@ -719,27 +680,27 @@ private fun PrincipleDetailContent(
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    PaperTagRow("${item.estimatedMinutes} min read", item.difficulty.label, item.source.origin.badgeLabel, accentInk = accentInk)
+    PaperTagRow("${item.estimatedMinutes} min", item.category, accentInk = accentInk)
     PaperHeadline(item.title)
 
     PaperParagraph(item.summary)
-    PaperLeadParagraph("Why it works?", item.whyItWorks)
-    PaperLeadParagraph("Real example:", item.example)
+    PaperLeadParagraph("Why it works:", item.whyItWorks)
+    PaperLeadParagraph("Example:", item.example)
 
-    PaperSectionBox("Step-by-step playbook", accentInk = accentInk) {
+    PaperSectionBox("Steps", accentInk = accentInk) {
         PaperNumberedSteps(item.actionSteps, accentInk = accentInk)
     }
 
     PaperLeadParagraph("Watch out for:", item.commonMistakes)
 
-    PaperSectionBox("Quick exercise today (${item.estimatedMinutes} min)", accentInk = accentInk) {
+    PaperSectionBox("Quick try (${item.estimatedMinutes} min)", accentInk = accentInk) {
         PaperParagraph(item.quickExercise, accentColor = PaperInk)
     }
 
     PaperImplementActions(
-        habitLabel = "Create Habit from Lesson",
+        habitLabel = "Add as Habit",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
-        taskLabel = "Schedule quick exercise in To-Do",
+        taskLabel = "Add to To-Do",
         onCreateTask = { onCreateTask(item.taskSuggestion ?: item.quickExercise) },
         accentInk = accentInk
     )
@@ -747,12 +708,10 @@ private fun PrincipleDetailContent(
     PaperPracticedToggle(
         practiced = practiced,
         labelActive = "Applied",
-        labelInactive = "Mark lesson applied",
+        labelInactive = "Mark as applied",
         accentInk = accentInk,
         onClick = onTogglePracticed
     )
-
-    PaperSourceFooter(item.source)
 }
 
 @Composable
@@ -765,11 +724,11 @@ private fun FourLawDetailContent(
 ) {
     var breakBadMode by remember(law.id) { mutableStateOf(false) }
 
-    PaperTagRow("Law ${law.number}", law.stageName, law.source.origin.badgeLabel, accentInk = accentInk)
-    PaperHeadline(if (breakBadMode) law.inversionTitle else "Law ${law.number}: ${law.title}")
+    PaperTagRow("Law ${law.number}", law.stageName, accentInk = accentInk)
+    PaperHeadline(if (breakBadMode) law.inversionTitle.removePrefix("Inversion: ") else law.title)
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(false to "Build Good Habit", true to "Break Bad Habit").forEach { (isBreak, label) ->
+        listOf(false to "Build Good", true to "Break Bad").forEach { (isBreak, label) ->
             val selected = breakBadMode == isBreak
             Surface(
                 onClick = { breakBadMode = isBreak },
@@ -789,47 +748,44 @@ private fun FourLawDetailContent(
         }
     }
 
-    PaperLeadParagraph("Core principle:", law.corePrinciple)
+    PaperLeadParagraph("Core idea:", law.corePrinciple)
 
     PaperSectionBox(
-        title = if (breakBadMode) "Steps to break an unwanted habit" else "Steps to install a good habit",
+        title = if (breakBadMode) "How to break a bad habit" else "How to build a good habit",
         accentInk = accentInk
     ) {
         PaperNumberedSteps(if (breakBadMode) law.breakBadSteps else law.buildGoodSteps, accentInk = accentInk)
     }
 
     PaperLeadParagraph(
-        lead = if (breakBadMode) "Inversion example:" else "Practical example:",
+        lead = "Example:",
         body = if (breakBadMode) law.badExample else law.goodExample
     )
 
-    PaperSectionBox("Core techniques", accentInk = accentInk) {
+    PaperSectionBox("Key techniques", accentInk = accentInk) {
         law.strategies.forEach { strat ->
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = Color.White,
-                border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+                border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.06f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(strat.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = accentInk)
-                        Text(strat.sourceRef, style = MaterialTheme.typography.labelSmall, color = PaperMuted)
-                    }
+                    Text(strat.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = accentInk)
                     Text(strat.description, style = MaterialTheme.typography.bodySmall, color = PaperBody)
                 }
             }
         }
     }
 
-    PaperSectionBox("Common mistakes", accentInk = accentInk) {
+    PaperSectionBox("Common pitfalls", accentInk = accentInk) {
         law.commonMistakes.forEach { mistake ->
             Text("• $mistake", fontFamily = FontFamily.Serif, fontSize = 15.sp, lineHeight = 22.sp, color = Color(0xFF9F1239))
         }
     }
 
     val checkedCount = law.checklist.indices.count { userState.isLawCheckChecked(law.id, it) }
-    PaperSectionBox("Interactive checklist · $checkedCount / ${law.checklist.size}", accentInk = accentInk) {
+    PaperSectionBox("Checklist · $checkedCount / ${law.checklist.size}", accentInk = accentInk) {
         law.checklist.forEachIndexed { idx, label ->
             val checked = userState.isLawCheckChecked(law.id, idx)
             Row(
@@ -857,25 +813,11 @@ private fun FourLawDetailContent(
         }
     }
 
-    PaperSectionBox("How 20 Classic Books support Law ${law.number}", accentInk = accentInk) {
-        law.bookCrossReferences.forEach { row ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${row.book} (${row.author})", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accentInk)
-                Text(row.insight, style = MaterialTheme.typography.bodySmall, color = PaperBody)
-            }
-            if (row != law.bookCrossReferences.last()) {
-                HorizontalDivider(color = PaperDivider)
-            }
-        }
-    }
-
     PaperImplementActions(
-        habitLabel = "Design a Habit Using Law ${law.number}",
+        habitLabel = "Create Habit with Law ${law.number}",
         onCreateHabit = { onCreateHabit(law.habitPrefill) },
         accentInk = accentInk
     )
-
-    PaperSourceFooter(law.source)
 }
 
 @Composable
@@ -887,13 +829,13 @@ private fun ReminderDetailContent(
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    PaperTagRow(item.situation.label, item.source.origin.badgeLabel, accentInk = accentInk)
+    PaperTagRow(item.situation.label, accentInk = accentInk)
     PaperHeadline(item.title)
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = PaperCardBg.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.06f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -906,21 +848,21 @@ private fun ReminderDetailContent(
                 color = PaperInk
             )
             Text(
-                text = "Best moment: ${item.situationLabel}",
+                text = item.situationLabel,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = accentInk
             )
         }
     }
 
     PaperLeadParagraph("Why it helps:", item.explanation)
-    PaperLeadParagraph("Action right now:", item.practicalAction)
+    PaperLeadParagraph("Try now:", item.practicalAction)
 
     PaperImplementActions(
-        habitLabel = "Create Habit from Reminder",
+        habitLabel = "Add as Habit",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
-        taskLabel = "Add this action to Today's To-Do",
+        taskLabel = "Add to Today's To-Do",
         onCreateTask = { onCreateTask(item.taskSuggestion ?: item.practicalAction) },
         accentInk = accentInk
     )
@@ -928,12 +870,10 @@ private fun ReminderDetailContent(
     PaperPracticedToggle(
         practiced = practiced,
         labelActive = "Applied",
-        labelInactive = "Mark reminder acted on",
+        labelInactive = "Mark as applied",
         accentInk = accentInk,
         onClick = onTogglePracticed
     )
-
-    PaperSourceFooter(item.source)
 }
 
 @Composable
@@ -946,17 +886,17 @@ private fun ChallengeDetailContent(
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    PaperTagRow("${item.estimatedMinutes} min", item.difficulty.label, item.source.origin.badgeLabel, accentInk = accentInk)
+    PaperTagRow("${item.estimatedMinutes} min", item.difficulty.label, accentInk = accentInk)
     PaperHeadline(item.title)
 
-    PaperLeadParagraph("Objective:", item.objective)
-    PaperLeadParagraph("How to do it:", item.instructions)
-    PaperLeadParagraph("Completion target:", item.completionCondition)
-    PaperLeadParagraph("Habit science:", item.principle)
+    PaperLeadParagraph("Goal:", item.objective)
+    PaperLeadParagraph("How:", item.instructions)
+    PaperLeadParagraph("Done when:", item.completionCondition)
+    PaperLeadParagraph("Why it works:", item.principle)
 
     MindsetTimerWidget(
         initialSeconds = if (item.hasTwoMinTimer) 120 else (item.estimatedMinutes.coerceIn(2, 15) * 60),
-        title = if (item.hasTwoMinTimer) "2-Minute Starter Timer" else "Challenge Focus Timer",
+        title = if (item.hasTwoMinTimer) "2-Minute Timer" else "Focus Timer",
         hapticsEnabled = hapticsEnabled,
         onWhitePaper = true
     )
@@ -976,7 +916,7 @@ private fun ChallengeDetailContent(
             Icon(if (doneToday) Icons.Default.Check else Icons.Default.Flag, null, tint = Color.White, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                if (doneToday) "Completed Today ✓ (Tap to Undo)" else "Mark Challenge Complete Today",
+                if (doneToday) "Completed Today (Tap to Undo)" else "Mark Complete",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
@@ -985,14 +925,12 @@ private fun ChallengeDetailContent(
     }
 
     PaperImplementActions(
-        habitLabel = "Turn Challenge into Recurring Habit",
+        habitLabel = "Turn into Habit",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
-        taskLabel = "Schedule Challenge in To-Do",
+        taskLabel = "Add to To-Do",
         onCreateTask = { onCreateTask("${item.title}: ${item.objective}") },
         accentInk = accentInk
     )
-
-    PaperSourceFooter(item.source)
 }
 
 @Composable
@@ -1002,24 +940,23 @@ private fun ExampleDetailContent(
     onCreateHabit: (HabitPrefill) -> Unit,
     onCreateTask: (String) -> Unit
 ) {
-    PaperTagRow(item.principle, item.source.origin.badgeLabel, accentInk = accentInk)
+    val cleanPrinciple = remember(item.principle) { item.principle.cleanPrincipleLabel() }
+    PaperTagRow(cleanPrinciple, accentInk = accentInk)
     PaperHeadline(item.title)
 
-    PaperLeadParagraph("Situation:", item.situation)
-    PaperLeadParagraph("The problem:", item.problem)
-    PaperLeadParagraph("What changed:", item.whatChanged)
-    PaperLeadParagraph("Key takeaway (${item.principle}):", item.lesson)
-    PaperLeadParagraph("How to apply this:", item.practicalApplication)
+    PaperLeadParagraph("Context:", item.situation)
+    PaperLeadParagraph("Challenge:", item.problem)
+    PaperLeadParagraph("Shift:", item.whatChanged)
+    PaperLeadParagraph("Takeaway:", item.lesson)
+    PaperLeadParagraph("Apply it:", item.practicalApplication)
 
     PaperImplementActions(
-        habitLabel = "Turn Lesson into Habit",
+        habitLabel = "Add as Habit",
         onCreateHabit = item.habitPrefill?.let { prefill -> { onCreateHabit(prefill) } },
-        taskLabel = "Add application to To-Do",
+        taskLabel = "Add to To-Do",
         onCreateTask = { onCreateTask(item.practicalApplication) },
         accentInk = accentInk
     )
-
-    PaperSourceFooter(item.source)
 }
 
 @Composable
@@ -1037,7 +974,7 @@ private fun ReflectionDetailContent(
     val haptic = LocalHapticFeedback.current
     val completed = userState.isReflectionCompleted(exercise.id)
 
-    PaperTagRow("${exercise.estimatedMinutes} min", exercise.source.origin.badgeLabel, accentInk = accentInk)
+    PaperTagRow("${exercise.estimatedMinutes} min", exercise.category, accentInk = accentInk)
     PaperHeadline(exercise.title)
 
     PaperParagraph(exercise.purpose)
@@ -1054,14 +991,14 @@ private fun ReflectionDetailContent(
     if (exercise.interactiveMode == ReflectionInteractiveMode.TWO_MIN_SHRINKER) {
         MindsetTimerWidget(
             initialSeconds = 120,
-            title = "Run Your 2-Minute Gateway Now",
+            title = "2-Minute Timer",
             hapticsEnabled = hapticsEnabled,
             onWhitePaper = true
         )
     }
 
     if (exercise.fields.isNotEmpty()) {
-        PaperSectionBox("Your reflection workspace (saved automatically)", accentInk = accentInk) {
+        PaperSectionBox("Workspace (auto-saved)", accentInk = accentInk) {
             exercise.fields.forEach { spec ->
                 val value = userState.fieldValue(exercise.id, spec.key, if (spec.isSlider) "3" else "")
                 if (spec.isSlider) {
@@ -1133,7 +1070,7 @@ private fun ReflectionDetailContent(
         onClick = {
             store.toggleReflectionCompleted(exercise.id)
             if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onMessage(if (!completed) "Reflection marked complete!" else "Reflection marked open")
+            onMessage(if (!completed) "Marked complete" else "Marked open")
         },
         shape = RoundedCornerShape(50),
         color = if (completed) accentInk else PaperObsidian,
@@ -1148,15 +1085,13 @@ private fun ReflectionDetailContent(
             Icon(if (completed) Icons.Default.Check else Icons.Default.Edit, null, tint = Color.White, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                if (completed) "Reflection Completed ✓ (Tap to Undo)" else "Mark Reflection Complete",
+                if (completed) "Completed (Tap to Undo)" else "Mark Complete",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
         }
     }
-
-    PaperSourceFooter(exercise.source)
 }
 
 @Composable
@@ -1436,57 +1371,59 @@ private fun ReflectionExportActions(
 
 @Composable
 private fun ChapterDetailContent(chapter: AtomicChapterSummary, accentInk: Color) {
-    PaperTagRow(chapter.numberLabel, chapter.pageRange, SourceOrigin.ATOMIC_HABITS.badgeLabel, accentInk = accentInk)
+    PaperTagRow(chapter.numberLabel, chapter.lawTag, accentInk = accentInk)
     PaperHeadline(chapter.title)
 
-    PaperLeadParagraph("Story & anchor:", chapter.narrativeHook)
+    PaperLeadParagraph("Story:", chapter.narrativeHook)
 
-    PaperSectionBox("Core frameworks", accentInk = accentInk) {
+    PaperSectionBox("Key ideas", accentInk = accentInk) {
         chapter.keyFrameworks.forEach { fw ->
             Text("• $fw", fontFamily = FontFamily.Serif, fontSize = 15.5.sp, lineHeight = 23.sp, color = PaperBody)
         }
     }
 
-    PaperLeadParagraph("Chapter takeaway:", chapter.takeaway)
-    PaperSourceFooter(MindsetSources.atomicHabits(chapter.numberLabel, chapter.pageRange))
+    PaperLeadParagraph("Takeaway:", chapter.takeaway)
+    PaperQuietAttribution("From Atomic Habits by James Clear")
 }
 
 @Composable
 private fun BookDetailContent(book: CompanionBookSummary, accentInk: Color) {
-    PaperTagRow("#${book.rank} Classic", book.year, book.focusArea, accentInk = accentInk)
+    PaperTagRow(book.focusArea, book.year, accentInk = accentInk)
     PaperHeadline(book.title)
-    Text("${book.author} · ${book.focusArea}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = accentInk)
+    Text(book.author, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = accentInk)
 
-    PaperLeadParagraph("Core framework:", book.coreFramework)
+    PaperLeadParagraph("Core idea:", book.coreFramework)
 
-    PaperSectionBox("Key chapters & tools", accentInk = accentInk) {
+    PaperSectionBox("Key tools", accentInk = accentInk) {
         book.keyChapters.forEach { ch ->
             Text("• $ch", fontFamily = FontFamily.Serif, fontSize = 15.5.sp, lineHeight = 23.sp, color = PaperBody)
         }
     }
 
-    PaperLeadParagraph("Connection to Atomic Habits:", book.atomicParallel)
-    PaperLeadParagraph("Top takeaway:", book.topTakeaway)
-    PaperSourceFooter(MindsetSources.classic(book.title, book.author, "Core Summary"))
+    PaperLeadParagraph("Habit connection:", book.atomicParallel)
+    PaperLeadParagraph("Takeaway:", book.topTakeaway)
 }
 
 private fun buildShareText(selection: MindsetSelection): String = when (selection) {
-    is MindsetSelection.Quote ->
-        "“${selection.item.quoteText}”\n— ${selection.item.source.displayLabel()}\n\nTakeaway: ${selection.item.application}\nShared from PebbleShift"
+    is MindsetSelection.Quote -> buildString {
+        append("“${selection.item.quoteText}”")
+        selection.item.source.quietCredit()?.let { append("\n— $it") }
+        append("\n\nTakeaway: ${selection.item.application}")
+    }
     is MindsetSelection.Principle ->
-        "${selection.item.title}\n${selection.item.summary}\n\nTry today: ${selection.item.quickExercise}\n(${selection.item.source.displayLabel()})"
+        "${selection.item.title}\n${selection.item.summary}\n\nTry today: ${selection.item.quickExercise}"
     is MindsetSelection.Law ->
         "Law ${selection.item.number}: ${selection.item.title}\n${selection.item.corePrinciple}"
     is MindsetSelection.Reminder ->
         "${selection.item.title}: ${selection.item.shortReminder}\nAction: ${selection.item.practicalAction}"
     is MindsetSelection.Challenge ->
-        "PebbleShift Challenge — ${selection.item.title} (${selection.item.estimatedMinutes} min)\n${selection.item.objective}"
+        "${selection.item.title} (${selection.item.estimatedMinutes} min)\n${selection.item.objective}"
     is MindsetSelection.Example ->
-        "${selection.item.title}\nLesson: ${selection.item.lesson}\n(${selection.item.source.displayLabel()})"
+        "${selection.item.title}\nTakeaway: ${selection.item.lesson}"
     is MindsetSelection.Reflection ->
         "${selection.item.title}\n${selection.item.purpose}"
     is MindsetSelection.Chapter ->
-        "Atomic Habits ${selection.item.numberLabel}: ${selection.item.title}\n${selection.item.takeaway}"
+        "${selection.item.numberLabel}: ${selection.item.title}\n${selection.item.takeaway}"
     is MindsetSelection.Book ->
         "${selection.item.title} (${selection.item.author})\n${selection.item.topTakeaway}"
 }

@@ -46,7 +46,7 @@ object MindsetCatalog {
                         tab = MindsetTab.QUOTES,
                         title = q.title,
                         subtitle = q.quoteText,
-                        sourceLabel = q.source.displayLabel(),
+                        sourceLabel = q.source.shortAuthor() ?: q.categoryTag,
                         origin = q.source.origin,
                         searchableText = "${q.title} ${q.quoteText} ${q.meaning} ${q.application} ${q.categoryTag} ${q.tags.joinToString(" ")} ${q.source.book} ${q.source.author}"
                     )
@@ -59,7 +59,7 @@ object MindsetCatalog {
                         tab = MindsetTab.FOUR_LAWS,
                         title = "Law ${law.number}: ${law.title}",
                         subtitle = law.corePrinciple,
-                        sourceLabel = law.source.displayLabel(),
+                        sourceLabel = law.stageName,
                         origin = law.source.origin,
                         searchableText = "${law.title} ${law.inversionTitle} ${law.corePrinciple} ${law.strategies.joinToString(" ") { it.title + " " + it.description }}"
                     )
@@ -72,7 +72,7 @@ object MindsetCatalog {
                         tab = MindsetTab.TIPS,
                         title = p.title,
                         subtitle = p.summary,
-                        sourceLabel = p.source.displayLabel(),
+                        sourceLabel = "${p.category} · ${p.estimatedMinutes} min",
                         origin = p.source.origin,
                         searchableText = "${p.title} ${p.category} ${p.summary} ${p.whyItWorks} ${p.example} ${p.tags.joinToString(" ")} ${p.source.book} ${p.source.author}"
                     )
@@ -85,7 +85,7 @@ object MindsetCatalog {
                         tab = MindsetTab.REMINDERS,
                         title = r.title,
                         subtitle = r.shortReminder,
-                        sourceLabel = r.source.displayLabel(),
+                        sourceLabel = r.situation.label,
                         origin = r.source.origin,
                         searchableText = "${r.title} ${r.shortReminder} ${r.explanation} ${r.practicalAction} ${r.category} ${r.tags.joinToString(" ")} ${r.source.book}"
                     )
@@ -97,8 +97,8 @@ object MindsetCatalog {
                         id = c.id,
                         tab = MindsetTab.CHALLENGES,
                         title = c.title,
-                        subtitle = "${c.estimatedMinutes} min · ${c.objective}",
-                        sourceLabel = c.source.displayLabel(),
+                        subtitle = c.objective,
+                        sourceLabel = "${c.estimatedMinutes} min · ${c.difficulty.label}",
                         origin = c.source.origin,
                         searchableText = "${c.title} ${c.objective} ${c.instructions} ${c.principle} ${c.tags.joinToString(" ")} ${c.source.book}"
                     )
@@ -111,7 +111,7 @@ object MindsetCatalog {
                         tab = MindsetTab.EXAMPLES,
                         title = e.title,
                         subtitle = e.lesson,
-                        sourceLabel = e.source.displayLabel(),
+                        sourceLabel = e.principle.substringBefore(" (PebbleShift").trimEnd('.'),
                         origin = e.source.origin,
                         searchableText = "${e.title} ${e.situation} ${e.problem} ${e.principle} ${e.lesson} ${e.tags.joinToString(" ")} ${e.source.book} ${e.source.author}"
                     )
@@ -124,7 +124,7 @@ object MindsetCatalog {
                         tab = MindsetTab.REFLECT,
                         title = r.title,
                         subtitle = r.purpose,
-                        sourceLabel = r.source.displayLabel(),
+                        sourceLabel = "${r.category} · ${r.estimatedMinutes} min",
                         origin = r.source.origin,
                         searchableText = "${r.title} ${r.purpose} ${r.category} ${r.tags.joinToString(" ")} ${r.source.book}"
                     )
@@ -137,9 +137,9 @@ object MindsetCatalog {
                         tab = MindsetTab.LIBRARY,
                         title = "${ch.numberLabel}: ${ch.title}",
                         subtitle = ch.takeaway,
-                        sourceLabel = "Atomic Habits · ${ch.pageRange}",
+                        sourceLabel = ch.lawTag,
                         origin = SourceOrigin.ATOMIC_HABITS,
-                        searchableText = "${ch.numberLabel} ${ch.title} ${ch.lawTag} ${ch.narrativeHook} ${ch.takeaway} ${ch.keyFrameworks.joinToString(" ")}"
+                        searchableText = "${ch.numberLabel} ${ch.title} ${ch.lawTag} ${ch.narrativeHook} ${ch.takeaway} ${ch.keyFrameworks.joinToString(" ")} Atomic Habits James Clear"
                     )
                 )
             }
@@ -149,7 +149,7 @@ object MindsetCatalog {
                         id = b.id,
                         tab = MindsetTab.LIBRARY,
                         title = b.title,
-                        subtitle = "${b.author} (${b.year}) · ${b.focusArea}",
+                        subtitle = b.topTakeaway,
                         sourceLabel = "${b.author} · ${b.focusArea}",
                         origin = SourceOrigin.CLASSIC_BOOK,
                         searchableText = "${b.title} ${b.author} ${b.focusArea} ${b.coreFramework} ${b.atomicParallel} ${b.topTakeaway}"

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -14,7 +15,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -44,11 +44,29 @@ import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 
-private enum class OriginFilter(val label: String, val origin: SourceOrigin?) {
-    ALL("All Sources", null),
-    ATOMIC("Atomic Habits", SourceOrigin.ATOMIC_HABITS),
-    CLASSICS("20 Classics", SourceOrigin.CLASSIC_BOOK),
-    ORIGINAL("PebbleShift", SourceOrigin.PEBBLESHIFT_ORIGINAL)
+private enum class MindsetSection(val label: String) {
+    TODAY("Today"),
+    PRACTICE("Practice"),
+    GUIDES("Guides"),
+    LIBRARY("Library")
+}
+
+private enum class PracticeSubTab(val label: String) {
+    CHALLENGES("Challenges"),
+    TOOLS("Tools")
+}
+
+private enum class GuidesSubTab(val label: String) {
+    LAWS("4 Laws"),
+    TIPS("Tips"),
+    CUES("Cues"),
+    STORIES("Stories")
+}
+
+private enum class LibrarySubTab(val label: String) {
+    QUOTES("Quotes"),
+    BOOKS("Books"),
+    CHAPTERS("Chapters")
 }
 
 @Composable
@@ -89,11 +107,11 @@ fun MindsetScreen(
         }
     }
 
-    var activeTab by rememberSaveable { mutableStateOf(MindsetTab.TODAY) }
-    var originFilter by rememberSaveable { mutableStateOf(OriginFilter.ALL) }
+    var activeSection by rememberSaveable { mutableStateOf(MindsetSection.TODAY) }
+    var practiceSubTab by rememberSaveable { mutableStateOf(PracticeSubTab.CHALLENGES) }
+    var guidesSubTab by rememberSaveable { mutableStateOf(GuidesSubTab.LAWS) }
+    var librarySubTab by rememberSaveable { mutableStateOf(LibrarySubTab.QUOTES) }
     var situationFilter by rememberSaveable { mutableStateOf<ReminderSituation?>(null) }
-    var difficultyFilter by rememberSaveable { mutableStateOf<DifficultyLevel?>(null) }
-    var libraryChaptersSelected by rememberSaveable { mutableStateOf(true) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var savedOnlyOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -119,12 +137,12 @@ fun MindsetScreen(
     }
     val contextReason = remember(nowDateTime, activeHabitCount, stats.neverMissTwice) {
         when {
-            activeHabitCount == 0 -> "Start Small Today"
-            !stats.neverMissTwice -> "Comeback Focus · Never Miss Twice"
-            nowDateTime.dayOfWeek == DayOfWeek.SUNDAY && nowDateTime.hour >= 12 -> "Sunday Weekly Review"
+            activeHabitCount == 0 -> "Start Small"
+            !stats.neverMissTwice -> "Comeback Focus"
+            nowDateTime.dayOfWeek == DayOfWeek.SUNDAY && nowDateTime.hour >= 12 -> "Weekly Review"
             nowDateTime.hour in 5..11 -> "Morning Cue"
-            nowDateTime.hour in 12..17 -> "Afternoon Focus Cue"
-            else -> "Evening Reflection Cue"
+            nowDateTime.hour in 12..17 -> "Afternoon Focus"
+            else -> "Evening Reflection"
         }
     }
 
@@ -145,33 +163,9 @@ fun MindsetScreen(
 
     val searchResults = remember(searchQuery) { MindsetCatalog.search(searchQuery) }
     val savedEntries = remember(userState.bookmarks) { MindsetCatalog.bookmarkedEntries(userState.bookmarks) }
-
-    val filteredQuotes = remember(allQuotes, originFilter) {
-        originFilter.origin?.let { org -> allQuotes.filter { it.source.origin == org } } ?: allQuotes
-    }
-    val filteredPrinciples = remember(originFilter) {
-        val base = MindsetCatalog.principles
-        originFilter.origin?.let { org -> base.filter { it.source.origin == org } } ?: base
-    }
-    val filteredReminders = remember(originFilter, situationFilter) {
-        MindsetCatalog.reminders.filter { item ->
-            (originFilter.origin == null || item.source.origin == originFilter.origin) &&
-                (situationFilter == null || item.situation == situationFilter)
-        }
-    }
-    val filteredChallenges = remember(allChallenges, originFilter, difficultyFilter) {
-        allChallenges.filter { item ->
-            (originFilter.origin == null || item.source.origin == originFilter.origin) &&
-                (difficultyFilter == null || item.difficulty == difficultyFilter)
-        }
-    }
-    val filteredExamples = remember(originFilter) {
-        val base = MindsetCatalog.examples
-        originFilter.origin?.let { org -> base.filter { it.source.origin == org } } ?: base
-    }
-    val filteredReflections = remember(originFilter) {
-        val base = MindsetCatalog.reflections
-        originFilter.origin?.let { org -> base.filter { it.source.origin == org } } ?: base
+    val filteredReminders = remember(situationFilter) {
+        situationFilter?.let { sit -> MindsetCatalog.reminders.filter { it.situation == sit } }
+            ?: MindsetCatalog.reminders
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -184,7 +178,7 @@ fun MindsetScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "mindset-topbar", contentType = "top-bar") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     TabTopBar(profile = profile, onOpenProfile = onOpenProfile) {
                         LiquidGlassIconCircle(
                             icon = if (savedOnlyOpen) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
@@ -211,12 +205,15 @@ fun MindsetScreen(
                         )
                     }
                     ScreenHeading(
-                        eyebrow = "Habit Science · 21 Books",
+                        eyebrow = "Daily Clarity",
                         title = "Mindset",
-                        subtitle = if (userState.completedActionsCount() > 0) {
-                            "${userState.completedActionsCount()} completed actions · ${userState.bookmarks.size} saved"
+                        subtitle = if (userState.completedActionsCount() > 0 || userState.bookmarks.isNotEmpty()) {
+                            buildList {
+                                if (userState.completedActionsCount() > 0) add("${userState.completedActionsCount()} practiced")
+                                if (userState.bookmarks.isNotEmpty()) add("${userState.bookmarks.size} saved")
+                            }.joinToString(" · ")
                         } else {
-                            "Daily quotes, practical playbooks, and tools you can implement right away."
+                            "Small shifts, steady habits."
                         }
                     )
                 }
@@ -224,11 +221,11 @@ fun MindsetScreen(
 
             if (searchOpen) {
                 item(key = "search-box", contentType = "search") {
-                    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true) {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Search quotes, 2-min rule, Deep Work, Grit...") },
+                            placeholder = { Text("Search quotes, tips, exercises...") },
                             leadingIcon = { Icon(Icons.Default.Search, null, tint = palette.accentAmber) },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
@@ -255,22 +252,22 @@ fun MindsetScreen(
                 if (searchQuery.isBlank()) {
                     item(key = "search-hints", contentType = "empty") {
                         EmptyState(
-                            title = "Search ${MindsetCatalog.totalItemCount()} insights",
-                            description = "Try 'habit stacking', 'two-minute', 'goldilocks', 'deep work', or 'never miss twice'.",
+                            title = "Search Mindset",
+                            description = "Try 'focus', 'stacking', 'identity', or 'friction'.",
                             symbol = "⌕"
                         )
                     }
                 } else if (searchResults.isEmpty()) {
                     item(key = "search-empty", contentType = "empty") {
                         EmptyState(
-                            title = "No matching insights",
-                            description = "Try another keyword like 'cue', 'identity', 'grit', or 'friction'.",
+                            title = "No matches",
+                            description = "Try another keyword like 'cue', 'consistency', or 'morning'.",
                             symbol = "✦"
                         )
                     }
                 } else {
                     item(key = "search-count", contentType = "heading") {
-                        SectionLabel("${searchResults.size} matches", color = palette.accentAmber)
+                        SectionLabel("${searchResults.size} matches", color = palette.textMuted)
                     }
                     items(searchResults, key = { "search-${it.id}" }, contentType = { "search-hit" }) { hit ->
                         SearchEntryCard(entry = hit, onClick = { selectedId = hit.id })
@@ -278,13 +275,13 @@ fun MindsetScreen(
                 }
             } else if (savedOnlyOpen) {
                 item(key = "saved-heading", contentType = "heading") {
-                    SectionLabel("Saved Bookmarks (${savedEntries.size})", color = palette.accentAmber)
+                    SectionLabel("Saved · ${savedEntries.size}", color = palette.textMuted)
                 }
                 if (savedEntries.isEmpty()) {
                     item(key = "saved-empty", contentType = "empty") {
                         EmptyState(
                             title = "Nothing saved yet",
-                            description = "Tap the bookmark icon on any quote, tip, story, or reflection exercise to keep it here.",
+                            description = "Bookmark any quote, tip, or exercise to keep it close.",
                             symbol = "★"
                         )
                     }
@@ -294,31 +291,17 @@ fun MindsetScreen(
                     }
                 }
             } else {
-                item(key = "mindset-tabs", contentType = "tabs") {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(MindsetTab.entries, key = { it.name }) { tab ->
-                            LiquidGlassPill(
-                                selected = activeTab == tab,
-                                onClick = { activeTab = tab },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
-                            ) {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Medium,
-                                    color = palette.pureWhite,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
+                item(key = "mindset-sections", contentType = "tabs") {
+                    MindsetSegmentedBar(
+                        options = MindsetSection.entries,
+                        selected = activeSection,
+                        labelOf = { it.label },
+                        onSelect = { activeSection = it }
+                    )
                 }
 
-                when (activeTab) {
-                    MindsetTab.TODAY -> {
+                when (activeSection) {
+                    MindsetSection.TODAY -> {
                         item(key = "quote-of-day", contentType = "hero") {
                             Box(Modifier.animateItem()) {
                                 QuoteOfTheDayDeck(
@@ -330,7 +313,7 @@ fun MindsetScreen(
                                         val wasSaved = userState.isBookmarked(displayedQuote.id)
                                         store.toggleBookmark(displayedQuote.id)
                                         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showNotice(if (wasSaved) "Removed bookmark" else "Saved quote")
+                                        showNotice(if (wasSaved) "Removed from saved" else "Saved")
                                     },
                                     onShuffle = {
                                         shuffledQuoteId = MindsetDailyEngine.randomOtherQuote(
@@ -345,6 +328,22 @@ fun MindsetScreen(
                             }
                         }
 
+                        item(key = "daily-challenge", contentType = "challenge") {
+                            Box(Modifier.animateItem()) {
+                                DailyChallengeHeroCard(
+                                    challenge = dailyChallenge,
+                                    doneToday = userState.isChallengeDoneToday(dailyChallenge.id, today),
+                                    onToggleDone = {
+                                        val wasDone = userState.isChallengeDoneToday(dailyChallenge.id, today)
+                                        store.toggleChallengeToday(dailyChallenge.id, today)
+                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showNotice(if (!wasDone) "Challenge complete" else "Challenge unchecked")
+                                    },
+                                    onOpenDetail = { selectedId = dailyChallenge.id }
+                                )
+                            }
+                        }
+
                         item(key = "contextual-cue", contentType = "cue") {
                             Box(Modifier.animateItem()) {
                                 ContextualCueCard(
@@ -355,262 +354,196 @@ fun MindsetScreen(
                             }
                         }
 
-                        item(key = "daily-challenge", contentType = "challenge") {
-                            Box(Modifier.animateItem()) {
-                                DailyChallengeHeroCard(
-                                    challenge = dailyChallenge,
-                                    doneToday = userState.isChallengeDoneToday(dailyChallenge.id, today),
-                                    onToggleDone = {
-                                        val wasDone = userState.isChallengeDoneToday(dailyChallenge.id, today)
-                                        store.toggleChallengeToday(dailyChallenge.id, today)
-                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        showNotice(if (!wasDone) "Daily challenge complete!" else "Challenge unchecked")
-                                    },
-                                    onOpenDetail = { selectedId = dailyChallenge.id }
-                                )
-                            }
-                        }
-
-                        item(key = "laws-heading", contentType = "heading") {
+                        item(key = "tools-heading", contentType = "heading") {
                             Row(
-                                Modifier.fillMaxWidth().padding(top = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column {
-                                    SectionLabel("Behavior Architecture", color = palette.accentAmber)
-                                    Text("The 4 Laws Playbook", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                                }
-                                TextButton(onClick = { activeTab = MindsetTab.FOUR_LAWS }) {
-                                    Text("Cheat Sheet", color = palette.accentAmber)
-                                }
-                            }
-                        }
-
-                        item(key = "laws-grid", contentType = "laws") {
-                            FourLawsHubGrid(
-                                laws = MindsetCatalog.laws,
-                                userState = userState,
-                                onSelectLaw = { selectedId = it.id }
-                            )
-                        }
-
-                        item(key = "tools-heading", contentType = "heading") {
-                            Column(Modifier.padding(top = 4.dp)) {
-                                SectionLabel("Implementable Now", color = palette.accentAmber)
-                                Text("Interactive Mindset Tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                                SectionLabel("Quick Tools", color = palette.textSecondary)
+                                Text(
+                                    text = "See all",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.accentAmber,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            activeSection = MindsetSection.PRACTICE
+                                            practiceSubTab = PracticeSubTab.TOOLS
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
                             }
                         }
 
                         item(key = "tools-shelf", contentType = "tools") {
                             QuickToolsRow(onOpenTool = { selectedId = it })
                         }
-
-                        item(key = "directory-heading", contentType = "heading") {
-                            Column(Modifier.padding(top = 4.dp)) {
-                                SectionLabel("Explore Everything", color = palette.accentAmber)
-                                Text("Inside Mindset", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                            }
-                        }
-
-                        items(directorySections(), key = { "dir-${it.tab.name}" }, contentType = { "directory" }) { entry ->
-                            DirectoryCard(entry = entry, onClick = { activeTab = entry.tab })
-                        }
                     }
 
-                    MindsetTab.QUOTES -> {
-                        item(key = "quotes-filter", contentType = "filter") {
-                            OriginFilterRow(selected = originFilter, onSelect = { originFilter = it })
-                        }
-                        item(key = "quotes-count", contentType = "heading") {
-                            SectionLabel("${filteredQuotes.size} quotes & original reminders", color = palette.accentAmber)
-                        }
-                        items(filteredQuotes, key = { it.id }, contentType = { "quote" }) { quote ->
-                            QuoteListCard(
-                                quote = quote,
-                                bookmarked = userState.isBookmarked(quote.id),
-                                onBookmark = { store.toggleBookmark(quote.id) },
-                                onClick = { selectedId = quote.id }
+                    MindsetSection.PRACTICE -> {
+                        item(key = "practice-subtabs", contentType = "subtabs") {
+                            SubFilterRow(
+                                options = PracticeSubTab.entries,
+                                selected = practiceSubTab,
+                                labelOf = { it.label },
+                                onSelect = { practiceSubTab = it }
                             )
                         }
-                    }
 
-                    MindsetTab.FOUR_LAWS -> {
-                        item(key = "laws-intro", contentType = "heading") {
-                            Text(
-                                "Tap any Law below for step-by-step build & break instructions, checklists, and 20-book mappings.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary
-                            )
-                        }
-                        item(key = "laws-hub-full", contentType = "laws") {
-                            FourLawsHubGrid(
-                                laws = MindsetCatalog.laws,
-                                userState = userState,
-                                onSelectLaw = { selectedId = it.id }
-                            )
-                        }
-                        item(key = "laws-cheatsheet", contentType = "cheatsheet") {
-                            FourLawsCheatSheetCard()
-                        }
-                    }
-
-                    MindsetTab.TIPS -> {
-                        item(key = "tips-filter", contentType = "filter") {
-                            OriginFilterRow(selected = originFilter, onSelect = { originFilter = it })
-                        }
-                        item(key = "tips-count", contentType = "heading") {
-                            SectionLabel("${filteredPrinciples.size} practical techniques", color = palette.accentAmber)
-                        }
-                        items(filteredPrinciples, key = { it.id }, contentType = { "principle" }) { p ->
-                            PrincipleListCard(
-                                principle = p,
-                                practiced = p.id in userState.practicedIds,
-                                bookmarked = userState.isBookmarked(p.id),
-                                onClick = { selectedId = p.id }
-                            )
-                        }
-                    }
-
-                    MindsetTab.REMINDERS -> {
-                        item(key = "rem-filter-origin", contentType = "filter") {
-                            OriginFilterRow(selected = originFilter, onSelect = { originFilter = it })
-                        }
-                        item(key = "rem-filter-situation", contentType = "filter") {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                item(key = "sit-all") {
-                                    LiquidGlassPill(
-                                        selected = situationFilter == null,
-                                        onClick = { situationFilter = null },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
-                                    ) {
-                                        Text("All Moments", style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
+                        when (practiceSubTab) {
+                            PracticeSubTab.CHALLENGES -> {
+                                val doneTodayCount = allChallenges.count { userState.isChallengeDoneToday(it.id, today) }
+                                if (doneTodayCount > 0) {
+                                    item(key = "chal-progress", contentType = "heading") {
+                                        SectionLabel("$doneTodayCount completed today", color = palette.accentAmber)
                                     }
                                 }
-                                items(ReminderSituation.entries, key = { it.name }) { sit ->
-                                    LiquidGlassPill(
-                                        selected = situationFilter == sit,
-                                        onClick = { situationFilter = if (situationFilter == sit) null else sit },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
-                                    ) {
-                                        Text(sit.label, style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
-                                    }
+                                items(allChallenges, key = { it.id }, contentType = { "challenge" }) { ch ->
+                                    ChallengeListCard(
+                                        challenge = ch,
+                                        doneToday = userState.isChallengeDoneToday(ch.id, today),
+                                        everDone = userState.isChallengeEverDone(ch.id),
+                                        onToggleToday = {
+                                            val wasDone = userState.isChallengeDoneToday(ch.id, today)
+                                            store.toggleChallengeToday(ch.id, today)
+                                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showNotice(if (!wasDone) "Challenge completed" else "Challenge unchecked")
+                                        },
+                                        onClick = { selectedId = ch.id }
+                                    )
+                                }
+                            }
+
+                            PracticeSubTab.TOOLS -> {
+                                items(MindsetCatalog.reflections, key = { it.id }, contentType = { "reflection" }) { ex ->
+                                    val hasSaved = (userState.reflectionInputs[ex.id]?.values?.any { it.isNotBlank() } == true) ||
+                                        (ex.interactiveMode == ReflectionInteractiveMode.SCORECARD_BUILDER && userState.scorecardItems.isNotEmpty())
+                                    ReflectionListCard(
+                                        exercise = ex,
+                                        completed = userState.isReflectionCompleted(ex.id),
+                                        hasSavedEntries = hasSaved,
+                                        onClick = { selectedId = ex.id }
+                                    )
                                 }
                             }
                         }
-                        item(key = "rem-count", contentType = "heading") {
-                            SectionLabel("${filteredReminders.size} situational cues", color = palette.accentAmber)
-                        }
-                        items(filteredReminders, key = { it.id }, contentType = { "reminder" }) { rem ->
-                            ReminderListCard(reminder = rem, onClick = { selectedId = rem.id })
-                        }
                     }
 
-                    MindsetTab.CHALLENGES -> {
-                        item(key = "chal-filter", contentType = "filter") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OriginFilterRow(selected = originFilter, onSelect = { originFilter = it })
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    LiquidGlassPill(
-                                        selected = difficultyFilter == null,
-                                        onClick = { difficultyFilter = null },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
-                                    ) {
-                                        Text("All Levels", style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
-                                    }
-                                    listOf(DifficultyLevel.BEGINNER, DifficultyLevel.INTERMEDIATE).forEach { diff ->
-                                        LiquidGlassPill(
-                                            selected = difficultyFilter == diff,
-                                            onClick = { difficultyFilter = if (difficultyFilter == diff) null else diff },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
-                                        ) {
-                                            Text(diff.label, style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
+                    MindsetSection.GUIDES -> {
+                        item(key = "guides-subtabs", contentType = "subtabs") {
+                            SubFilterRow(
+                                options = GuidesSubTab.entries,
+                                selected = guidesSubTab,
+                                labelOf = { it.label },
+                                onSelect = { guidesSubTab = it }
+                            )
+                        }
+
+                        when (guidesSubTab) {
+                            GuidesSubTab.LAWS -> {
+                                item(key = "laws-hub-full", contentType = "laws") {
+                                    FourLawsHubGrid(
+                                        laws = MindsetCatalog.laws,
+                                        userState = userState,
+                                        onSelectLaw = { selectedId = it.id }
+                                    )
+                                }
+                                item(key = "laws-cheatsheet", contentType = "cheatsheet") {
+                                    FourLawsCheatSheetCard()
+                                }
+                            }
+
+                            GuidesSubTab.TIPS -> {
+                                items(MindsetCatalog.principles, key = { it.id }, contentType = { "principle" }) { p ->
+                                    PrincipleListCard(
+                                        principle = p,
+                                        practiced = p.id in userState.practicedIds,
+                                        bookmarked = userState.isBookmarked(p.id),
+                                        onClick = { selectedId = p.id }
+                                    )
+                                }
+                            }
+
+                            GuidesSubTab.CUES -> {
+                                item(key = "cues-situation-filter", contentType = "filter") {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        item(key = "sit-all") {
+                                            MinimalFilterChip(
+                                                label = "All",
+                                                selected = situationFilter == null,
+                                                onClick = { situationFilter = null }
+                                            )
+                                        }
+                                        items(ReminderSituation.entries, key = { it.name }) { sit ->
+                                            MinimalFilterChip(
+                                                label = sit.label,
+                                                selected = situationFilter == sit,
+                                                onClick = { situationFilter = if (situationFilter == sit) null else sit }
+                                            )
                                         }
                                     }
                                 }
-                            }
-                        }
-                        item(key = "chal-count", contentType = "heading") {
-                            val doneCount = filteredChallenges.count { userState.isChallengeDoneToday(it.id, today) }
-                            SectionLabel("${filteredChallenges.size} challenges · $doneCount completed today", color = palette.accentAmber)
-                        }
-                        items(filteredChallenges, key = { it.id }, contentType = { "challenge" }) { ch ->
-                            ChallengeListCard(
-                                challenge = ch,
-                                doneToday = userState.isChallengeDoneToday(ch.id, today),
-                                everDone = userState.isChallengeEverDone(ch.id),
-                                onToggleToday = {
-                                    val wasDone = userState.isChallengeDoneToday(ch.id, today)
-                                    store.toggleChallengeToday(ch.id, today)
-                                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showNotice(if (!wasDone) "Challenge completed!" else "Challenge unchecked")
-                                },
-                                onClick = { selectedId = ch.id }
-                            )
-                        }
-                    }
-
-                    MindsetTab.EXAMPLES -> {
-                        item(key = "ex-filter", contentType = "filter") {
-                            OriginFilterRow(selected = originFilter, onSelect = { originFilter = it })
-                        }
-                        item(key = "ex-count", contentType = "heading") {
-                            SectionLabel("${filteredExamples.size} real-life case studies", color = palette.accentAmber)
-                        }
-                        items(filteredExamples, key = { it.id }, contentType = { "example" }) { ex ->
-                            ExampleListCard(
-                                example = ex,
-                                bookmarked = userState.isBookmarked(ex.id),
-                                onClick = { selectedId = ex.id }
-                            )
-                        }
-                    }
-
-                    MindsetTab.REFLECT -> {
-                        item(key = "ref-filter", contentType = "filter") {
-                            OriginFilterRow(selected = originFilter, onSelect = { originFilter = it })
-                        }
-                        item(key = "ref-count", contentType = "heading") {
-                            SectionLabel("${filteredReflections.size} interactive exercises · ${userState.completedReflections.size} completed", color = palette.accentAmber)
-                        }
-                        items(filteredReflections, key = { it.id }, contentType = { "reflection" }) { ex ->
-                            val hasSaved = (userState.reflectionInputs[ex.id]?.values?.any { it.isNotBlank() } == true) ||
-                                (ex.interactiveMode == ReflectionInteractiveMode.SCORECARD_BUILDER && userState.scorecardItems.isNotEmpty())
-                            ReflectionListCard(
-                                exercise = ex,
-                                completed = userState.isReflectionCompleted(ex.id),
-                                hasSavedEntries = hasSaved,
-                                onClick = { selectedId = ex.id }
-                            )
-                        }
-                    }
-
-                    MindsetTab.LIBRARY -> {
-                        item(key = "lib-toggle", contentType = "toggle") {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                LiquidGlassPill(
-                                    selected = libraryChaptersSelected,
-                                    onClick = { libraryChaptersSelected = true },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Atomic Habits (${MindsetCatalog.atomicChapters.size})", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
+                                items(filteredReminders, key = { it.id }, contentType = { "reminder" }) { rem ->
+                                    ReminderListCard(reminder = rem, onClick = { selectedId = rem.id })
                                 }
-                                LiquidGlassPill(
-                                    selected = !libraryChaptersSelected,
-                                    onClick = { libraryChaptersSelected = false },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("20 Classics (${MindsetCatalog.companionBooks.size})", style = MaterialTheme.typography.labelLarge, color = palette.pureWhite)
+                            }
+
+                            GuidesSubTab.STORIES -> {
+                                items(MindsetCatalog.examples, key = { it.id }, contentType = { "example" }) { ex ->
+                                    ExampleListCard(
+                                        example = ex,
+                                        bookmarked = userState.isBookmarked(ex.id),
+                                        onClick = { selectedId = ex.id }
+                                    )
                                 }
                             }
                         }
-                        if (libraryChaptersSelected) {
-                            items(MindsetCatalog.atomicChapters, key = { it.id }, contentType = { "chapter" }) { ch ->
-                                ChapterListCard(chapter = ch, onClick = { selectedId = ch.id })
+                    }
+
+                    MindsetSection.LIBRARY -> {
+                        item(key = "library-subtabs", contentType = "subtabs") {
+                            SubFilterRow(
+                                options = LibrarySubTab.entries,
+                                selected = librarySubTab,
+                                labelOf = { it.label },
+                                onSelect = { librarySubTab = it }
+                            )
+                        }
+
+                        when (librarySubTab) {
+                            LibrarySubTab.QUOTES -> {
+                                items(allQuotes, key = { it.id }, contentType = { "quote" }) { quote ->
+                                    QuoteListCard(
+                                        quote = quote,
+                                        bookmarked = userState.isBookmarked(quote.id),
+                                        onBookmark = { store.toggleBookmark(quote.id) },
+                                        onClick = { selectedId = quote.id }
+                                    )
+                                }
                             }
-                        } else {
-                            items(MindsetCatalog.companionBooks, key = { it.id }, contentType = { "book" }) { book ->
-                                BookListCard(book = book, onClick = { selectedId = book.id })
+
+                            LibrarySubTab.BOOKS -> {
+                                items(MindsetCatalog.companionBooks, key = { it.id }, contentType = { "book" }) { book ->
+                                    BookListCard(book = book, onClick = { selectedId = book.id })
+                                }
+                            }
+
+                            LibrarySubTab.CHAPTERS -> {
+                                item(key = "chapters-caption", contentType = "heading") {
+                                    Text(
+                                        text = "Chapter notes · Atomic Habits",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.textMuted,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+                                }
+                                items(MindsetCatalog.atomicChapters, key = { it.id }, contentType = { "chapter" }) { ch ->
+                                    ChapterListCard(chapter = ch, onClick = { selectedId = ch.id })
+                                }
                             }
                         }
                     }
@@ -636,13 +569,13 @@ fun MindsetScreen(
         AnimatedVisibility(
             visible = activeSelection != null,
             enter = fadeIn(tween(220)) + scaleIn(
-                initialScale = 0.90f,
+                initialScale = 0.92f,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioLowBouncy,
                     stiffness = Spring.StiffnessMediumLow
                 )
             ),
-            exit = fadeOut(tween(170)) + scaleOut(targetScale = 0.94f)
+            exit = fadeOut(tween(170)) + scaleOut(targetScale = 0.95f)
         ) {
             activeSelection?.let { selection ->
                 Box(Modifier.fillMaxSize()) {
@@ -673,21 +606,115 @@ fun MindsetScreen(
 }
 
 @Composable
-private fun OriginFilterRow(
-    selected: OriginFilter,
-    onSelect: (OriginFilter) -> Unit
+private fun <T> MindsetSegmentedBar(
+    options: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(OriginFilter.entries, key = { it.name }) { filter ->
-            LiquidGlassPill(
-                selected = selected == filter,
-                onClick = { onSelect(filter) },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Text(filter.label, style = MaterialTheme.typography.labelSmall, color = palette.pureWhite)
+    val trackShape = RoundedCornerShape(50)
+    Surface(
+        shape = trackShape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, palette.glassSubtleBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(palette.glassSmokedFill, trackShape)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                val bgColor by animateColorAsState(
+                    targetValue = if (isSelected) palette.obsidian else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "segment bg"
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) palette.pureWhite else palette.textSecondary,
+                    animationSpec = tween(180),
+                    label = "segment text"
+                )
+                Surface(
+                    onClick = { onSelect(option) },
+                    shape = RoundedCornerShape(50),
+                    color = bgColor,
+                    border = if (isSelected) BorderStroke(1.dp, palette.accentRimBorder) else null,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = labelOf(option),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = textColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun <T> SubFilterRow(
+    options: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items(options, key = { labelOf(it) }) { option ->
+            MinimalFilterChip(
+                label = labelOf(option),
+                selected = option == selected,
+                onClick = { onSelect(option) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinimalFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = PebbleTheme.palette
+    val bg by animateColorAsState(
+        targetValue = if (selected) palette.pureWhite else Color.White.copy(alpha = 0.09f),
+        animationSpec = tween(160),
+        label = "chip bg"
+    )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = bg,
+        border = if (selected) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) palette.obsidian else palette.textSecondary,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+        )
     }
 }
 
@@ -697,15 +724,40 @@ private fun SearchEntryCard(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true, onClick = onClick) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                MindsetChipBadge(entry.tab.label, highlighted = true)
-                MindsetOriginBadge(entry.origin)
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true, onClick = onClick) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = entry.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val meta = listOf(entry.tab.label, entry.sourceLabel)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-            Text(entry.subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(entry.sourceLabel, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+            Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -722,89 +774,48 @@ private fun QuickToolsRow(onOpenTool: (String) -> Unit) {
     val palette = PebbleTheme.palette
     val tools = remember {
         listOf(
-            QuickToolCardSpec("re_03", "Intention Builder", "I will [X] at [Time] in [Place]", Icons.Default.Schedule),
-            QuickToolCardSpec("re_06", "2-Minute Timer", "Shrink habits & start now", Icons.Default.Bolt),
-            QuickToolCardSpec("re_04", "Habit Stacker", "After [Current], I will [New]", Icons.Default.Checklist),
-            QuickToolCardSpec("re_07", "Identity Vote", "Set your Identity Motto", Icons.Default.Person),
-            QuickToolCardSpec("re_01", "Habits Scorecard", "Audit daily +, -, = loops", Icons.Default.Edit),
-            QuickToolCardSpec("re_17", "Reframe Lab", "Swap 'have to' -> 'get to'", Icons.Default.AutoAwesome)
+            QuickToolCardSpec("re_06", "2-Min Timer", "Start tiny right now", Icons.Default.Bolt),
+            QuickToolCardSpec("re_04", "Habit Stack", "Anchor a new habit", Icons.Default.Checklist),
+            QuickToolCardSpec("re_03", "Intention", "Set time & place", Icons.Default.Schedule),
+            QuickToolCardSpec("re_01", "Scorecard", "Audit daily loops", Icons.Default.Edit),
+            QuickToolCardSpec("re_07", "Identity", "Define who you are", Icons.Default.Person),
+            QuickToolCardSpec("re_17", "Reframe", "Shift resistance", Icons.Default.AutoAwesome)
         )
     }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(tools, key = { it.exerciseId }) { tool ->
             LiquidGlassCard(
-                modifier = Modifier.width(196.dp),
-                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.width(152.dp),
+                shape = RoundedCornerShape(22.dp),
                 smoked = true,
                 onClick = { onOpenTool(tool.exerciseId) }
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = palette.obsidian,
-                        border = BorderStroke(1.dp, palette.accentRimBorder),
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(tool.icon, null, tint = palette.accentAmber, modifier = Modifier.size(18.dp))
-                        }
+                    Icon(
+                        imageVector = tool.icon,
+                        contentDescription = null,
+                        tint = palette.accentAmber,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = tool.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = tool.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Text(tool.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                    Text(tool.subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-        }
-    }
-}
-
-private data class MindsetDirectoryEntry(
-    val tab: MindsetTab,
-    val title: String,
-    val subtitle: String,
-    val count: Int,
-    val icon: ImageVector
-)
-
-private fun directorySections(): List<MindsetDirectoryEntry> = listOf(
-    MindsetDirectoryEntry(MindsetTab.QUOTES, "Famous Quotes & Reminders", "Core excerpts & original daily inspiration.", MindsetCatalog.quotes.size, Icons.Default.FormatQuote),
-    MindsetDirectoryEntry(MindsetTab.TIPS, "Tips & Tricks", "Step-by-step principles from 21 habit & focus books.", MindsetCatalog.principles.size, Icons.Default.Lightbulb),
-    MindsetDirectoryEntry(MindsetTab.REMINDERS, "Mindset Reminders", "Short situational nudges for morning, focus & comebacks.", MindsetCatalog.reminders.size, Icons.Default.Notifications),
-    MindsetDirectoryEntry(MindsetTab.CHALLENGES, "Daily Challenges", "Actionable 2–15 minute challenges you can check off.", MindsetCatalog.challenges.size, Icons.Default.Flag),
-    MindsetDirectoryEntry(MindsetTab.EXAMPLES, "Real-Life Examples", "True stories, experiments & PebbleShift case studies.", MindsetCatalog.examples.size, Icons.Default.Explore),
-    MindsetDirectoryEntry(MindsetTab.REFLECT, "Reflection Exercises", "Fillable labs, scorecards, timers & habit exporters.", MindsetCatalog.reflections.size, Icons.Default.Psychology),
-    MindsetDirectoryEntry(MindsetTab.LIBRARY, "Chapter & Book Library", "All 20 Atomic Habits chapters + 20 classic books.", MindsetCatalog.atomicChapters.size + MindsetCatalog.companionBooks.size, Icons.Default.MenuBook)
-)
-
-@Composable
-private fun DirectoryCard(
-    entry: MindsetDirectoryEntry,
-    onClick: () -> Unit
-) {
-    val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true, onClick = onClick) {
-        Row(
-            Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = palette.obsidian,
-                border = BorderStroke(1.dp, palette.accentRimBorder),
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(entry.icon, contentDescription = null, tint = palette.accentOrange, modifier = Modifier.size(22.dp))
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                    MindsetChipBadge("${entry.count}")
-                }
-                Text(entry.subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-            }
-            Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary)
         }
     }
 }

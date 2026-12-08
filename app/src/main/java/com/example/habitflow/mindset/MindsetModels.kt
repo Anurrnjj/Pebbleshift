@@ -48,11 +48,24 @@ data class MindsetSource(
     val chapter: String,
     val pageRef: String = ""
 ) {
-    fun displayLabel(): String = buildString {
-        append(book)
-        if (chapter.isNotBlank()) append(" · $chapter")
-        if (pageRef.isNotBlank()) append(" ($pageRef)")
+    /** Returns only the author for real quotes/books, or null for original reminders. */
+    fun shortAuthor(): String? =
+        if (origin == SourceOrigin.PEBBLESHIFT_ORIGINAL) null else author.takeIf { it.isNotBlank() }
+
+    /** Minimal credit ("Author, Book") for detail views where attribution is genuinely needed. */
+    fun quietCredit(): String? {
+        if (origin == SourceOrigin.PEBBLESHIFT_ORIGINAL) return null
+        val cleanAuthor = author.trim()
+        val cleanBook = book.trim()
+        return when {
+            cleanAuthor.isNotEmpty() && cleanBook.isNotEmpty() -> "$cleanAuthor · $cleanBook"
+            cleanAuthor.isNotEmpty() -> cleanAuthor
+            cleanBook.isNotEmpty() -> cleanBook
+            else -> null
+        }
     }
+
+    fun displayLabel(): String = quietCredit().orEmpty()
 }
 
 internal object MindsetSources {

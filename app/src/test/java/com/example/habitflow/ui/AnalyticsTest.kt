@@ -126,4 +126,25 @@ class AnalyticsTest {
         assertEquals("3", celebrations.single().badgeNumber)
         assertEquals(BadgeShape.HEXAGON, celebrations.single().shape)
     }
+
+    @Test fun statsComputeCompletionTimeDistributionAndWeekdayRates() {
+        val zone = ZoneOffset.UTC
+        val h = habit(id = 1, start = today.minusDays(6))
+        fun ts(day: LocalDate, hour: Int, minute: Int) =
+            day.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+
+        val entries = listOf(
+            HabitEntry(1, today.minusDays(2).toEpochDay(), 1, completedAt = ts(today.minusDays(2), 8, 0)),
+            HabitEntry(1, today.minusDays(1).toEpochDay(), 1, completedAt = ts(today.minusDays(1), 8, 30)),
+            HabitEntry(1, today.toEpochDay(), 1, completedAt = ts(today, 19, 0))
+        )
+        val stats = calculateStats(listOf(h), entries, today, zone)
+        assertEquals(2, stats.hourlyCompletions[8])
+        assertEquals(1, stats.hourlyCompletions[19])
+        assertEquals(listOf(2, 0, 1, 0), stats.timeOfDayCounts)
+        assertEquals(8, stats.peakHour)
+        assertNotNull(stats.avgCompletionMinute)
+        assertEquals(1f, stats.weekdayRates[today.dayOfWeek.value - 1], 0.001f)
+        assertNotNull(stats.bestWeekday)
+    }
 }

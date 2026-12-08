@@ -109,6 +109,7 @@ fun AppRoot(vm: HabitViewModel) {
     var showHabitCreator by remember { mutableStateOf(false) }
     var habitSessionId by remember { mutableIntStateOf(0) }
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
+    var habitInitialDate by remember { mutableStateOf<LocalDate?>(null) }
     var prefillHabit by remember { mutableStateOf<Habit?>(null) }
     var showTaskCreator by remember { mutableStateOf(false) }
     var taskSessionId by remember { mutableIntStateOf(0) }
@@ -116,6 +117,7 @@ fun AppRoot(vm: HabitViewModel) {
     var taskInitialDate by remember { mutableStateOf<LocalDate?>(null) }
     var prefillTaskTitle by remember { mutableStateOf<String?>(null) }
     var deleteHabitFromCreator by remember { mutableStateOf<Habit?>(null) }
+    var deleteTaskFromCreator by remember { mutableStateOf<Task?>(null) }
     val profileTransition = remember { MutableTransitionState(false) }.apply { targetState = showProfile }
     val habitTransition = remember { MutableTransitionState(false) }.apply { targetState = showHabitCreator }
     val taskTransition = remember { MutableTransitionState(false) }.apply { targetState = showTaskCreator }
@@ -207,14 +209,15 @@ fun AppRoot(vm: HabitViewModel) {
                     label = "root tab transition"
                 ) { currentTab ->
                     stateHolder.SaveableStateProvider(currentTab) {
-                        val openProfileSafe = { if (!showHabitCreator && !showTaskCreator) showProfile = true }
+                        val openProfileSafe = { if (!overlayBusy) showProfile = true }
                         when (currentTab) {
                             0 -> HabitsScreen(
                                 vm = vm,
                                 onOpenProfile = openProfileSafe,
-                                onOpenHabitCreator = {
+                                onOpenHabitCreator = { habitToEdit, initialDate ->
                                     if (!showProfile && !showTaskCreator) {
-                                        editingHabit = it
+                                        editingHabit = habitToEdit
+                                        habitInitialDate = initialDate
                                         prefillHabit = null
                                         habitSessionId++
                                         showHabitCreator = true
@@ -244,6 +247,7 @@ fun AppRoot(vm: HabitViewModel) {
                                 onCreateHabit = { draft ->
                                     if (!showProfile && !showTaskCreator) {
                                         editingHabit = null
+                                        habitInitialDate = null
                                         prefillHabit = draft
                                         habitSessionId++
                                         showHabitCreator = true
@@ -290,7 +294,9 @@ fun AppRoot(vm: HabitViewModel) {
                 key(habitSessionId) {
                     HabitCreatorScreen(
                         existing = editingHabit,
+                        initialDate = habitInitialDate,
                         prefill = prefillHabit,
+                        backHandlerEnabled = showHabitCreator,
                         onDismiss = { showHabitCreator = false },
                         onSave = { vm.saveHabit(it); showHabitCreator = false },
                         onDelete = { showHabitCreator = false; deleteHabitFromCreator = it }
@@ -310,8 +316,10 @@ fun AppRoot(vm: HabitViewModel) {
                         existing = editingTask,
                         initialDate = taskInitialDate,
                         prefillTitle = prefillTaskTitle,
+                        backHandlerEnabled = showTaskCreator,
                         onDismiss = { showTaskCreator = false },
-                        onSave = { vm.saveTask(it); showTaskCreator = false }
+                        onSave = { vm.saveTask(it); showTaskCreator = false },
+                        onDelete = { showTaskCreator = false; deleteTaskFromCreator = it }
                     )
                 }
             }
@@ -332,9 +340,18 @@ fun AppRoot(vm: HabitViewModel) {
         AlertDialog(
             onDismissRequest = { deleteHabitFromCreator = null },
             title = { Text("Delete habit?") },
-            text = { Text("${h.name} and its history will be permanently deleted.") },
+            text = { Text("${h.name.capitalizeFirst()} and its history will be permanently deleted.") },
             confirmButton = { TextButton(onClick = { vm.deleteHabit(h); deleteHabitFromCreator = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleteHabitFromCreator = null }) { Text("Cancel") } }
+        )
+    }
+    deleteTaskFromCreator?.let { t ->
+        AlertDialog(
+            onDismissRequest = { deleteTaskFromCreator = null },
+            title = { Text("Delete task?") },
+            text = { Text("${t.title.capitalizeFirst()} will be permanently deleted.") },
+            confirmButton = { TextButton(onClick = { vm.deleteTask(t); deleteTaskFromCreator = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleteTaskFromCreator = null }) { Text("Cancel") } }
         )
     }
 }
@@ -482,11 +499,32 @@ private fun CurvedBlackBottomBar(
     }
 }
 
+/** Generates a bounded date strip window so picking a distant calendar year never allocates thousands of items. */
+private fun buildDateStripWindow(
+    today: LocalDate,
+    selected: LocalDate,
+    pastDays: Long,
+    futureDays: Long,
+    maxSpanDays: Long = 120L
+): List<LocalDate> {
+    val defaultStart = today.minusDays(pastDays)
+    val defaultEnd = today.plusDays(futureDays)
+    val desiredStart = minOf(defaultStart, selected.minusDays(7))
+    val desiredEnd = maxOf(defaultEnd, selected.plusDays(14))
+    val (start, end) = if (ChronoUnit.DAYS.between(desiredStart, desiredEnd) > maxSpanDays) {
+        selected.minusDays(30) to selected.plusDays(30)
+    } else {
+        desiredStart to desiredEnd
+    }
+    val count = ChronoUnit.DAYS.between(start, end).toInt().coerceAtLeast(0)
+    return (0..count).map { start.plusDays(it.toLong()) }
+}
+
 @Composable
 fun HabitsScreen(
     vm: HabitViewModel,
     onOpenProfile: () -> Unit = {},
-    onOpenHabitCreator: (Habit?) -> Unit = {}
+    onOpenHabitCreator: (Habit?, LocalDate?) -> Unit = { _, _ -> }
 ) {
     val palette = PebbleTheme.palette
     val profile = rememberProfileIdentity()
@@ -537,16 +575,16 @@ fun HabitsScreen(
     }
     val streaks by vm.streaks.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val days = remember(today, selected) {
-        val start = minOf(today.minusDays(30), selected.minusDays(7))
-        val end = maxOf(today.plusDays(14), selected.plusDays(7))
-        val count = ChronoUnit.DAYS.between(start, end).toInt()
-        (0..count).map { start.plusDays(it.toLong()) }
+        buildDateStripWindow(today = today, selected = selected, pastDays = 30L, futureDays = 14L)
     }
     val dayListState = rememberLazyListState(
         initialFirstVisibleItemIndex = (days.indexOf(selected) - 2).coerceAtLeast(0)
     )
-    LaunchedEffect(selected, days) {
+    var scrollRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(selected, days, scrollRequest) {
         val idx = days.indexOf(selected)
         if (idx >= 0) dayListState.animateScrollToItem((idx - 2).coerceAtLeast(0))
     }
@@ -568,7 +606,11 @@ fun HabitsScreen(
                     ) {
                         LiquidGlassPill(
                             selected = false,
-                            onClick = { selected = today }
+                            onClick = {
+                                vm.refreshDate()
+                                selected = LocalDate.now()
+                                scrollRequest++
+                            }
                         ) {
                             Text(
                                 "Today",
@@ -686,7 +728,10 @@ fun HabitsScreen(
                     selected = selected,
                     today = today,
                     dayListState = dayListState,
-                    onSelectDate = { selected = it }
+                    onSelectDate = {
+                        vm.refreshDate()
+                        selected = it
+                    }
                 )
             }
 
@@ -742,6 +787,7 @@ fun HabitsScreen(
                 HabitCard(
                     h = h,
                     dayKey = selected.toEpochDay(),
+                    isToday = selected == today,
                     done = done,
                     future = selected.isAfter(today),
                     streak = streaks[h.id]?.current ?: 0,
@@ -756,17 +802,40 @@ fun HabitsScreen(
                             vm.refreshDate()
                         }
                     },
-                    onEdit = { onOpenHabitCreator(h) },
+                    onEdit = { onOpenHabitCreator(h, null) },
                     onHistory = { history = h },
-                    onArchive = { vm.saveHabit(h.copy(archived = true)) },
+                    onArchive = {
+                        vm.saveHabit(h.copy(archived = true))
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            if (snackbar.showSnackbar("Habit archived", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                                vm.saveHabit(h.copy(archived = false))
+                            }
+                        }
+                    },
                     onDelete = { delete = h }
                 )
             }
         }
 
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 18.dp, end = 88.dp, bottom = 24.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = RoundedCornerShape(50),
+                containerColor = palette.obsidian,
+                contentColor = palette.pureWhite,
+                actionColor = palette.accentOrange
+            )
+        }
+
         FloatingAddFab(
             contentDescription = "Add habit",
-            onClick = { onOpenHabitCreator(null) },
+            onClick = { onOpenHabitCreator(null, selected) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = 22.dp)
@@ -993,6 +1062,7 @@ private fun HabitMenuButton(
 fun HabitCard(
     h: Habit,
     dayKey: Long,
+    isToday: Boolean = true,
     done: Boolean,
     future: Boolean,
     streak: Int,
@@ -1033,7 +1103,10 @@ fun HabitCard(
     val cardShape = RoundedCornerShape(cornerRadius)
     val cardAlpha = if (future && !done) 0.84f else 1f
     val displayName = h.name.capitalizeFirst()
-    val identityText = h.identity.ifBlank { h.cue.ifBlank { "A better me" } }
+    val hasIdentity = h.identity.isNotBlank()
+    val hasCueOnly = !hasIdentity && h.cue.isNotBlank()
+    val highlightLabel = if (hasIdentity) "I WANT TO BECOME" else "WHEN & WHERE"
+    val highlightText = if (hasIdentity) h.identity.trim() else h.cue.trim()
     val reminderLabel = remember(h.reminderMinutes) {
         h.reminderMinutes?.let { LocalTime.of(it / 60, it % 60).format(habitTimeFormatter) }
     }
@@ -1134,7 +1207,7 @@ fun HabitCard(
                             )
                             if (done) {
                                 Text(
-                                    text = "Completed today · tap to undo",
+                                    text = if (isToday) "Completed today · tap to undo" else "Completed · tap to undo",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.accentAmber.copy(alpha = 0.92f)
                                 )
@@ -1163,44 +1236,46 @@ fun HabitCard(
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = Color.White.copy(alpha = if (done) 0.055f else 0.085f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = if (done) 0.10f else 0.15f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    if (hasIdentity || hasCueOnly) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color.White.copy(alpha = if (done) 0.055f else 0.085f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = if (done) 0.10f else 0.15f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .height(28.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        if (done) palette.doneGradient
-                                        else Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange))
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(28.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            if (done) palette.doneGradient
+                                            else Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange))
+                                        )
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = highlightLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.1.sp,
+                                        color = palette.accentAmber.copy(alpha = 0.90f)
                                     )
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = "I WANT TO BECOME",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.1.sp,
-                                    color = palette.accentAmber.copy(alpha = 0.90f)
-                                )
-                                Text(
-                                    text = identityText,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.textPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                    Text(
+                                        text = highlightText,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.textPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -1439,13 +1514,16 @@ fun TasksScreen(
     var showAllTasks by rememberSaveable { mutableStateOf(false) }
     var pickTaskDate by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
+    var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
     var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 "sound" -> soundEnabled = prefs.getBoolean("sound", true)
+                "haptics" -> hapticsEnabled = prefs.getBoolean("haptics", true)
                 "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
             }
         }
@@ -1465,13 +1543,35 @@ fun TasksScreen(
         soundId = soundPool.load(context, R.raw.task_complete, 1)
         onDispose { soundPool.setOnLoadCompleteListener(null); soundPool.release() }
     }
+    // Optimistic completion overrides prevent double-taps from re-playing sound or sending stale values.
+    val taskOverrides = remember { mutableStateMapOf<Long, Boolean>() }
+    LaunchedEffect(tasks) {
+        val byId = tasks.associateBy { it.id }
+        taskOverrides.toMap().forEach { (id, value) ->
+            val current = byId[id]
+            if (current == null || current.completed == value) taskOverrides.remove(id)
+        }
+    }
+    // Tracks per-task restore version so SwipeToDismissBox starts cleanly Settled after Undo.
+    val restoreVersions = remember { mutableStateMapOf<Long, Int>() }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(tasks, today) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(60_000L)
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val deleteTask: (Task) -> Unit = { task ->
+        taskOverrides.remove(task.id)
         vm.deleteTask(task)
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar("Task deleted", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) vm.saveTask(task)
+            if (snackbar.showSnackbar("Task deleted", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                restoreVersions[task.id] = (restoreVersions[task.id] ?: 0) + 1
+                vm.saveTask(task)
+            }
         }
     }
     val zone = remember { ZoneId.systemDefault() }
@@ -1481,16 +1581,21 @@ fun TasksScreen(
     val markedDates = remember(tasks, zone) {
         tasks.asSequence().filter { !it.completed }.mapNotNull { taskEffectiveDate(it, zone) }.toSet()
     }
+    val pastOpenTasks = remember(tasks, today, zone) {
+        tasks.mapNotNull { t ->
+            if (t.completed) null
+            else taskEffectiveDate(t, zone)?.takeIf { it.isBefore(today) }?.let { t to it }
+        }
+    }
+    val earliestPastOpenDate = remember(pastOpenTasks) { pastOpenTasks.minOfOrNull { it.second } }
     val days = remember(today, selected) {
-        val start = minOf(today.minusDays(7), selected.minusDays(7))
-        val end = maxOf(today.plusDays(60), selected.plusDays(14))
-        val count = ChronoUnit.DAYS.between(start, end).toInt()
-        (0..count).map { start.plusDays(it.toLong()) }
+        buildDateStripWindow(today = today, selected = selected, pastDays = 7L, futureDays = 60L)
     }
     val dayListState = rememberLazyListState(
         initialFirstVisibleItemIndex = (days.indexOf(selected) - 2).coerceAtLeast(0)
     )
-    LaunchedEffect(selected, days) {
+    var scrollRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(selected, showAllTasks, days, scrollRequest) {
         val idx = days.indexOf(selected)
         if (idx >= 0) dayListState.animateScrollToItem((idx - 2).coerceAtLeast(0))
     }
@@ -1509,7 +1614,7 @@ fun TasksScreen(
             zone = zone
         )
     }
-    val activeCount = remember(visibleTasks) { visibleTasks.count { !it.completed } }
+    val activeCount = visibleTasks.count { !(taskOverrides[it.id] ?: it.completed) }
     val doneCount = visibleTasks.size - activeCount
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         LazyColumn(
@@ -1528,8 +1633,10 @@ fun TasksScreen(
                             LiquidGlassPill(
                                 selected = false,
                                 onClick = {
-                                    selected = today
+                                    vm.refreshDate()
+                                    selected = LocalDate.now()
                                     showAllTasks = false
+                                    scrollRequest++
                                 }
                             ) {
                                 Text(
@@ -1554,7 +1661,7 @@ fun TasksScreen(
                             else -> "${selected.format(headerDateFormatter)} · $activeCount open · $doneCount done"
                         },
                         title = "To-do list",
-                        subtitle = if (profile.bio.isNotBlank()) "Becoming: ${profile.bio}" else "Every action is a vote for who you become."
+                        subtitle = profile.bio.trim().takeIf { it.isNotEmpty() }
                     )
                 }
             }
@@ -1568,6 +1675,7 @@ fun TasksScreen(
                     activeSelection = !showAllTasks,
                     markedDates = markedDates,
                     onSelectDate = {
+                        vm.refreshDate()
                         selected = it
                         showAllTasks = false
                     }
@@ -1580,20 +1688,43 @@ fun TasksScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    LiquidGlassPill(
-                        selected = showAllTasks,
-                        onClick = { showAllTasks = !showAllTasks },
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            if (showAllTasks) "All tasks ($allCurrentAndUpcomingCount)" else "All ($allCurrentAndUpcomingCount)",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.pureWhite
-                        )
+                        LiquidGlassPill(
+                            selected = showAllTasks,
+                            onClick = { showAllTasks = !showAllTasks },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                "All ($allCurrentAndUpcomingCount)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.pureWhite
+                            )
+                        }
+                        if (pastOpenTasks.isNotEmpty() && earliestPastOpenDate != null) {
+                            LiquidGlassPill(
+                                selected = !showAllTasks && selected.isBefore(today),
+                                onClick = {
+                                    selected = earliestPastOpenDate
+                                    showAllTasks = false
+                                    scrollRequest++
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    "${pastOpenTasks.size} earlier",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFFFB2B8)
+                                )
+                            }
+                        }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Compact view", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Compact", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
                         Switch(
                             checked = compactMode,
                             onCheckedChange = { compactMode = it; prefs.edit().putBoolean("compact_mode", it).apply() },
@@ -1619,18 +1750,35 @@ fun TasksScreen(
                 }
             }
 
-            items(visibleTasks, key = { "task-${it.id}" }, contentType = { "task" }) { task ->
+            items(
+                items = visibleTasks,
+                key = { "task-${it.id}-${restoreVersions[it.id] ?: 0}" },
+                contentType = { "task" }
+            ) { task ->
+                val isCompleted = taskOverrides[task.id] ?: task.completed
                 val dueDate = dueDateByTaskId[task.id]
-                val overdue = !task.completed && dueDate != null && dueDate.isBefore(today)
+                val effectiveDate = remember(task, zone) { taskEffectiveDate(task, zone) }
+                val overdue = !isCompleted && task.dueAt != null && task.dueAt < nowMillis
+                val scheduleLabel = remember(showAllTasks, task.dueAt, effectiveDate, today) {
+                    if (!showAllTasks || task.dueAt != null || effectiveDate == null) null
+                    else when (effectiveDate) {
+                        today -> "Today"
+                        today.plusDays(1) -> "Tomorrow"
+                        else -> effectiveDate.format(headerDateFormatter)
+                    }
+                }
                 TaskRow(
-                    task = task,
+                    task = task.copy(completed = isCompleted),
                     compact = compactMode,
                     overdue = overdue,
-                    identityMotto = profile.bio,
+                    nowMillis = nowMillis,
+                    scheduleLabel = scheduleLabel,
                     modifier = Modifier.animateItem(),
-                    onEdit = { onOpenTaskCreator(task, dueDate ?: selected) },
+                    onEdit = { onOpenTaskCreator(task, dueDate ?: effectiveDate ?: selected) },
                     onDelete = { deleteTask(task) }
                 ) { checked ->
+                    taskOverrides[task.id] = checked
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (checked && soundReady && soundEnabled) {
                         soundPool.play(soundId, 0.65f, 0.65f, 1, 0, 1f)
                     }
@@ -1722,18 +1870,21 @@ fun TaskRow(
     task: Task,
     compact: Boolean = false,
     overdue: Boolean = false,
-    identityMotto: String = "",
+    nowMillis: Long = System.currentTimeMillis(),
+    scheduleLabel: String? = null,
     modifier: Modifier = Modifier,
     onEdit: () -> Unit = {},
     onDelete: () -> Unit,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val palette = PebbleTheme.palette
-    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { it != SwipeToDismissBoxValue.Settled })
+    val dismiss = rememberSwipeToDismissBoxState(
+        confirmValueChange = { it == SwipeToDismissBoxValue.EndToStart }
+    )
     val currentOnDelete by rememberUpdatedState(onDelete)
     var deleteDispatched by remember(task.id) { mutableStateOf(false) }
     LaunchedEffect(task.id, dismiss.currentValue) {
-        if (!deleteDispatched && dismiss.currentValue != SwipeToDismissBoxValue.Settled) {
+        if (!deleteDispatched && dismiss.currentValue == SwipeToDismissBoxValue.EndToStart) {
             deleteDispatched = true
             currentOnDelete()
         }
@@ -1768,18 +1919,19 @@ fun TaskRow(
     SwipeToDismissBox(
         state = dismiss,
         modifier = modifier,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = true,
         backgroundContent = {
-            if (dismiss.dismissDirection != SwipeToDismissBoxValue.Settled) {
+            if (dismiss.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
                 Row(
                     Modifier
                         .fillMaxSize()
                         .background(Color(0xFF6B1016).copy(alpha = 0.88f), cardShape)
                         .padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Default.Delete, "Delete", tint = palette.pureWhite)
-                    Icon(Icons.Default.Delete, null, tint = palette.pureWhite)
                 }
             } else {
                 Box(Modifier.fillMaxSize())
@@ -1844,43 +1996,46 @@ fun TaskRow(
                             maxLines = if (compact) 1 else 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!compact && identityMotto.isNotBlank()) {
-                            Text(
-                                "I want to become $identityMotto",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.accentAmber.copy(alpha = 0.92f)
-                            )
-                        }
                         if (!compact) {
-                            task.dueAt?.let {
+                            val dueText = task.dueAt?.let {
                                 val formattedDue = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(taskDueFormatter)
+                                if (overdue) "Overdue · $formattedDue" else "Due $formattedDue"
+                            } ?: scheduleLabel
+                            if (dueText != null) {
                                 Text(
-                                    if (overdue) "Overdue · $formattedDue" else "Due $formattedDue",
+                                    text = dueText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (overdue) Color(0xFFFFA6AE) else palette.textSecondary
                                 )
                             }
+                            task.reminderAt?.let { remAt ->
+                                val isUpcoming = remAt > nowMillis && !task.completed
+                                val formattedRem = Instant.ofEpochMilli(remAt).atZone(ZoneId.systemDefault()).format(taskDueFormatter)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Notifications,
+                                        contentDescription = "Reminder",
+                                        tint = if (isUpcoming) palette.accentAmber else palette.textMuted,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = formattedRem,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isUpcoming) palette.accentAmber else palette.textMuted
+                                    )
+                                }
+                            }
                         }
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (!compact && task.reminderAt != null) {
-                            Icon(
-                                Icons.Default.Notifications,
-                                "Reminder set",
-                                Modifier.size(18.dp),
-                                tint = palette.textSecondary
-                            )
-                        }
-                        TaskMenuButton(
-                            taskTitle = displayTitle,
-                            compact = compact,
-                            onEdit = onEdit,
-                            onDelete = onDelete
-                        )
-                    }
+                    TaskMenuButton(
+                        taskTitle = displayTitle,
+                        compact = compact,
+                        onEdit = onEdit,
+                        onDelete = onDelete
+                    )
                 }
             }
         }
@@ -1980,543 +2135,407 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
     val today by vm.today.collectAsStateWithLifecycle()
     val active = remember(habits) { habits.filterNot { it.archived } }
     val lookup = remember(entries) { entries.associate { (it.habitId to it.epochDay) to it.status } }
-    val shortDayFormatter = remember { DateTimeFormatter.ofPattern("E") }
-    val blockDateFormatter = remember { DateTimeFormatter.ofPattern("M/d") }
 
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item(key = "title", contentType = "title") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TabTopBar(profile = profile, onOpenProfile = onOpenProfile)
-                ScreenHeading(
-                    eyebrow = "Your analytics",
-                    title = "Progress",
-                    subtitle = "Habits lead your identity. Track your consistency first, plus daily to-do follow-through."
-                )
-            }
-        }
-
-        item(key = "segmented-tab", contentType = "tabs") {
-            val containerShape = RoundedCornerShape(50)
-            Surface(
-                shape = containerShape,
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, palette.glassBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                BoxWithConstraints(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(palette.glassFill, containerShape)
-                        .padding(4.dp)
-                ) {
-                    val pillWidth = maxWidth / 2
-                    val pillOffset by animateDpAsState(
-                        targetValue = pillWidth * subTab,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
-                        label = "stats subtab glide"
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = palette.obsidian,
-                        border = BorderStroke(1.dp, palette.accentRimBorder),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .offset(x = pillOffset)
-                            .width(pillWidth)
-                            .height(46.dp)
-                    ) {}
-                    Row(Modifier.fillMaxWidth()) {
-                        listOf("Progress", "Achievements").forEachIndexed { index, label ->
-                            val selected = subTab == index
-                            val textColor by animateColorAsState(
-                                targetValue = if (selected) palette.pureWhite else palette.textSecondary,
-                                animationSpec = tween(200),
-                                label = "subtab text"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable { subTab = index },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = textColor,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
+        LazyColumn(
+            Modifier.fillMaxSize().statusBarsPadding(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "title", contentType = "title") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TabTopBar(profile = profile, onOpenProfile = onOpenProfile)
+                    ScreenHeading(
+                        eyebrow = "Overview",
+                        title = "Progress",
+                        subtitle = if (active.isNotEmpty()) {
+                            "${stats.percent}% consistency · ${stats.completed} completions"
+                        } else {
+                            "Track your consistency and rhythm."
                         }
-                    }
+                    )
                 }
             }
-        }
 
-        if (subTab == 1) {
-            item(key = "achievements-header", contentType = "heading") {
-                Row(
-                    Modifier.fillMaxWidth().animateItem(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            item(key = "segmented-tab", contentType = "tabs") {
+                val containerShape = RoundedCornerShape(50)
+                Surface(
+                    shape = containerShape,
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, palette.glassSubtleBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        SectionLabel("Habit badges", color = palette.accentAmber)
-                        Text("Achievements", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = palette.pureWhite
+                    BoxWithConstraints(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(palette.glassSmokedFill, containerShape)
+                            .padding(4.dp)
                     ) {
-                        Text(
-                            "$unlocked / $totalAchievements",
-                            color = palette.obsidian,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        val pillWidth = maxWidth / 2
+                        val pillOffset by animateDpAsState(
+                            targetValue = pillWidth * subTab,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+                            label = "stats subtab glide"
                         )
-                    }
-                }
-            }
-            if (habitAchievements.isEmpty()) {
-                item(key = "habit-achievements-empty", contentType = "empty") {
-                    Box(Modifier.animateItem()) {
-                        EmptyState(
-                            "No habit badges yet",
-                            "Add an active habit to start collecting repetition hexagons and streak flame badges.",
-                            "✦"
-                        )
-                    }
-                }
-            } else {
-                items(habitAchievements, key = { "habit-ach-${it.habit.id}" }, contentType = { "habit-achievement" }) { group ->
-                    HabitAchievementShowcaseCard(
-                        group = group,
-                        modifier = Modifier.animateItem(),
-                        onShare = {
-                            val unlockedBadges = group.badges.count { it.unlocked }
-                            shareAchievementText(
-                                context,
-                                "${group.habit.name}: ${group.totalRepetitions} repetitions & $unlockedBadges badges unlocked on Pebbleshift!"
-                            )
-                        },
-                        onViewAll = { selectedAchievementGroupId = group.habit.id }
-                    )
-                }
-            }
-            item(key = "milestones-header", contentType = "heading") {
-                Column(
-                    Modifier.padding(top = 6.dp).animateItem(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    SectionLabel("Overall milestones", color = palette.accentAmber)
-                    Text("Journey Milestones", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                }
-            }
-            item(key = "milestones-note", contentType = "heading") {
-                Text(
-                    "Calculated from active habits and retained history. Badges unlock as you build repetitions and streaks.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                    modifier = Modifier.animateItem()
-                )
-            }
-            items(milestones, key = { "milestone-${it.id}" }, contentType = { "milestone" }) { milestone ->
-                MilestoneCard(milestone, modifier = Modifier.animateItem())
-            }
-        } else if (active.isEmpty() && taskStats.totalTasks == 0) {
-            item(key = "empty", contentType = "empty") {
-                Box(Modifier.animateItem()) {
-                    EmptyState("Your story starts here", "Add a habit or to-do task to see your votes, trends, and milestones.", "✦")
-                }
-            }
-        } else {
-            item(key = "habits-section-header", contentType = "heading") {
-                Row(
-                    Modifier.fillMaxWidth().animateItem(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        SectionLabel("Primary focus", color = palette.accentAmber)
-                        Text("Habits", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = palette.obsidian,
-                        border = BorderStroke(1.dp, palette.accentRimBorder)
-                    ) {
-                        Text(
-                            if (active.isEmpty()) "0 active" else "${stats.todayCompleted}/${stats.todayTotal} today",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.accentAmber,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-            }
-
-            if (active.isEmpty()) {
-                item(key = "habits-empty", contentType = "empty") {
-                    Box(Modifier.animateItem()) {
-                        EmptyState(
-                            "Build your first habit",
-                            "Habits are your primary progress engine. Add one on the Habits tab to track streaks and heatmaps.",
-                            "✦"
-                        )
-                    }
-                }
-            } else {
-                item(key = "repetitions-hero", contentType = "hero") {
-                    val voteWord = if (stats.completed == 1) "vote" else "votes"
-                    val voteText = "${stats.completed} $voteWord"
-                    val dotColors = remember(palette) {
-                        listOf(palette.accentOrange, palette.accentAmber, Color(0xFF5AD47A), Color(0xFF60A5FA))
-                    }
-                    val todayRatio = if (stats.todayTotal == 0) 0f else stats.todayCompleted.toFloat() / stats.todayTotal
-                    val animatedTodayRatio by animateFloatAsState(
-                        targetValue = todayRatio.coerceIn(0f, 1f),
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-                        label = "progress hero today ring"
-                    )
-                    val overallRatio by animateFloatAsState(
-                        targetValue = (stats.percent / 100f).coerceIn(0f, 1f),
-                        animationSpec = tween(420, easing = FastOutSlowInEasing),
-                        label = "progress hero overall bar"
-                    )
-                    Box(Modifier.animateItem()) {
-                        StackedGlassDeck {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Habit identity votes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                                Surface(
-                                    onClick = {
-                                        val shareIntent = Intent(Intent.ACTION_SEND)
-                                            .setType("text/plain")
-                                            .putExtra(Intent.EXTRA_TEXT, "I've cast $voteText towards becoming a better me on PebbleShift!")
-                                        try { context.startActivity(Intent.createChooser(shareIntent, "Share progress")) } catch (_: Exception) {}
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    color = palette.obsidian,
-                                    border = BorderStroke(1.dp, palette.accentRimBorder)
-                                ) {
-                                    Row(
-                                        Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text("Share", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.pureWhite)
-                                        Icon(Icons.Default.Share, contentDescription = "Share progress", tint = palette.pureWhite, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("${stats.completed}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                                    Text(
-                                        buildAnnotatedString {
-                                            append("Cast ")
-                                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline, color = palette.accentAmber)) {
-                                                append(voteText)
-                                            }
-                                            append(" for who you are becoming.")
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        lineHeight = 22.sp,
-                                        color = palette.textSecondary
-                                    )
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = palette.obsidian,
-                                    border = BorderStroke(1.dp, palette.accentRimBorder),
-                                    modifier = Modifier.size(72.dp)
-                                ) {
-                                    Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(
-                                            progress = { animatedTodayRatio },
-                                            modifier = Modifier.fillMaxSize(),
-                                            strokeWidth = 5.dp,
-                                            strokeCap = StrokeCap.Round,
-                                            color = palette.accentOrange,
-                                            trackColor = Color.White.copy(alpha = 0.14f)
-                                        )
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text(
-                                                "${(animatedTodayRatio * 100).roundToInt()}%",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = palette.pureWhite
-                                            )
-                                            Text(
-                                                "today",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontSize = 9.sp,
-                                                color = palette.textMuted
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Overall habit rate", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                                    Text("${stats.percent}%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = palette.accentAmber)
-                                }
-                                LinearProgressIndicator(
-                                    progress = { overallRatio },
-                                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
-                                    color = palette.accentOrange,
-                                    trackColor = Color.White.copy(alpha = 0.14f),
-                                    strokeCap = StrokeCap.Round
-                                )
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                active.forEachIndexed { idx, h ->
-                                    val (count, pct) = stats.perHabit[h.id] ?: (0 to 0)
-                                    val streakVal = streaks[h.id]?.current ?: 0
-                                    val dotColor = dotColors[idx % dotColors.size]
-                                    Surface(
-                                        shape = RoundedCornerShape(20.dp),
-                                        color = Color.White.copy(alpha = 0.08f),
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                Box(Modifier.size(9.dp).background(dotColor, CircleShape))
-                                                Text(
-                                                    "${h.emoji} ${h.name.capitalizeFirst()}",
-                                                    Modifier.weight(1f),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = palette.textPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (streakVal > 0) {
-                                                    Text("⚡${streakVal}d", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = palette.accentAmber)
-                                                }
-                                                Text("$pct%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = palette.pureWhite)
-                                                Text("($count)", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                                            }
-                                            LinearProgressIndicator(
-                                                progress = { (pct / 100f).coerceIn(0f, 1f) },
-                                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
-                                                color = dotColor,
-                                                trackColor = Color.White.copy(alpha = 0.10f),
-                                                strokeCap = StrokeCap.Round
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item(key = "overview", contentType = "overview") {
-                    Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatCard(
-                                label = "Habit rate",
-                                value = "${stats.percent}%",
-                                subtitle = "${stats.completed} total votes",
-                                progress = stats.percent / 100f,
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatCard(
-                                label = "Today's habits",
-                                value = "${stats.todayCompleted}/${stats.todayTotal}",
-                                subtitle = if (stats.todayTotal == 0) "Rest day" else "${stats.todayCompleted * 100 / stats.todayTotal}% done",
-                                progress = if (stats.todayTotal == 0) 0f else stats.todayCompleted.toFloat() / stats.todayTotal,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatCard(
-                                label = "Current streak",
-                                value = "${stats.current}d",
-                                subtitle = "Best active run",
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatCard(
-                                label = "Best streak",
-                                value = "${stats.best}d",
-                                subtitle = "All-time peak",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = palette.obsidian,
-                            border = BorderStroke(1.dp, palette.accentRimBorder)
-                        ) {
-                            Text(
-                                if (stats.neverMissTwice) "✦ Never miss twice: on track" else "✦ Two scheduled days missed — a fresh start is one check away",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.pureWhite,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                            border = BorderStroke(1.dp, palette.accentRimBorder),
+                            modifier = Modifier
+                                .offset(x = pillOffset)
+                                .width(pillWidth)
+                                .height(40.dp)
+                        ) {}
+                        Row(Modifier.fillMaxWidth()) {
+                            listOf("Progress", "Achievements").forEachIndexed { index, label ->
+                                val selected = subTab == index
+                                val textColor by animateColorAsState(
+                                    targetValue = if (selected) palette.pureWhite else palette.textSecondary,
+                                    animationSpec = tween(180),
+                                    label = "subtab text"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { subTab = index },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = textColor,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (subTab == 1) {
+                item(key = "achievements-summary", contentType = "summary") {
+                    val ratio = if (totalAchievements == 0) 0f else unlocked.toFloat() / totalAchievements
+                    val animatedRatio by animateFloatAsState(
+                        targetValue = ratio.coerceIn(0f, 1f),
+                        animationSpec = tween(420, easing = FastOutSlowInEasing),
+                        label = "achievements ratio"
+                    )
+                    LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(22.dp), smoked = true) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Unlocked",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = "$unlocked / $totalAchievements",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.accentAmber
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { animatedRatio },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                                color = palette.accentOrange,
+                                trackColor = Color.White.copy(alpha = 0.12f),
+                                strokeCap = StrokeCap.Round
                             )
                         }
                     }
                 }
 
-                item(key = "chart", contentType = "chart") {
-                    LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(28.dp), smoked = true) {
-                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Habit completion trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LiquidGlassPill(selected = !monthly, onClick = { monthly = false }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                                        Text("7d", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
-                                    }
-                                    LiquidGlassPill(selected = monthly, onClick = { monthly = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                                        Text("30d", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
-                                    }
-                                }
-                            }
-                            Text(
-                                if (monthly) "Six consecutive 5-day blocks through today" else "Last 7 days · oldest to today",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary
+                if (habitAchievements.isEmpty()) {
+                    item(key = "habit-achievements-empty", contentType = "empty") {
+                        Box(Modifier.animateItem()) {
+                            EmptyState(
+                                "No badges yet",
+                                "Add an active habit to start earning repetition and streak badges.",
+                                "✦"
                             )
-                            val values = if (monthly) stats.monthly else stats.weekly
-                            val labels = remember(monthly, today) {
-                                if (monthly) {
-                                    (5 downTo 0).map { today.minusDays((it * 5).toLong()).format(blockDateFormatter) }
-                                } else {
-                                    (6 downTo 0).map { today.minusDays(it.toLong()).format(shortDayFormatter).take(1) }
+                        }
+                    }
+                } else {
+                    item(key = "habit-badges-label", contentType = "heading") {
+                        SectionLabel("Habit badges", color = palette.textSecondary)
+                    }
+                    items(habitAchievements, key = { "habit-ach-${it.habit.id}" }, contentType = { "habit-achievement" }) { group ->
+                        HabitAchievementShowcaseCard(
+                            group = group,
+                            modifier = Modifier.animateItem(),
+                            onShare = {
+                                val unlockedBadges = group.badges.count { it.unlocked }
+                                shareAchievementText(
+                                    context,
+                                    "${group.habit.name}: ${group.totalRepetitions} completions & $unlockedBadges badges unlocked on PebbleShift!"
+                                )
+                            },
+                            onViewAll = { selectedAchievementGroupId = group.habit.id }
+                        )
+                    }
+                }
+
+                item(key = "milestones-header", contentType = "heading") {
+                    Box(Modifier.padding(top = 6.dp).animateItem()) {
+                        SectionLabel("Milestones", color = palette.textSecondary)
+                    }
+                }
+                items(milestones, key = { "milestone-${it.id}" }, contentType = { "milestone" }) { milestone ->
+                    MilestoneCard(milestone, modifier = Modifier.animateItem())
+                }
+            } else if (active.isEmpty() && taskStats.totalTasks == 0) {
+                item(key = "empty", contentType = "empty") {
+                    Box(Modifier.animateItem()) {
+                        EmptyState("No activity yet", "Add a habit or to-do task to see your trends and peak hours.", "✦")
+                    }
+                }
+            } else {
+                if (active.isEmpty()) {
+                    item(key = "habits-empty", contentType = "empty") {
+                        Box(Modifier.animateItem()) {
+                            EmptyState(
+                                "No active habits",
+                                "Add a habit to track consistency trends, peak hours, and streaks.",
+                                "✦"
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "summary-hero", contentType = "hero") {
+                        val todayRatio = if (stats.todayTotal == 0) 0f else stats.todayCompleted.toFloat() / stats.todayTotal
+                        val animatedTodayRatio by animateFloatAsState(
+                            targetValue = todayRatio.coerceIn(0f, 1f),
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            label = "progress hero today ring"
+                        )
+                        LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(26.dp), smoked = true) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            SectionLabel("Total completions", color = palette.accentAmber)
+                                            LiquidGlassIconCircle(
+                                                icon = Icons.Default.Share,
+                                                contentDescription = "Share progress",
+                                                size = 28.dp,
+                                                iconSize = 14.dp,
+                                                onClick = {
+                                                    val shareIntent = Intent(Intent.ACTION_SEND)
+                                                        .setType("text/plain")
+                                                        .putExtra(Intent.EXTRA_TEXT, "I've completed ${stats.completed} habits (${stats.percent}% consistency) on PebbleShift!")
+                                                    try { context.startActivity(Intent.createChooser(shareIntent, "Share progress")) } catch (_: Exception) {}
+                                                }
+                                            )
+                                        }
+                                        Text(
+                                            text = "${stats.completed}",
+                                            style = MaterialTheme.typography.displaySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = "${stats.percent}% overall consistency",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textSecondary
+                                        )
+                                    }
+
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.obsidian,
+                                        border = BorderStroke(1.dp, palette.accentRimBorder),
+                                        modifier = Modifier.size(68.dp)
+                                    ) {
+                                        Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(
+                                                progress = { animatedTodayRatio },
+                                                modifier = Modifier.fillMaxSize(),
+                                                strokeWidth = 4.5.dp,
+                                                strokeCap = StrokeCap.Round,
+                                                color = palette.accentOrange,
+                                                trackColor = Color.White.copy(alpha = 0.14f)
+                                            )
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text(
+                                                    "${(animatedTodayRatio * 100).roundToInt()}%",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.pureWhite
+                                                )
+                                                Text(
+                                                    "today",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.sp,
+                                                    color = palette.textMuted
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    ProgressInlineStat("Current", "${stats.current}d", Modifier.weight(1f))
+                                    ProgressInlineStat("Best", "${stats.best}d", Modifier.weight(1f))
+                                    ProgressInlineStat(
+                                        "Today",
+                                        if (stats.todayTotal == 0) "Rest" else "${stats.todayCompleted}/${stats.todayTotal}",
+                                        Modifier.weight(1f)
+                                    )
                                 }
                             }
-                            BarChart(values)
-                            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                                values.forEachIndexed { idx, value ->
-                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        }
+                    }
+
+                    item(key = "trend-chart", contentType = "chart") {
+                        ConsistencyTrendCard(
+                            values = if (monthly) stats.monthly else stats.weekly,
+                            monthly = monthly,
+                            today = today,
+                            onToggleMonthly = { monthly = it },
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+
+                    item(key = "completion-time-chart", contentType = "chart") {
+                        CompletionTimeCard(
+                            hourlyCompletions = stats.hourlyCompletions,
+                            timeOfDayCounts = stats.timeOfDayCounts,
+                            peakHour = stats.peakHour,
+                            avgCompletionMinute = stats.avgCompletionMinute,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+
+                    item(key = "weekday-rhythm-chart", contentType = "chart") {
+                        WeekdayRhythmCard(
+                            weekdayRates = stats.weekdayRates,
+                            bestWeekday = stats.bestWeekday,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+
+                    item(key = "breakdown", contentType = "heading") {
+                        Box(Modifier.padding(top = 6.dp).animateItem()) {
+                            SectionLabel("Habit heatmaps · 30 days", color = palette.textSecondary)
+                        }
+                    }
+
+                    items(active, key = { "stat-${it.id}" }, contentType = { "breakdown" }) { h ->
+                        val data = stats.perHabit[h.id] ?: (0 to 0)
+                        val streakVal = streaks[h.id]?.current ?: 0
+                        LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(24.dp), smoked = true) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
-                                            "${(value * 100).roundToInt()}%",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = "${h.emoji} ${h.name.capitalizeFirst()}",
+                                            style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = palette.textPrimary,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            labels.getOrElse(idx) { "" },
+                                            text = "${data.second}% · ${data.first} done",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted,
-                                            maxLines = 1
+                                            color = palette.textMuted
                                         )
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item(key = "breakdown", contentType = "heading") {
-                    Text("Habit heatmaps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary, modifier = Modifier.animateItem())
-                }
-
-                items(active, key = { "stat-${it.id}" }, contentType = { "breakdown" }) { h ->
-                    val data = stats.perHabit[h.id] ?: (0 to 0)
-                    val streakVal = streaks[h.id]?.current ?: 0
-                    LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(30.dp), smoked = true) {
-                        Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${h.emoji}  ${h.name.capitalizeFirst()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                                    Text("${data.second}% rate · ${data.first} completions", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                                }
-                                if (streakVal > 0) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = palette.obsidian,
-                                        border = BorderStroke(1.dp, palette.accentRimBorder)
-                                    ) {
+                                    if (streakVal > 0) {
                                         Text(
-                                            "⚡ ${streakVal}d",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = "⚡ ${streakVal}d",
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = palette.accentAmber,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            color = palette.accentAmber
                                         )
                                     }
                                 }
+                                Heatmap(h, lookup, today, onGlass = true)
                             }
-                            Spacer(Modifier.height(12.dp))
-                            Text("Last 30 days", style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
-                            Spacer(Modifier.height(6.dp))
-                            Heatmap(h, lookup, today, onGlass = true)
+                        }
+                    }
+                }
+
+                if (taskStats.totalTasks > 0) {
+                    item(key = "todo-section-header", contentType = "heading") {
+                        Box(Modifier.padding(top = 6.dp).animateItem()) {
+                            SectionLabel("To-Do", color = palette.textSecondary)
+                        }
+                    }
+                    item(key = "todo-metrics-cards", contentType = "todo-metrics") {
+                        Box(Modifier.animateItem()) {
+                            TodoMetricsSection(taskStats = taskStats, today = today)
                         }
                     }
                 }
             }
+        }
 
-            item(key = "todo-section-header", contentType = "heading") {
-                Column(
-                    Modifier.padding(top = 6.dp).animateItem(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    SectionLabel("To-Do metrics", color = palette.accentAmber)
-                    Text("To-do follow-through", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                }
-            }
-
-            item(key = "todo-metrics-cards", contentType = "todo-metrics") {
-                Box(Modifier.animateItem()) {
-                    TodoMetricsSection(taskStats = taskStats, today = today)
-                }
+        AnimatedVisibility(
+            visible = selectedAchievementGroup != null,
+            enter = fadeIn() + slideInVertically { it / 10 },
+            exit = fadeOut() + slideOutVertically { it / 10 }
+        ) {
+            selectedAchievementGroup?.let { group ->
+                HabitBadgesDetailSheet(
+                    group = group,
+                    onShare = {
+                        val unlockedBadges = group.badges.count { it.unlocked }
+                        shareAchievementText(
+                            context,
+                            "${group.habit.name}: ${group.totalRepetitions} completions & $unlockedBadges badges unlocked on PebbleShift!"
+                        )
+                    },
+                    onDismiss = { selectedAchievementGroupId = null }
+                )
             }
         }
     }
+}
 
-    AnimatedVisibility(
-        visible = selectedAchievementGroup != null,
-        enter = fadeIn() + slideInVertically { it / 10 },
-        exit = fadeOut() + slideOutVertically { it / 10 }
-    ) {
-        selectedAchievementGroup?.let { group ->
-            HabitBadgesDetailSheet(
-                group = group,
-                onShare = {
-                    val unlockedBadges = group.badges.count { it.unlocked }
-                    shareAchievementText(
-                        context,
-                        "${group.habit.name}: ${group.totalRepetitions} repetitions & $unlockedBadges badges unlocked on Pebbleshift!"
-                    )
-                },
-                onDismiss = { selectedAchievementGroupId = null }
-            )
-        }
-    }
+@Composable
+private fun ProgressInlineStat(label: String, value: String, modifier: Modifier = Modifier) {
+    val palette = PebbleTheme.palette
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = palette.pureWhite
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted
+        )
     }
 }
 
@@ -2529,64 +2548,53 @@ fun MilestoneCard(milestone: Achievement, modifier: Modifier = Modifier) {
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "milestone progress"
     )
-    val shape = RoundedCornerShape(28.dp)
-    if (milestone.unlocked) {
-        Surface(
-            shape = shape,
-            color = palette.obsidian,
-            border = BorderStroke(1.dp, palette.accentRimBorder),
-            shadowElevation = 4.dp,
-            modifier = modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("✦", color = palette.accentAmber, fontSize = 22.sp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(milestone.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.pureWhite)
-                        Text(milestone.description, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Surface(shape = RoundedCornerShape(50), color = palette.pureWhite) {
-                        Text(
-                            "Earned",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.obsidian,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
+    val shape = RoundedCornerShape(22.dp)
+    LiquidGlassCard(
+        modifier = modifier,
+        shape = shape,
+        smoked = true,
+        borderBrush = if (milestone.unlocked) palette.accentRimBorder else palette.glassSubtleBorder
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = if (milestone.unlocked) Icons.Default.CheckCircle else Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = if (milestone.unlocked) palette.accentAmber else palette.textMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = milestone.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = milestone.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
                 }
-                LinearProgressIndicator(
-                    progress = { animatedRatio },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
-                    color = palette.accentOrange,
-                    trackColor = Color.White.copy(alpha = 0.14f)
+                Text(
+                    text = if (milestone.unlocked) "Earned" else "$progress/${milestone.target}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (milestone.unlocked) palette.accentAmber else palette.textMuted
                 )
             }
-        }
-    } else {
-        LiquidGlassCard(modifier = modifier, shape = shape, smoked = true) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("○", color = palette.textSecondary, fontSize = 22.sp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(milestone.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                        Text(milestone.description, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text("$progress/${milestone.target}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = palette.accentAmber)
-                }
+            if (!milestone.unlocked) {
                 LinearProgressIndicator(
                     progress = { animatedRatio },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
                     color = palette.accentOrange,
-                    trackColor = Color.White.copy(alpha = 0.16f)
+                    trackColor = Color.White.copy(alpha = 0.12f),
+                    strokeCap = StrokeCap.Round
                 )
-                if (milestone.id == "week") {
-                    Text("Requires at least 7 days of habit history.", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
-                }
             }
         }
     }
@@ -2640,37 +2648,6 @@ fun StatCard(
 @Composable
 private fun TodoMetricsSection(taskStats: TaskStats, today: LocalDate) {
     val palette = PebbleTheme.palette
-    if (taskStats.totalTasks == 0) {
-        LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true) {
-            Row(
-                Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = palette.obsidian,
-                    border = BorderStroke(1.dp, palette.glassSubtleBorder),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.CheckCircle, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("No to-do tasks yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                    Text("Tasks you add and finish on the To-Do tab will show daily follow-through here.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                }
-            }
-        }
-        return
-    }
-
-    val todayRatio by animateFloatAsState(
-        targetValue = (taskStats.todayPercent / 100f).coerceIn(0f, 1f),
-        animationSpec = tween(380, easing = FastOutSlowInEasing),
-        label = "todo today ratio"
-    )
     val dayInitialFormatter = remember { DateTimeFormatter.ofPattern("E") }
     val dayLabels = remember(today) {
         (6 downTo 0).map { today.minusDays(it.toLong()).format(dayInitialFormatter).take(1) }
@@ -2679,112 +2656,84 @@ private fun TodoMetricsSection(taskStats: TaskStats, today: LocalDate) {
         (taskStats.weeklyCompleted.maxOrNull() ?: 0).coerceAtLeast(1)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Today's to-do", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                        Text(
-                            if (taskStats.todayTotal == 0) "Nothing scheduled for today" else "${taskStats.todayCompleted} of ${taskStats.todayTotal} finished",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = palette.obsidian,
-                        border = BorderStroke(1.dp, palette.accentRimBorder)
-                    ) {
-                        Text(
-                            "${taskStats.todayPercent}%",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.accentAmber,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-                LinearProgressIndicator(
-                    progress = { todayRatio },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
-                    color = palette.accentAmber,
-                    trackColor = Color.White.copy(alpha = 0.14f),
-                    strokeCap = StrokeCap.Round
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TodoMiniMetricTile("Upcoming", "${taskStats.upcomingOpen}", "planned open", Modifier.weight(1f))
-                    TodoMiniMetricTile("All-time", "${taskStats.totalCompleted}", "tasks done", Modifier.weight(1f))
-                    TodoMiniMetricTile("Follow-through", "${taskStats.overallPercent}%", "${taskStats.totalTasks} total", Modifier.weight(1f))
-                }
-            }
-        }
-
-        LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("7-day tasks finished", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Tasks completed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                     Text(
-                        "${taskStats.weeklyCompleted.sum()} this week",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.accentAmber
+                        "${taskStats.weeklyCompleted.sum()} this week · ${taskStats.overallPercent}% overall",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(92.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    taskStats.weeklyCompleted.forEachIndexed { idx, count ->
-                        val ratio = count.toFloat() / maxWeekly
-                        Column(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom
+                Text(
+                    "${taskStats.todayCompleted}/${taskStats.todayTotal} today",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.accentAmber
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().height(84.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                taskStats.weeklyCompleted.forEachIndexed { idx, count ->
+                    val ratio = count.toFloat() / maxWeekly
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        Text(
+                            "$count",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal,
+                            color = if (count > 0) palette.pureWhite else palette.textMuted
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.52f)
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.08f)),
+                            contentAlignment = Alignment.BottomCenter
                         ) {
-                            Text(
-                                "$count",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal,
-                                color = if (count > 0) palette.pureWhite else palette.textMuted
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.55f)
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White.copy(alpha = 0.10f)),
-                                contentAlignment = Alignment.BottomCenter
-                            ) {
-                                if (count > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .fillMaxHeight(ratio.coerceIn(0.18f, 1f))
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange)))
-                                    )
-                                }
+                            if (count > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .fillMaxHeight(ratio.coerceIn(0.16f, 1f))
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange)))
+                                )
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                dayLabels.getOrElse(idx) { "" },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (idx == taskStats.weeklyCompleted.lastIndex) palette.accentAmber else palette.textMuted
-                            )
                         }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            dayLabels.getOrElse(idx) { "" },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = if (idx == taskStats.weeklyCompleted.lastIndex) palette.accentAmber else palette.textMuted
+                        )
                     }
                 }
+            }
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+            Row(Modifier.fillMaxWidth()) {
+                ProgressInlineStat("Upcoming", "${taskStats.upcomingOpen}", Modifier.weight(1f))
+                ProgressInlineStat("Done", "${taskStats.totalCompleted}", Modifier.weight(1f))
+                ProgressInlineStat("Rate", "${taskStats.overallPercent}%", Modifier.weight(1f))
             }
         }
     }
@@ -2879,8 +2828,11 @@ fun Heatmap(habit: Habit, lookup: Map<Pair<Long, Long>, Int>, today: LocalDate, 
                 }
             }
         }
+        val hasFailed = remember(habit.id, lookup, today) {
+            (0..29).any { offset -> lookup[habit.id to today.minusDays(offset.toLong()).toEpochDay()] == 2 }
+        }
         Text(
-            "Green = done  ·  Red = failed  ·  Gray = no entry",
+            if (hasFailed) "Green = done  ·  Red = failed  ·  Gray = missed" else "Green = done  ·  Gray = missed",
             style = MaterialTheme.typography.labelSmall,
             color = if (onGlass) palette.textSecondary else MaterialTheme.colorScheme.onSurfaceVariant
         )

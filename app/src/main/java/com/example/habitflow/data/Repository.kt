@@ -12,7 +12,7 @@ class Repository(private val db: AppDatabase) {
     suspend fun deleteHabit(h: Habit) = withContext(Dispatchers.IO) { db.habits().delete(h) }
     suspend fun setDone(id: Long, day: Long, done: Boolean) = withContext(Dispatchers.IO) { db.withTransaction {
         if (done) {
-            if (db.habits().get(id) != null) db.habits().setEntry(HabitEntry(id, day, 1))
+            if (db.habits().get(id) != null) db.habits().setEntry(HabitEntry(id, day, 1, System.currentTimeMillis()))
         } else db.habits().clearEntry(id, day)
     } }
     suspend fun saveTask(t: Task): Long = withContext(Dispatchers.IO) { db.tasks().save(t) }

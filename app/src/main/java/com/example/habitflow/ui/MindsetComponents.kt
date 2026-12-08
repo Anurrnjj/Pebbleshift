@@ -1,15 +1,9 @@
 package com.example.habitflow.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -21,11 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -39,65 +30,8 @@ import java.time.format.DateTimeFormatter
 
 private val quoteDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
 
-@Composable
-internal fun MindsetOriginBadge(origin: SourceOrigin) {
-    val palette = PebbleTheme.palette
-    val (bg, tint) = when (origin) {
-        SourceOrigin.ATOMIC_HABITS -> palette.obsidian to palette.accentAmber
-        SourceOrigin.CLASSIC_BOOK -> Color.White.copy(alpha = 0.14f) to palette.pureWhite
-        SourceOrigin.PEBBLESHIFT_ORIGINAL -> palette.accentOrange.copy(alpha = 0.22f) to palette.pureWhite
-    }
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = bg,
-        border = BorderStroke(1.dp, if (origin == SourceOrigin.ATOMIC_HABITS) palette.accentRimBorder else palette.glassSubtleBorder)
-    ) {
-        Text(
-            text = origin.badgeLabel,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = tint,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-        )
-    }
-}
-
-@Composable
-internal fun MindsetChipBadge(
-    text: String,
-    highlighted: Boolean = false,
-    icon: ImageVector? = null
-) {
-    val palette = PebbleTheme.palette
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = if (highlighted) palette.obsidian else Color.White.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, if (highlighted) palette.accentRimBorder else palette.glassSubtleBorder)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (icon != null) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = if (highlighted) palette.accentAmber else palette.textSecondary,
-                    modifier = Modifier.size(12.dp)
-                )
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (highlighted) palette.pureWhite else palette.textSecondary,
-                maxLines = 1
-            )
-        }
-    }
-}
+internal fun String.cleanPrincipleLabel(): String =
+    substringBefore(" (PebbleShift").trimEnd('.', ' ')
 
 @Composable
 internal fun QuoteOfTheDayDeck(
@@ -111,143 +45,96 @@ internal fun QuoteOfTheDayDeck(
     onOpenDetail: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    val pulse = rememberInfiniteTransition(label = "quote sparkle")
-    val sparkleScale by pulse.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "quote sparkle scale"
-    )
 
-    StackedGlassDeck {
+    StackedGlassDeck(cornerRadius = 28.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = palette.obsidian,
-                border = BorderStroke(1.dp, palette.accentRimBorder)
+            SectionLabel(
+                text = if (isShuffled) "Shuffled" else "Today · ${today.format(quoteDateFormatter)}",
+                color = palette.accentAmber
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = palette.accentAmber,
-                        modifier = Modifier
-                            .size(13.dp)
-                            .graphicsLayer { scaleX = sparkleScale; scaleY = sparkleScale }
-                    )
-                    Text(
-                        text = if (isShuffled) "RANDOM QUOTE" else "QUOTE OF THE DAY · ${today.format(quoteDateFormatter).uppercase()}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.pureWhite,
-                        maxLines = 1
+                if (isShuffled) {
+                    LiquidGlassIconCircle(
+                        icon = Icons.Default.Replay,
+                        contentDescription = "Back to today's quote",
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                        onClick = onResetToToday
                     )
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LiquidGlassIconCircle(
+                    icon = Icons.Default.Shuffle,
+                    contentDescription = "Another quote",
+                    size = 32.dp,
+                    iconSize = 16.dp,
+                    onClick = onShuffle
+                )
                 LiquidGlassIconCircle(
                     icon = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                     contentDescription = if (isBookmarked) "Remove bookmark" else "Save quote",
-                    size = 34.dp,
-                    iconSize = 17.dp,
+                    size = 32.dp,
+                    iconSize = 16.dp,
                     solidBlack = isBookmarked,
                     onClick = onToggleBookmark
-                )
-                LiquidGlassIconCircle(
-                    icon = Icons.Default.Shuffle,
-                    contentDescription = "Random quote",
-                    size = 34.dp,
-                    iconSize = 17.dp,
-                    onClick = onShuffle
                 )
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .clickable(onClick = onOpenDetail),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MindsetOriginBadge(quote.source.origin)
-                Text(
-                    text = quote.categoryTag,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.accentAmber
-                )
-            }
-
             Text(
                 text = "“${quote.quoteText}”",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 30.sp,
                 color = palette.textPrimary
             )
 
-            Text(
-                text = quote.meaning,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Text(
-                text = "— ${quote.source.displayLabel()}",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.textMuted
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (isShuffled) {
-                LiquidGlassPill(
-                    selected = false,
-                    onClick = onResetToToday,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
-                ) {
-                    Icon(Icons.Default.Replay, null, tint = palette.pureWhite, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("Today's", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
-                }
-            }
-            BlackActionPill(
-                onClick = onOpenDetail,
-                modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val author = quote.source.shortAuthor()
                 Text(
-                    text = "Read & Apply",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
+                    text = if (author != null) "— $author" else quote.categoryTag,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Read",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.accentAmber
+                    )
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = palette.accentAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
@@ -261,49 +148,37 @@ internal fun ContextualCueCard(
 ) {
     val palette = PebbleTheme.palette
     LiquidGlassCard(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(24.dp),
         smoked = true,
-        borderBrush = palette.accentRimBorder,
         onClick = onClick
     ) {
-        Column(
+        Row(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                MindsetChipBadge(text = contextReason, highlighted = true, icon = Icons.Default.Bolt)
-                MindsetOriginBadge(reminder.source.origin)
-            }
-            Text(
-                text = reminder.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            )
-            Text(
-                text = reminder.shortReminder,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Default.PlayArrow, null, tint = palette.accentAmber, modifier = Modifier.size(15.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                SectionLabel(contextReason, color = palette.accentAmber)
                 Text(
-                    text = reminder.practicalAction,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.accentAmber,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    text = reminder.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
                 )
-                Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
+                Text(
+                    text = reminder.shortReminder,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = palette.textMuted,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -317,13 +192,14 @@ internal fun DailyChallengeHeroCard(
 ) {
     val palette = PebbleTheme.palette
     val doneColor by animateColorAsState(
-        targetValue = if (doneToday) palette.pureWhite else Color.White.copy(alpha = 0.14f),
-        animationSpec = tween(220),
+        targetValue = if (doneToday) palette.pureWhite else Color.Transparent,
+        animationSpec = tween(200),
         label = "challenge orb"
     )
     LiquidGlassCard(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(24.dp),
         smoked = true,
+        borderBrush = if (doneToday) palette.glassSubtleBorder else palette.accentRimBorder,
         onClick = onOpenDetail
     ) {
         Row(
@@ -335,34 +211,29 @@ internal fun DailyChallengeHeroCard(
                 onClick = onToggleDone,
                 shape = CircleShape,
                 color = doneColor,
-                border = if (doneToday) null else BorderStroke(1.5.dp, palette.accentRimBorder),
-                modifier = Modifier.size(42.dp)
+                border = if (doneToday) null else BorderStroke(1.5.dp, palette.accentAmber.copy(alpha = 0.7f)),
+                modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (doneToday) Icons.Default.Check else Icons.Default.Flag,
-                        contentDescription = if (doneToday) "Challenge completed" else "Complete challenge",
-                        tint = if (doneToday) palette.obsidian else palette.accentAmber,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (doneToday) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Challenge completed",
+                            tint = palette.obsidian,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    SectionLabel("Today's Challenge", color = palette.accentAmber)
-                    Text(
-                        text = "· ${challenge.estimatedMinutes} min",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted
-                    )
-                }
+                SectionLabel(
+                    text = "Today's Challenge · ${challenge.estimatedMinutes} min",
+                    color = if (doneToday) palette.textMuted else palette.accentAmber
+                )
                 Text(
                     text = challenge.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
                 )
                 Text(
@@ -373,7 +244,12 @@ internal fun DailyChallengeHeroCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary)
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = palette.textMuted,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -385,12 +261,6 @@ internal fun FourLawsHubGrid(
     onSelectLaw: (FourLawModule) -> Unit
 ) {
     val palette = PebbleTheme.palette
-    val icons = listOf(
-        Icons.Default.Visibility,
-        Icons.Default.AutoAwesome,
-        Icons.Default.Bolt,
-        Icons.Default.CheckCircle
-    )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         laws.chunked(2).forEach { pair ->
             Row(
@@ -399,46 +269,34 @@ internal fun FourLawsHubGrid(
             ) {
                 pair.forEach { law ->
                     val checked = law.checklist.indices.count { userState.isLawCheckChecked(law.id, it) }
-                    val icon = icons.getOrElse(law.number - 1) { Icons.Default.Checklist }
                     LiquidGlassCard(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(22.dp),
                         smoked = true,
                         onClick = { onSelectLaw(law) }
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = palette.obsidian,
-                                    border = BorderStroke(1.dp, palette.accentRimBorder),
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(icon, null, tint = palette.accentAmber, modifier = Modifier.size(18.dp))
-                                    }
-                                }
+                                Text(
+                                    text = "0${law.number}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.accentAmber
+                                )
                                 Text(
                                     text = "$checked/${law.checklist.size}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
                                     color = if (checked == law.checklist.size) palette.accentAmber else palette.textMuted
                                 )
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = law.stageName.uppercase(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 10.sp,
-                                    color = palette.accentAmber
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
                                     text = law.title,
                                     style = MaterialTheme.typography.titleSmall,
@@ -466,7 +324,7 @@ internal fun FourLawsHubGrid(
 @Composable
 internal fun MindsetTimerWidget(
     initialSeconds: Int = 120,
-    title: String = "Two-Minute Starter Timer",
+    title: String = "Two-Minute Timer",
     hapticsEnabled: Boolean = true,
     onWhitePaper: Boolean = false,
     onTimerComplete: (() -> Unit)? = null
@@ -504,7 +362,7 @@ internal fun MindsetTimerWidget(
     val cardContent: @Composable () -> Unit = {
         val labelTint = if (onWhitePaper) palette.materialPrimaryLight else palette.accentAmber
         val titleTint = if (onWhitePaper) Color(0xFF14161A) else palette.textPrimary
-        val trackTint = if (onWhitePaper) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
+        val trackTint = if (onWhitePaper) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
         val resetSurfaceBg = if (onWhitePaper) Color(0xFFE9EBEE) else Color.Transparent
         val resetIconTint = if (onWhitePaper) Color(0xFF14161A) else palette.pureWhite
 
@@ -520,7 +378,7 @@ internal fun MindsetTimerWidget(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SectionLabel(title, color = labelTint)
                     Text(
-                        text = if (finished) "Session complete — momentum started!" else formatted,
+                        text = if (finished) "Done — momentum started" else formatted,
                         style = if (finished) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = titleTint
@@ -530,7 +388,7 @@ internal fun MindsetTimerWidget(
                     LiquidGlassIconCircle(
                         icon = if (running) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (running) "Pause timer" else "Start timer",
-                        size = 42.dp,
+                        size = 40.dp,
                         solidBlack = true,
                         onClick = {
                             if (remainingSeconds == 0) {
@@ -549,17 +407,17 @@ internal fun MindsetTimerWidget(
                             },
                             shape = CircleShape,
                             color = resetSurfaceBg,
-                            modifier = Modifier.size(42.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Replay, contentDescription = "Reset timer", tint = resetIconTint, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Replay, contentDescription = "Reset timer", tint = resetIconTint, modifier = Modifier.size(18.dp))
                             }
                         }
                     } else {
                         LiquidGlassIconCircle(
                             icon = Icons.Default.Replay,
                             contentDescription = "Reset timer",
-                            size = 42.dp,
+                            size = 40.dp,
                             onClick = {
                                 running = false
                                 finished = false
@@ -571,7 +429,7 @@ internal fun MindsetTimerWidget(
             }
             LinearProgressIndicator(
                 progress = { animatedProgress },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
                 color = if (onWhitePaper) palette.materialPrimaryLight else palette.accentOrange,
                 trackColor = trackTint,
                 strokeCap = StrokeCap.Round
@@ -619,16 +477,16 @@ internal fun MindsetTimerWidget(
 
     if (onWhitePaper) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             color = Color(0xFFF6F7F9),
-            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.08f)),
+            border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.06f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             cardContent()
         }
     } else {
         LiquidGlassCard(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             smoked = false,
             borderBrush = palette.accentRimBorder
         ) {
@@ -645,44 +503,48 @@ internal fun QuoteListCard(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true, onClick = onClick) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true, onClick = onClick) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MindsetOriginBadge(quote.source.origin)
-                    Text(quote.categoryTag, style = MaterialTheme.typography.labelSmall, color = palette.accentAmber, fontWeight = FontWeight.SemiBold)
-                }
-                IconButton(onClick = onBookmark, modifier = Modifier.size(30.dp)) {
+                Text(
+                    text = "“${quote.quoteText}”",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 24.sp,
+                    color = palette.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onBookmark, modifier = Modifier.size(28.dp)) {
                     Icon(
-                        if (bookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        imageVector = if (bookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                         contentDescription = "Bookmark",
                         tint = if (bookmarked) palette.accentAmber else palette.textMuted,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
-            Text(
-                text = "“${quote.quoteText}”",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textPrimary
-            )
-            Text(
-                text = quote.application,
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = quote.source.displayLabel(),
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textMuted
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = quote.categoryTag,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.accentAmber
+                )
+                quote.source.shortAuthor()?.let { author ->
+                    Text(
+                        text = "— $author",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted
+                    )
+                }
+            }
         }
     }
 }
@@ -695,50 +557,54 @@ internal fun PrincipleListCard(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true, onClick = onClick) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MindsetOriginBadge(principle.source.origin)
-                    MindsetChipBadge("${principle.estimatedMinutes}m")
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true, onClick = onClick) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${principle.category} · ${principle.estimatedMinutes} min",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accentAmber
+                    )
+                    if (practiced) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Applied",
+                            tint = palette.accentAmber,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                    if (bookmarked) {
+                        Icon(
+                            imageVector = Icons.Default.Bookmark,
+                            contentDescription = "Saved",
+                            tint = palette.textMuted,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (practiced) MindsetChipBadge("Applied", highlighted = true, icon = Icons.Default.Check)
-                    if (bookmarked) Icon(Icons.Default.Bookmark, null, tint = palette.accentAmber, modifier = Modifier.size(16.dp))
-                }
-            }
-            Text(
-                text = principle.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            )
-            Text(
-                text = principle.summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
                 Text(
-                    text = "${principle.category} · ${principle.source.book}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    text = principle.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
                 )
-                Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                Text(
+                    text = principle.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+            Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -749,34 +615,35 @@ internal fun ReminderListCard(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true, onClick = onClick) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                MindsetChipBadge(reminder.situation.label, highlighted = true)
-                MindsetOriginBadge(reminder.source.origin)
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true, onClick = onClick) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    text = reminder.situation.label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.8.sp,
+                    color = palette.accentAmber
+                )
+                Text(
+                    text = reminder.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = reminder.shortReminder,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Text(
-                text = reminder.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            )
-            Text(
-                text = reminder.shortReminder,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary
-            )
-            Text(
-                text = "Try now: ${reminder.practicalAction}",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.accentAmber,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -790,7 +657,7 @@ internal fun ChallengeListCard(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true, onClick = onClick) {
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true, onClick = onClick) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -799,32 +666,26 @@ internal fun ChallengeListCard(
             Surface(
                 onClick = onToggleToday,
                 shape = CircleShape,
-                color = if (doneToday) palette.pureWhite else Color.White.copy(alpha = 0.14f),
-                border = if (doneToday) null else BorderStroke(1.5.dp, palette.accentRimBorder),
-                modifier = Modifier.size(38.dp)
+                color = if (doneToday) palette.pureWhite else Color.Transparent,
+                border = if (doneToday) null else BorderStroke(1.5.dp, palette.glassBorder),
+                modifier = Modifier.size(34.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (doneToday) Icons.Default.Check else Icons.Default.Flag,
-                        contentDescription = "Toggle completion",
-                        tint = if (doneToday) palette.obsidian else palette.accentAmber,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    if (doneToday) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Completed",
+                            tint = palette.obsidian,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    MindsetChipBadge("${challenge.estimatedMinutes} min")
-                    MindsetChipBadge(challenge.difficulty.label, highlighted = challenge.difficulty == DifficultyLevel.INTERMEDIATE)
-                    if (everDone && !doneToday) MindsetChipBadge("Done before")
-                }
                 Text(
                     text = challenge.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
                 )
                 Text(
@@ -834,15 +695,18 @@ internal fun ChallengeListCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                val statusText = when {
+                    doneToday -> "Done today"
+                    everDone -> "Completed before"
+                    else -> challenge.difficulty.label
+                }
                 Text(
-                    text = challenge.source.displayLabel(),
+                    text = "${challenge.estimatedMinutes} min · $statusText",
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = if (doneToday) palette.accentAmber else palette.textMuted
                 )
             }
-            Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary)
+            Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -854,34 +718,44 @@ internal fun ExampleListCard(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true, onClick = onClick) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                MindsetOriginBadge(example.source.origin)
-                if (bookmarked) Icon(Icons.Default.Bookmark, null, tint = palette.accentAmber, modifier = Modifier.size(16.dp))
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true, onClick = onClick) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = example.principle.cleanPrincipleLabel(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accentAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (bookmarked) {
+                        Icon(Icons.Default.Bookmark, null, tint = palette.textMuted, modifier = Modifier.size(13.dp))
+                    }
+                }
+                Text(
+                    text = example.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = example.lesson,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Text(
-                text = example.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            )
-            Text(
-                text = example.lesson,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = example.source.displayLabel(),
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textMuted
-            )
+            Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -894,51 +768,37 @@ internal fun ReflectionListCard(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true, onClick = onClick) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MindsetChipBadge("${exercise.estimatedMinutes} min")
-                    if (exercise.supportsHabitExport || exercise.supportsIdentityMottoExport) {
-                        MindsetChipBadge("Actionable", highlighted = true, icon = Icons.Default.AutoAwesome)
-                    }
-                }
-                if (completed) {
-                    MindsetChipBadge("Completed", highlighted = true, icon = Icons.Default.Check)
-                } else if (hasSavedEntries) {
-                    MindsetChipBadge("In Progress")
-                }
-            }
-            Text(
-                text = exercise.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            )
-            Text(
-                text = exercise.purpose,
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true, onClick = onClick) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                val meta = buildList {
+                    add("${exercise.estimatedMinutes} min")
+                    if (completed) add("Done") else if (hasSavedEntries) add("In progress")
+                }.joinToString(" · ")
                 Text(
-                    text = exercise.source.displayLabel(),
+                    text = meta,
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
+                    color = if (completed) palette.accentAmber else palette.textMuted
+                )
+                Text(
+                    text = exercise.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = exercise.purpose,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary)
             }
+            Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -949,31 +809,24 @@ internal fun ChapterListCard(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true, onClick = onClick) {
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true, onClick = onClick) {
         Row(
             Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = palette.obsidian,
-                border = BorderStroke(1.dp, palette.accentRimBorder),
-                modifier = Modifier.defaultMinSize(minWidth = 54.dp)
-            ) {
-                Text(
-                    text = chapter.numberLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.accentAmber,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                )
-            }
+            Text(
+                text = chapter.numberLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = palette.accentAmber,
+                modifier = Modifier.widthIn(min = 42.dp)
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = chapter.title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
                 )
                 Text(
@@ -983,13 +836,8 @@ internal fun ChapterListCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "${chapter.lawTag} · ${chapter.pageRange}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted
-                )
             }
-            Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary)
+            Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -1000,37 +848,22 @@ internal fun BookListCard(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true, onClick = onClick) {
+    LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true, onClick = onClick) {
         Row(
             Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = palette.obsidian,
-                border = BorderStroke(1.dp, palette.accentRimBorder),
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "${book.rank}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.accentAmber
-                    )
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = book.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
                 )
                 Text(
-                    text = "${book.author} (${book.year}) · ${book.focusArea}",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "${book.author} · ${book.focusArea}",
+                    style = MaterialTheme.typography.labelSmall,
                     color = palette.accentAmber
                 )
                 Text(
@@ -1041,7 +874,7 @@ internal fun BookListCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Icon(Icons.Default.ChevronRight, null, tint = palette.textSecondary)
+            Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -1049,39 +882,55 @@ internal fun BookListCard(
 @Composable
 internal fun FourLawsCheatSheetCard() {
     val palette = PebbleTheme.palette
-    LiquidGlassCard(shape = RoundedCornerShape(26.dp), smoked = true) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionLabel("Quick Cheat Sheet", color = palette.accentAmber)
-            Text(
-                text = "Build Good Habits vs. Break Bad Habits",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            )
-            MindsetFourLawsData.cheatSheetRows.forEach { row ->
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.White.copy(alpha = 0.06f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = row.lawNumber.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.accentAmber
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(row.buildGoodTitle, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFF9AF0B4))
-                                Text(row.buildGoodSummary, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(row.breakBadTitle, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFFFFB2B8))
-                                Text(row.breakBadSummary, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                            }
+    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SectionLabel("Reference", color = palette.accentAmber)
+                Text(
+                    text = "Build vs. Break",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
+            }
+            MindsetFourLawsData.cheatSheetRows.forEachIndexed { idx, row ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = row.lawNumber.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = row.buildGoodTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF9AF0B4)
+                            )
+                            Text(
+                                text = row.buildGoodSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = row.breakBadTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFFFB2B8)
+                            )
+                            Text(
+                                text = row.breakBadSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
                         }
                     }
+                }
+                if (idx < MindsetFourLawsData.cheatSheetRows.lastIndex) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                 }
             }
         }

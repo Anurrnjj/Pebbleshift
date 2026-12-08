@@ -205,90 +205,71 @@ internal fun HabitAchievementShowcaseCard(
     onViewAll: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    val identityLine = group.habit.identity.trim()
-        .ifEmpty { group.habit.cue.trim() }
-        .ifEmpty { "Every repetition counts" }
     val unlockedCount = remember(group.badges) { group.badges.count { it.unlocked } }
+    val statsLine = buildList {
+        add("${group.totalRepetitions} ${if (group.totalRepetitions == 1) "rep" else "reps"}")
+        if (group.currentStreak > 0) add("${group.currentStreak}d streak")
+        add("$unlockedCount/${group.badges.size} badges")
+    }.joinToString(" · ")
 
-    LiquidGlassCard(modifier = modifier, shape = RoundedCornerShape(30.dp), smoked = true) {
+    LiquidGlassCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        smoked = true,
+        onClick = onViewAll
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "${group.habit.emoji} ${group.habit.name.capitalizeFirst()}",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = identityLine,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary,
+                        text = statsLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.width(10.dp))
-                LiquidGlassPill(
-                    selected = false,
-                    onClick = onShare,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Text("Share", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.pureWhite)
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Default.Share, contentDescription = "Share habit achievements", tint = palette.pureWhite, modifier = Modifier.size(15.dp))
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "${group.totalRepetitions}",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary
+                LiquidGlassIconCircle(
+                    icon = Icons.Default.Share,
+                    contentDescription = "Share habit achievements",
+                    size = 32.dp,
+                    iconSize = 15.dp,
+                    onClick = onShare
                 )
-                if (group.currentStreak > 0) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = palette.obsidian,
-                        border = BorderStroke(1.dp, palette.accentRimBorder)
-                    ) {
-                        Text(
-                            text = "⚡ ${group.currentStreak}d streak",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.accentAmber,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "View all badges",
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 group.showcaseBadges.forEach { badge ->
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(onClick = onViewAll)
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -297,39 +278,19 @@ internal fun HabitAchievementShowcaseCard(
                             shape = badge.shape,
                             unlocked = badge.unlocked,
                             isStreak = badge.isStreak,
-                            size = 76.dp
+                            size = 64.dp
                         )
                         Text(
                             text = badge.label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (badge.unlocked) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (badge.unlocked) palette.textPrimary else palette.textSecondary,
+                            color = if (badge.unlocked) palette.textPrimary else palette.textMuted,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                BlackActionPill(
-                    onClick = onViewAll,
-                    modifier = Modifier
-                ) {
-                    Text("View all", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
-                Text(
-                    text = "$unlockedCount/${group.badges.size} badges",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textMuted
-                )
             }
         }
     }
