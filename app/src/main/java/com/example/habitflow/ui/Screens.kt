@@ -127,6 +127,7 @@ fun AppRoot(vm: HabitViewModel) {
 
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val settingsPrefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     val appDataLoaded by vm.dataLoaded.collectAsStateWithLifecycle()
     val trackedHabits by vm.habits.collectAsStateWithLifecycle()
     val habitAchievements by vm.habitAchievements.collectAsStateWithLifecycle()
@@ -157,7 +158,7 @@ fun AppRoot(vm: HabitViewModel) {
             val queuedKeys = celebrationQueue.mapTo(mutableSetOf()) { it.key }
             val fresh = newlyUnlocked.filter { it.key !in queuedKeys }
             if (fresh.isNotEmpty()) {
-                if (PebbleTheme.hapticsEnabled) {
+                if (settingsPrefs.getBoolean("haptics", true)) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
                 celebrationQueue = celebrationQueue + fresh
