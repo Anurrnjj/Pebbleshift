@@ -121,13 +121,13 @@ class WidgetLogicTest {
     }
 
     @Test
-    fun themeStyleMapsAllColorThemesAndFallsBackToRed() {
+    fun themeStyleMapsAllColorThemesAndFallsBackToViolet() {
         GlassColorTheme.entries.forEach { theme ->
             val style = resolveWidgetThemeStyle(theme.id)
             assertEquals(theme.id, style.themeId)
         }
-        assertEquals(GlassColorTheme.VIOLET.id, resolveWidgetThemeStyle("unknown"))
-        assertEquals(GlassColorTheme.VIOLET.id, resolveWidgetThemeStyle(null))
+        assertEquals(GlassColorTheme.VIOLET.id, resolveWidgetThemeStyle("unknown").themeId)
+        assertEquals(GlassColorTheme.VIOLET.id, resolveWidgetThemeStyle(null).themeId)
     }
 
     @Test
