@@ -3,6 +3,7 @@ package com.example.habitflow
 import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -31,10 +32,22 @@ import com.example.habitflow.ui.GlassColorTheme
 import com.example.habitflow.ui.PebbleGlassTheme
 import com.example.habitflow.ui.PebbleTypography
 import com.example.habitflow.ui.pebblePalette
+import com.example.habitflow.widget.WidgetNavRequest
+import com.example.habitflow.widget.WidgetRoutes
 
 class MainActivity : ComponentActivity() {
+    private val pendingWidgetNav = mutableStateOf<WidgetNavRequest?>(null)
+    private var widgetNavCounter = 0L
+
+    private fun dispatchWidgetIntent(intent: Intent?) {
+        val parsed = WidgetRoutes.parseIntent(intent, ++widgetNavCounter) ?: return
+        WidgetRoutes.clearIntentExtras(intent)
+        pendingWidgetNav.value = parsed
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        dispatchWidgetIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -48,18 +61,18 @@ class MainActivity : ComponentActivity() {
                 (applicationContext as HabitApp).reminders.reschedule()
             }
             val prefs = remember { getSharedPreferences("settings", Context.MODE_PRIVATE) }
-            var mode by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
-            var colorThemeId by remember { mutableStateOf(prefs.getString("color_theme", GlassColorTheme.RED.id) ?: GlassColorTheme.RED.id) }
+            var mode by remember { mutableStateOf(prefs.getString("theme", "dark") ?: "dark") }
+            var colorThemeId by remember { mutableStateOf(prefs.getString("color_theme", GlassColorTheme.VIOLET.id) ?: GlassColorTheme.VIOLET.id) }
             var matchAppIcon by remember { mutableStateOf(prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)) }
             DisposableEffect(prefs) {
                 val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                     when (key) {
-                        "theme" -> mode = prefs.getString("theme", "system") ?: "system"
-                        "color_theme" -> colorThemeId = prefs.getString("color_theme", GlassColorTheme.RED.id) ?: GlassColorTheme.RED.id
+                        "theme" -> mode = prefs.getString("theme", "dark") ?: "dark"
+                        "color_theme" -> colorThemeId = prefs.getString("color_theme", GlassColorTheme.VIOLET.id) ?: GlassColorTheme.VIOLET.id
                         AppIconManager.PREF_MATCH_APP_ICON -> matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
                         null -> {
-                            mode = prefs.getString("theme", "system") ?: "system"
-                            colorThemeId = prefs.getString("color_theme", GlassColorTheme.RED.id) ?: GlassColorTheme.RED.id
+                            mode = prefs.getString("theme", "dark") ?: "dark"
+                            colorThemeId = prefs.getString("color_theme", GlassColorTheme.VIOLET.id) ?: GlassColorTheme.VIOLET.id
                             matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
                         }
                     }
@@ -140,10 +153,24 @@ class MainActivity : ComponentActivity() {
                 typography = PebbleTypography
             ) {
                 PebbleGlassTheme(colorTheme = colorTheme, darkTheme = dark) {
-                    AppRoot(viewModel())
+                    AppRoot(
+                        vm = viewModel(),
+                        widgetNavRequest = pendingWidgetNav.value,
+                        onConsumeWidgetNav = { consumedId ->
+                            if (pendingWidgetNav.value?.requestId == consumedId) {
+                                pendingWidgetNav.value = null
+                            }
+                        }
+                    )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dispatchWidgetIntent(intent)
     }
 
     override fun onStop() {

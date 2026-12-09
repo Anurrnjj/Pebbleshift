@@ -76,6 +76,8 @@ private enum class LibrarySubTab(val label: String) {
 fun MindsetScreen(
     vm: HabitViewModel,
     onOpenProfile: () -> Unit = {},
+    pendingQuoteId: String? = null,
+    onConsumePendingQuote: () -> Unit = {},
     onCreateHabit: (Habit) -> Unit = {},
     onCreateTask: (String) -> Unit = {}
 ) {
@@ -168,6 +170,17 @@ fun MindsetScreen(
     }
 
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingQuoteId) {
+        val quoteId = pendingQuoteId ?: return@LaunchedEffect
+        if (MindsetCatalog.findById(quoteId) != null) {
+            shuffledQuoteId = quoteId
+            activeSection = MindsetSection.TODAY
+            searchOpen = false
+            savedOnlyOpen = false
+            selectedId = quoteId
+        }
+        onConsumePendingQuote()
+    }
     val activeSelection = remember(selectedId) { selectedId?.let { MindsetCatalog.findById(it) } }
     var renderedSelection by remember { mutableStateOf<MindsetSelection?>(null) }
     if (activeSelection != null) {

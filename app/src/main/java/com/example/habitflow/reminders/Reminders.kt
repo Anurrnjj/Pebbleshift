@@ -22,6 +22,8 @@ import com.example.habitflow.data.HabitEntry
 import com.example.habitflow.data.Task
 import com.example.habitflow.ui.AppIconManager
 import com.example.habitflow.ui.GlassColorTheme
+import com.example.habitflow.ui.HabitIconCatalog
+import com.example.habitflow.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,7 @@ private const val SNOOZE_MILLIS = 15 * 60_000L
 private val ALLOWED_BOOT_ACTIONS = setOf(
     Intent.ACTION_BOOT_COMPLETED,
     Intent.ACTION_MY_PACKAGE_REPLACED,
+    Intent.ACTION_DATE_CHANGED,
     Intent.ACTION_TIME_CHANGED,
     Intent.ACTION_TIMEZONE_CHANGED,
     "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
@@ -61,7 +64,7 @@ class Reminders(private val context: Context) {
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         val theme = AppIconManager.resolveTargetTheme(
             matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true),
-            colorThemeId = prefs.getString("color_theme", GlassColorTheme.RED.id)
+            colorThemeId = prefs.getString("color_theme", GlassColorTheme.VIOLET.id)
         )
         return AppIconManager.accentArgbFor(theme)
     }
@@ -247,10 +250,11 @@ class Reminders(private val context: Context) {
         val identity = h.identity.trim()
         val cue = h.cue.trim()
         val note = h.note.trim()
+        val glyph = HabitIconCatalog.fallbackEmoji(h.emoji)
         val title = if (identity.isNotEmpty()) {
-            "${h.emoji} Vote to become $identity"
+            "$glyph Vote to become $identity"
         } else {
-            "${h.emoji} Time to ${h.name}"
+            "$glyph Time to ${h.name}"
         }
         val shortText = when {
             identity.isNotEmpty() && cue.isNotEmpty() -> "I will ${h.name}, $cue."
@@ -301,6 +305,7 @@ class ReminderReceiver : BroadcastReceiver() {
                                 }
                             }
                             app.reminders.dismiss("habit", id)
+                            WidgetUpdater.refreshHabitsNow(app)
                         } else if (type == "task") {
                             app.db.withTransaction {
                                 app.db.tasks().get(id)?.let { t ->
@@ -308,6 +313,7 @@ class ReminderReceiver : BroadcastReceiver() {
                                 }
                             }
                             app.reminders.cancel("task", id)
+                            WidgetUpdater.refreshTasksNow(app)
                         }
                     }
                     ACTION_SNOOZE -> app.reminders.snooze(type, id)
@@ -353,6 +359,7 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 app.reminders.reschedule()
+                WidgetUpdater.refreshAllNow(app)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

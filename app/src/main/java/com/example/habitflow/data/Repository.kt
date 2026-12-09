@@ -1,11 +1,16 @@
 package com.example.habitflow.data
 
+import android.content.Context
 import androidx.room.withTransaction
+import com.example.habitflow.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
-class Repository(private val db: AppDatabase) {
+class Repository(
+    private val db: AppDatabase,
+    private val appContext: Context? = null
+) {
     val habits = db.habits().observeHabits()
     val entries = db.habits().observeEntries()
     val tasks = db.tasks().observe()
@@ -13,16 +18,42 @@ class Repository(private val db: AppDatabase) {
     val annotationCounts = db.reader().observeAnnotationCounts()
     val readingSessions = db.reader().observeSessions()
 
-    suspend fun saveHabit(h: Habit): Long = withContext(Dispatchers.IO) { db.habits().save(h) }
-    suspend fun deleteHabit(h: Habit) = withContext(Dispatchers.IO) { db.habits().delete(h) }
+    suspend fun saveHabit(h: Habit): Long = withContext(Dispatchers.IO) {
+        val id = db.habits().save(h)
+        appContext?.let(WidgetUpdater::refreshHabits)
+        id
+    }
+    suspend fun deleteHabit(h: Habit) = withContext(Dispatchers.IO) {
+        db.habits().delete(h)
+        appContext?.let(WidgetUpdater::refreshHabits)
+    }
     suspend fun getHabit(id: Long): Habit? = withContext(Dispatchers.IO) { db.habits().get(id) }
-    suspend fun setDone(id: Long, day: Long, done: Boolean) = withContext(Dispatchers.IO) { db.withTransaction {
-        if (done) {
-            if (db.habits().get(id) != null) db.habits().setEntry(HabitEntry(id, day, 1, System.currentTimeMillis()))
-        } else db.habits().clearEntry(id, day)
-    } }
-    suspend fun saveTask(t: Task): Long = withContext(Dispatchers.IO) { db.tasks().save(t) }
-    suspend fun deleteTask(t: Task) = withContext(Dispatchers.IO) { db.tasks().delete(t) }
+    suspend fun setDone(
+        id: Long,
+        day: Long,
+        done: Boolean,
+        refreshWidgets: Boolean = true
+    ) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            if (done) {
+                if (db.habits().get(id) != null) db.habits().setEntry(HabitEntry(id, day, 1, System.currentTimeMillis()))
+            } else db.habits().clearEntry(id, day)
+        }
+        if (refreshWidgets) {
+            appContext?.let(WidgetUpdater::refreshHabits)
+        }
+    }
+    suspend fun saveTask(t: Task, refreshWidgets: Boolean = true): Long = withContext(Dispatchers.IO) {
+        val id = db.tasks().save(t)
+        if (refreshWidgets) {
+            appContext?.let(WidgetUpdater::refreshTasks)
+        }
+        id
+    }
+    suspend fun deleteTask(t: Task) = withContext(Dispatchers.IO) {
+        db.tasks().delete(t)
+        appContext?.let(WidgetUpdater::refreshTasks)
+    }
 
     fun observeAnnotations(bookId: Long): Flow<List<BookAnnotation>> = db.reader().observeAnnotations(bookId)
     suspend fun insertBook(book: PdfBook): Long = withContext(Dispatchers.IO) { db.reader().insertBook(book) }

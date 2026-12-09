@@ -20,8 +20,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -160,6 +164,12 @@ private fun paperBackdropColor(theme: ReaderPaperTheme): Color = when (theme) {
     ReaderPaperTheme.LIGHT -> Color(0xFF141418)
     ReaderPaperTheme.SEPIA -> Color(0xFF1F1A14)
     ReaderPaperTheme.NIGHT -> Color(0xFF0A0A0E)
+}
+
+private fun paperSurfaceColor(theme: ReaderPaperTheme): Color = when (theme) {
+    ReaderPaperTheme.LIGHT -> Color.White
+    ReaderPaperTheme.SEPIA -> Color(0xFFF6ECD7)
+    ReaderPaperTheme.NIGHT -> Color(0xFF14141A)
 }
 
 private fun colorFilterFor(theme: ReaderPaperTheme): ColorFilter? = when (theme) {
@@ -303,9 +313,10 @@ internal fun PdfBookReaderView(
     val allAnnotations by remember(book.id) {
         readerVm.observeAnnotations(book.id)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val pageAnnotations = remember(allAnnotations, currentPage) {
-        allAnnotations.filter { it.pageIndex == currentPage }
+    val annotationsByPage = remember(allAnnotations) {
+        allAnnotations.groupBy { it.pageIndex }
     }
+    val pageAnnotations = annotationsByPage[currentPage].orEmpty()
     val bookmarkedSet = remember(book.bookmarkedPages, totalPages) {
         parseBookmarkedPages(book.bookmarkedPages, totalPages)
     }
@@ -321,14 +332,53 @@ internal fun PdfBookReaderView(
     var showJumpDialog by remember { mutableStateOf(false) }
     var editingAnnotation by remember { mutableStateOf<BookAnnotation?>(null) }
 
-    var zoom by remember(book.id, currentPage) { mutableFloatStateOf(1f) }
-    var panX by remember(book.id, currentPage) { mutableFloatStateOf(0f) }
-    var panY by remember(book.id, currentPage) { mutableFloatStateOf(0f) }
-    var swipeDragX by remember(book.id, currentPage) { mutableFloatStateOf(0f) }
-    var draftRect by remember(book.id, currentPage, activeTool) { mutableStateOf<NormalizedRect?>(null) }
+    // Keep zoom and horizontal alignment persistent across vertical page scrolling and page jumps.
+    var zoom by remember(book.id) { mutableFloatStateOf(1f) }
+    var panX by remember(book.id) { mutableFloatStateOf(0f) }
+    var isPinching by remember(book.id) { mutableStateOf(false) }
+    var activeDraftPage by remember(book.id, activeTool) { mutableIntStateOf(-1) }
+    var draftRect by remember(book.id, activeTool) { mutableStateOf<NormalizedRect?>(null) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    var defaultAspectRatio by remember(book.id) { mutableFloatStateOf(0.707f) }
+    var programmaticTargetPage by remember(book.id) { mutableStateOf<Int?>(null) }
+    var scrollJob by remember(book.id) { mutableStateOf<Job?>(null) }
 
-    val recentCreatedIds = remember(book.id, currentPage) { mutableStateListOf<Long>() }
+    val initialPage = remember(book.id) { clampPageIndex(book.currentPage, book.pageCount) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialPage)
+    val recentCreatedIds = remember(book.id) { mutableStateListOf<Long>() }
+
+    LaunchedEffect(session, book.id) {
+        val doc = session ?: return@LaunchedEffect
+        val safePage = clampPageIndex(currentPage, doc.pageCount)
+        defaultAspectRatio = doc.getPageAspectRatio(safePage)
+        programmaticTargetPage = safePage
+        try {
+            listState.scrollToItem(safePage, 0)
+        } finally {
+            if (programmaticTargetPage == safePage) programmaticTargetPage = null
+        }
+    }
+
+    val centeredVisiblePage by remember(listState, totalPages) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty()) return@derivedStateOf null
+            val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            val best = visible.firstOrNull { mid in it.offset..(it.offset + it.size) }
+                ?: visible.minByOrNull { abs((it.offset + it.size / 2) - mid) }
+            best?.index?.coerceIn(0, totalPages - 1)
+        }
+    }
+
+    LaunchedEffect(centeredVisiblePage, session) {
+        if (session == null || programmaticTargetPage != null) return@LaunchedEffect
+        val page = centeredVisiblePage ?: return@LaunchedEffect
+        if (page != currentPage) {
+            currentPage = page
+            readerVm.updateCurrentPage(book.id, page, totalPages)
+        }
+    }
 
     LaunchedEffect(activeTool) {
         if (activeTool != ReaderTool.READ) {
@@ -336,23 +386,24 @@ internal fun PdfBookReaderView(
         }
     }
 
-    var lastTapTimeMs by remember { mutableLongStateOf(0L) }
-    var lastTapPos by remember { mutableStateOf(Offset.Zero) }
-    var pendingSingleTapJob by remember { mutableStateOf<Job?>(null) }
-
-    fun navigateToPage(target: Int) {
+    fun navigateToPage(target: Int, animate: Boolean = false) {
         val clamped = clampPageIndex(target, totalPages)
-        if (clamped != currentPage) {
-            pendingSingleTapJob?.cancel()
-            pendingSingleTapJob = null
-            lastTapTimeMs = 0L
-            currentPage = clamped
-            zoom = 1f
-            panX = 0f
-            panY = 0f
-            swipeDragX = 0f
-            draftRect = null
-            readerVm.updateCurrentPage(book.id, clamped, totalPages)
+        currentPage = clamped
+        activeDraftPage = -1
+        draftRect = null
+        readerVm.updateCurrentPage(book.id, clamped, totalPages)
+        scrollJob?.cancel()
+        programmaticTargetPage = clamped
+        scrollJob = scope.launch {
+            try {
+                if (animate) {
+                    listState.animateScrollToItem(clamped, 0)
+                } else {
+                    listState.scrollToItem(clamped, 0)
+                }
+            } finally {
+                if (programmaticTargetPage == clamped) programmaticTargetPage = null
+            }
         }
     }
 
@@ -370,108 +421,82 @@ internal fun PdfBookReaderView(
         }
     }
 
-    // Render current page (sharper when zoomed in) and prefetch neighboring pages.
+    // Render visible pages (sharper when zoomed in, including 130%-140% reading).
     val density = LocalDensity.current
     val baseRenderWidth = remember(viewportSize.width) {
         val w = if (viewportSize.width > 0) viewportSize.width else 1080
-        (w * 1.35f).roundToInt().coerceIn(768, 1664)
+        (w * 1.25f).roundToInt().coerceIn(768, 1664)
     }
-    val zoomRenderTier by remember(book.id, currentPage) {
+    val zoomRenderTier by remember(book.id) {
         derivedStateOf {
             when {
                 zoom >= 2.2f -> 2
-                zoom >= 1.45f -> 1
+                zoom >= 1.25f -> 1
                 else -> 0
             }
         }
     }
     val desiredRenderWidth = remember(baseRenderWidth, zoomRenderTier) {
         when (zoomRenderTier) {
-            2 -> (baseRenderWidth * 1.6f).roundToInt().coerceAtMost(2176)
-            1 -> (baseRenderWidth * 1.3f).roundToInt().coerceAtMost(1920)
+            2 -> (baseRenderWidth * 1.65f).roundToInt().coerceAtMost(2176)
+            1 -> (baseRenderWidth * 1.35f).roundToInt().coerceAtMost(1920)
             else -> baseRenderWidth
         }
     }
 
-    var renderedBitmap by remember(book.id, book.storagePath) { mutableStateOf<Bitmap?>(null) }
-    var renderedPageIndex by remember(book.id, book.storagePath) { mutableIntStateOf(-1) }
-    var isRenderingPage by remember(book.id, book.storagePath) { mutableStateOf(false) }
-
-    LaunchedEffect(session, currentPage, desiredRenderWidth) {
+    // Quietly prefetch the next/previous page ahead of vertical scrolling.
+    LaunchedEffect(session, currentPage, baseRenderWidth, zoomRenderTier) {
         val doc = session ?: return@LaunchedEffect
-        val cached = doc.peekBestCachedPage(currentPage, desiredRenderWidth)
-        if (cached != null) {
-            renderedBitmap = cached
-            renderedPageIndex = currentPage
-            isRenderingPage = false
-        } else {
-            isRenderingPage = true
+        val prefetchWidth = if (zoomRenderTier == 0) baseRenderWidth else desiredRenderWidth
+        if (currentPage + 1 < doc.pageCount) {
+            doc.renderPage(currentPage + 1, prefetchWidth)
         }
-        val fresh = doc.renderPage(currentPage, desiredRenderWidth)
-        if (fresh != null) {
-            renderedBitmap = fresh
-            renderedPageIndex = currentPage
-        }
-        isRenderingPage = false
-
-        // Quietly prefetch adjacent pages at base resolution when reading at default zoom.
-        if (zoomRenderTier == 0) {
-            if (currentPage + 1 < doc.pageCount) {
-                doc.renderPage(currentPage + 1, baseRenderWidth)
-            }
-            if (currentPage - 1 >= 0) {
-                doc.renderPage(currentPage - 1, baseRenderWidth)
-            }
+        if (currentPage - 1 >= 0) {
+            doc.renderPage(currentPage - 1, prefetchWidth)
         }
     }
 
-    val currentImageBitmap: ImageBitmap? = remember(renderedBitmap) {
-        renderedBitmap?.asImageBitmap()
-    }
     val paperTheme = preferences.paperTheme
     val backdrop = paperBackdropColor(paperTheme)
+    val pageSurface = paperSurfaceColor(paperTheme)
     val pageColorFilter = colorFilterFor(paperTheme)
     val pagePaddingPx = with(density) { 8.dp.toPx() }
-    val swipeThresholdPx = with(density) { 64.dp.toPx() }
-    val doubleTapDistPx = with(density) { 48.dp.toPx() }
+    val statusTopPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottomPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    fun computeDrawBounds(
-        vp: IntSize,
-        img: ImageBitmap?,
-        currentZoom: Float,
-        currentPanX: Float,
-        currentPanY: Float
-    ): PageDrawBounds? {
-        if (img == null || vp.width <= 0 || vp.height <= 0 || img.width <= 0 || img.height <= 0) return null
-        val availW = (vp.width - pagePaddingPx * 2f).coerceAtLeast(1f)
-        val availH = (vp.height - pagePaddingPx * 2f).coerceAtLeast(1f)
-        val fit = minOf(availW / img.width.toFloat(), availH / img.height.toFloat())
-        val drawW = img.width.toFloat() * fit * currentZoom
-        val drawH = img.height.toFloat() * fit * currentZoom
-        val left = (vp.width - drawW) / 2f + currentPanX
-        val top = (vp.height - drawH) / 2f + currentPanY
-        return PageDrawBounds(left = left, top = top, width = drawW, height = drawH)
+    fun clampHorizontalPan(vpWidthPx: Int, currentZoom: Float, rawPanX: Float): Float {
+        if (vpWidthPx <= 0 || currentZoom <= 1f) return 0f
+        val baseW = (vpWidthPx - pagePaddingPx * 2f).coerceAtLeast(1f)
+        val drawW = baseW * currentZoom
+        val maxX = ((drawW - vpWidthPx) / 2f + pagePaddingPx).coerceAtLeast(0f)
+        return rawPanX.coerceIn(-maxX, maxX)
     }
 
-    fun clampPan(vp: IntSize, img: ImageBitmap?, z: Float, px: Float, py: Float): Pair<Float, Float> {
-        if (img == null || vp.width <= 0 || vp.height <= 0) return 0f to 0f
-        val availW = (vp.width - pagePaddingPx * 2f).coerceAtLeast(1f)
-        val availH = (vp.height - pagePaddingPx * 2f).coerceAtLeast(1f)
-        val fit = minOf(availW / img.width.toFloat(), availH / img.height.toFloat())
-        val drawW = img.width.toFloat() * fit * z
-        val drawH = img.height.toFloat() * fit * z
-        val maxX = ((drawW - vp.width) / 2f + pagePaddingPx).coerceAtLeast(0f)
-        val maxY = ((drawH - vp.height) / 2f + pagePaddingPx).coerceAtLeast(0f)
-        return px.coerceIn(-maxX, maxX) to py.coerceIn(-maxY, maxY)
+    fun applyZoom(targetZoom: Float, oldFocalX: Float, oldFocalY: Float, focalX: Float, focalY: Float) {
+        val vpW = viewportSize.width
+        val oldZ = zoom
+        val newZ = targetZoom.coerceIn(1f, 4f)
+        val k = if (oldZ > 0f) newZ / oldZ else 1f
+        val rawPx = if (vpW > 0) {
+            val oldVx = oldFocalX - vpW / 2f
+            val vx = focalX - vpW / 2f
+            (panX - oldVx) * k + vx
+        } else {
+            0f
+        }
+        zoom = newZ
+        panX = if (newZ <= 1.01f) 0f else clampHorizontalPan(vpW, newZ, rawPx)
+        val dragDeltaY = focalY - oldFocalY
+        val rawScrollY = oldFocalY * (k - 1f) - dragDeltaY
+        if (abs(rawScrollY) > 0.01f) {
+            listState.dispatchRawDelta(rawScrollY)
+        }
     }
 
-    // Updated refs for the unified gesture handler (zoom/panX/panY are read directly from Snapshot state)
     val latestTool by rememberUpdatedState(activeTool)
     val latestShape by rememberUpdatedState(activeShape)
     val latestColorArgb by rememberUpdatedState(activeColorArgb)
     val latestThickness by rememberUpdatedState(activeThickness)
-    val latestAnnotations by rememberUpdatedState(pageAnnotations)
-    val latestImage by rememberUpdatedState(currentImageBitmap)
     val latestViewport by rememberUpdatedState(viewportSize)
 
     val progressPct = readingProgressPercent(currentPage, totalPages)
@@ -482,47 +507,33 @@ internal fun PdfBookReaderView(
             .background(backdrop)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
     ) {
-        // Main PDF reading surface
+        // Main continuous vertical PDF reading surface
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { newSize ->
                     viewportSize = newSize
-                    if (zoom > 1f) {
-                        val (cx, cy) = clampPan(newSize, currentImageBitmap, zoom, panX, panY)
-                        panX = cx
-                        panY = cy
-                    }
+                    panX = if (zoom > 1f) clampHorizontalPan(newSize.width, zoom, panX) else 0f
                 }
-                .pointerInput(book.id, currentPage) {
-                    val slop = viewConfiguration.touchSlop
+                .pointerInput(book.id) {
                     awaitEachGesture {
-                        val firstDown = awaitFirstDown(requireUnconsumed = false)
-                        val downPos = firstDown.position
-                        val downTime = SystemClock.uptimeMillis()
-                        var lastSinglePos = downPos
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         var multiTouchUsed = false
-                        var movedBeyondSlop = false
-                        var annotating = false
                         var prevCentroid: Offset? = null
                         var prevSpan: Float? = null
                         var pinchId1: PointerId? = null
                         var pinchId2: PointerId? = null
 
                         while (true) {
-                            val event = awaitPointerEvent()
+                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.isEmpty()) break
 
                             if (pressed.size >= 2) {
-                                pendingSingleTapJob?.cancel()
-                                pendingSingleTapJob = null
-                                if (annotating) {
-                                    annotating = false
-                                    draftRect = null
-                                }
-                                swipeDragX = 0f
+                                if (!isPinching) isPinching = true
                                 multiTouchUsed = true
+                                activeDraftPage = -1
+                                draftRect = null
                                 val p1 = pressed[0]
                                 val p2 = pressed[1]
                                 val centroid = Offset(
@@ -540,259 +551,49 @@ internal fun PdfBookReaderView(
                                 val oldS = if (samePointers) prevSpan else null
                                 if (oldC != null && oldS != null && oldS > 10f) {
                                     val factor = (span / oldS).coerceIn(0.6f, 1.6f)
-                                    val oldZ = zoom
-                                    val newZ = (oldZ * factor).coerceIn(1f, 4f)
-                                    val k = newZ / oldZ
-                                    val vp = latestViewport
-                                    val oldVx = oldC.x - vp.width / 2f
-                                    val oldVy = oldC.y - vp.height / 2f
-                                    val vx = centroid.x - vp.width / 2f
-                                    val vy = centroid.y - vp.height / 2f
-                                    val rawPx = (panX - oldVx) * k + vx
-                                    val rawPy = (panY - oldVy) * k + vy
-                                    val (clampedX, clampedY) = clampPan(vp, latestImage, newZ, rawPx, rawPy)
-                                    zoom = newZ
-                                    panX = clampedX
-                                    panY = clampedY
+                                    applyZoom(
+                                        targetZoom = zoom * factor,
+                                        oldFocalX = oldC.x,
+                                        oldFocalY = oldC.y,
+                                        focalX = centroid.x,
+                                        focalY = centroid.y
+                                    )
                                 }
                                 pinchId1 = p1.id
                                 pinchId2 = p2.id
                                 prevCentroid = centroid
                                 prevSpan = span
-                                pressed.forEach { it.consume() }
+                                for (i in pressed.indices) pressed[i].consume()
                             } else if (multiTouchUsed) {
                                 prevCentroid = null
                                 prevSpan = null
                                 pinchId1 = null
                                 pinchId2 = null
-                            } else {
-                                prevCentroid = null
-                                prevSpan = null
-                                pinchId1 = null
-                                pinchId2 = null
-                                val change = pressed.first()
-                                val currPos = change.position
+                                for (i in pressed.indices) pressed[i].consume()
+                            } else if (latestTool == ReaderTool.READ && zoom > 1.03f) {
+                                val change = pressed[0]
                                 val delta = change.positionChange()
-                                lastSinglePos = currPos
-                                val totalDist = hypot(currPos.x - downPos.x, currPos.y - downPos.y)
-                                val tool = latestTool
-                                val threshold = if (tool == ReaderTool.READ) slop else slop * 0.55f
-
-                                if (!movedBeyondSlop && totalDist > threshold) {
-                                    movedBeyondSlop = true
-                                    pendingSingleTapJob?.cancel()
-                                    pendingSingleTapJob = null
-                                }
-
-                                if (movedBeyondSlop) {
-                                    if (tool == ReaderTool.READ) {
-                                        if (zoom > 1.03f) {
-                                            val (cx, cy) = clampPan(
-                                                latestViewport,
-                                                latestImage,
-                                                zoom,
-                                                panX + delta.x,
-                                                panY + delta.y
-                                            )
-                                            panX = cx
-                                            panY = cy
-                                            change.consume()
-                                        } else {
-                                            val dx = currPos.x - downPos.x
-                                            val dy = currPos.y - downPos.y
-                                            if (abs(dx) > abs(dy) * 0.85f) {
-                                                swipeDragX = dx.coerceIn(-140f, 140f)
-                                                change.consume()
-                                            }
-                                        }
-                                    } else {
-                                        val bounds = computeDrawBounds(
-                                            latestViewport,
-                                            latestImage,
-                                            zoom,
-                                            panX,
-                                            panY
-                                        )
-                                        if (bounds != null && bounds.width > 1f && bounds.height > 1f) {
-                                            val margin = 24f
-                                            val startedNearPage =
-                                                downPos.x in (bounds.left - margin)..(bounds.left + bounds.width + margin) &&
-                                                    downPos.y in (bounds.top - margin)..(bounds.top + bounds.height + margin)
-                                            if (startedNearPage) {
-                                                annotating = true
-                                                val sx = (downPos.x - bounds.left) / bounds.width
-                                                val sy = (downPos.y - bounds.top) / bounds.height
-                                                val ex = (currPos.x - bounds.left) / bounds.width
-                                                val ey = (currPos.y - bounds.top) / bounds.height
-                                                val kind = if (tool == ReaderTool.UNDERLINE) {
-                                                    AnnotationKind.UNDERLINE
-                                                } else {
-                                                    AnnotationKind.HIGHLIGHT
-                                                }
-                                                draftRect = buildAnnotationRect(
-                                                    startX = sx,
-                                                    startY = sy,
-                                                    endX = ex,
-                                                    endY = ey,
-                                                    shape = latestShape,
-                                                    kind = kind,
-                                                    thickness = latestThickness
-                                                )
-                                                change.consume()
-                                            }
-                                        }
+                                if (abs(delta.x) > 0.1f) {
+                                    panX = clampHorizontalPan(latestViewport.width, zoom, panX + delta.x)
+                                    if (abs(delta.x) > abs(delta.y) * 1.35f) {
+                                        change.consume()
                                     }
                                 }
                             }
                         }
 
-                        // Gesture ended
                         if (multiTouchUsed) {
+                            isPinching = false
                             if (zoom < 1.03f) {
                                 zoom = 1f
                                 panX = 0f
-                                panY = 0f
-                            }
-                            return@awaitEachGesture
-                        }
-
-                        val tool = latestTool
-                        if (annotating) {
-                            val committed = draftRect
-                            draftRect = null
-                            if (committed != null) {
-                                val kind = if (tool == ReaderTool.UNDERLINE) {
-                                    AnnotationKind.UNDERLINE
-                                } else {
-                                    AnnotationKind.HIGHLIGHT
-                                }
-                                triggerHaptic()
-                                readerVm.addAnnotation(
-                                    bookId = book.id,
-                                    pageIndex = latestPage,
-                                    kind = kind,
-                                    shape = latestShape,
-                                    left = committed.left,
-                                    top = committed.top,
-                                    right = committed.right,
-                                    bottom = committed.bottom,
-                                    colorArgb = latestColorArgb,
-                                    onInserted = { insertedId ->
-                                        recentCreatedIds.add(insertedId)
-                                    }
-                                )
-                            }
-                            return@awaitEachGesture
-                        }
-
-                        if (movedBeyondSlop) {
-                            if (tool == ReaderTool.READ && zoom <= 1.03f) {
-                                val totalDx = lastSinglePos.x - downPos.x
-                                swipeDragX = 0f
-                                when {
-                                    totalDx < -swipeThresholdPx && latestPage < latestTotal - 1 -> {
-                                        navigateToPage(latestPage + 1)
-                                    }
-                                    totalDx > swipeThresholdPx && latestPage > 0 -> {
-                                        navigateToPage(latestPage - 1)
-                                    }
-                                }
-                            } else {
-                                swipeDragX = 0f
-                            }
-                            return@awaitEachGesture
-                        }
-
-                        // Tap or long-press
-                        val holdMs = SystemClock.uptimeMillis() - downTime
-                        val bounds = computeDrawBounds(
-                            latestViewport,
-                            latestImage,
-                            zoom,
-                            panX,
-                            panY
-                        )
-                        val hitAnn = if (bounds != null && bounds.width > 1f && bounds.height > 1f) {
-                            val nx = (downPos.x - bounds.left) / bounds.width
-                            val ny = (downPos.y - bounds.top) / bounds.height
-                            if (nx in -0.02f..1.02f && ny in -0.02f..1.02f) {
-                                hitTestAnnotation(latestAnnotations, nx, ny)
-                            } else {
-                                null
-                            }
-                        } else {
-                            null
-                        }
-
-                        if (tool != ReaderTool.READ) {
-                            if (hitAnn != null) {
-                                triggerHaptic()
-                                editingAnnotation = hitAnn
-                            }
-                            return@awaitEachGesture
-                        }
-
-                        if (holdMs >= 380L && hitAnn != null) {
-                            triggerHaptic()
-                            editingAnnotation = hitAnn
-                            return@awaitEachGesture
-                        }
-
-                        val vpW = latestViewport.width.toFloat()
-                        if (zoom <= 1.03f && vpW > 0f && (hitAnn == null || hitAnn.note.isBlank())) {
-                            if (downPos.x < vpW * 0.14f && latestPage > 0) {
-                                navigateToPage(latestPage - 1)
-                                return@awaitEachGesture
-                            } else if (downPos.x > vpW * 0.86f && latestPage < latestTotal - 1) {
-                                navigateToPage(latestPage + 1)
-                                return@awaitEachGesture
-                            }
-                        }
-
-                        val nowTap = SystemClock.uptimeMillis()
-                        val tapDist = hypot(downPos.x - lastTapPos.x, downPos.y - lastTapPos.y)
-                        if (nowTap - lastTapTimeMs <= 260L && tapDist <= doubleTapDistPx) {
-                            pendingSingleTapJob?.cancel()
-                            pendingSingleTapJob = null
-                            lastTapTimeMs = 0L
-                            if (zoom > 1.15f) {
-                                zoom = 1f
-                                panX = 0f
-                                panY = 0f
-                            } else {
-                                val targetZ = 2.2f
-                                val k = targetZ / zoom
-                                val vp = latestViewport
-                                val vx = downPos.x - vp.width / 2f
-                                val vy = downPos.y - vp.height / 2f
-                                val (cx, cy) = clampPan(
-                                    vp,
-                                    latestImage,
-                                    targetZ,
-                                    (panX - vx) * k + vx,
-                                    (panY - vy) * k + vy
-                                )
-                                zoom = targetZ
-                                panX = cx
-                                panY = cy
-                            }
-                        } else {
-                            lastTapTimeMs = nowTap
-                            lastTapPos = downPos
-                            pendingSingleTapJob?.cancel()
-                            pendingSingleTapJob = scope.launch {
-                                delay(220L)
-                                if (hitAnn != null && hitAnn.note.isNotBlank()) {
-                                    editingAnnotation = hitAnn
-                                } else {
-                                    showChrome = !showChrome
-                                }
                             }
                         }
                     }
                 },
             contentAlignment = Alignment.Center
         ) {
+            val activeDoc = session
             when {
                 openError != null -> {
                     Column(
@@ -824,7 +625,7 @@ internal fun PdfBookReaderView(
                         }
                     }
                 }
-                isOpening || currentImageBitmap == null -> {
+                isOpening || activeDoc == null -> {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -842,97 +643,75 @@ internal fun PdfBookReaderView(
                     }
                 }
                 else -> {
-                    val img = currentImageBitmap
-                    val showAnnotationsForCurrent = renderedPageIndex == currentPage
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                compositingStrategy = CompositingStrategy.Offscreen
-                            }
+                    LazyColumn(
+                        state = listState,
+                        userScrollEnabled = activeTool == ReaderTool.READ && !isPinching,
+                        contentPadding = PaddingValues(
+                            top = statusTopPad + 64.dp,
+                            bottom = navBottomPad + 116.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        val availW = (size.width - pagePaddingPx * 2f).coerceAtLeast(1f)
-                        val availH = (size.height - pagePaddingPx * 2f).coerceAtLeast(1f)
-                        val fit = minOf(availW / img.width.toFloat(), availH / img.height.toFloat())
-                        val drawW = img.width.toFloat() * fit * zoom
-                        val drawH = img.height.toFloat() * fit * zoom
-                        val drawLeft = (size.width - drawW) / 2f + panX + swipeDragX * 0.35f
-                        val drawTop = (size.height - drawH) / 2f + panY
-
-                        // Subtle paper shadow frame
-                        drawRoundRect(
-                            color = Color.Black.copy(alpha = 0.42f),
-                            topLeft = Offset(drawLeft + 2f, drawTop + 4f),
-                            size = Size(drawW, drawH),
-                            cornerRadius = CornerRadius(6f, 6f)
-                        )
-
-                        // Render PDF page bitmap
-                        drawImage(
-                            image = img,
-                            dstOffset = IntOffset(drawLeft.roundToInt(), drawTop.roundToInt()),
-                            dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), drawH.roundToInt().coerceAtLeast(1)),
-                            colorFilter = pageColorFilter,
-                            filterQuality = FilterQuality.Medium
-                        )
-
-                        // Render saved highlights & underlines clipped to page bounds
-                        if (showAnnotationsForCurrent) {
-                            clipRect(
-                                left = drawLeft,
-                                top = drawTop,
-                                right = drawLeft + drawW,
-                                bottom = drawTop + drawH
-                            ) {
-                                for (i in pageAnnotations.indices) {
-                                    val ann = pageAnnotations[i]
-                                    drawPageAnnotation(
-                                        left = drawLeft + ann.left * drawW,
-                                        top = drawTop + ann.top * drawH,
-                                        right = drawLeft + ann.right * drawW,
-                                        bottom = drawTop + ann.bottom * drawH,
-                                        pageWidth = drawW,
-                                        kind = ann.kind,
-                                        shape = ann.shape,
-                                        colorArgb = ann.colorArgb,
-                                        paperTheme = paperTheme,
-                                        hasNote = ann.note.isNotBlank(),
-                                        isDraft = false
+                        items(count = activeDoc.pageCount, key = { it }) { pageIdx ->
+                            PdfVerticalPageItem(
+                                pageIndex = pageIdx,
+                                session = activeDoc,
+                                viewportWidthPx = viewportSize.width,
+                                pagePaddingPx = pagePaddingPx,
+                                defaultAspectRatio = defaultAspectRatio,
+                                zoomProvider = { zoom },
+                                panXProvider = { panX },
+                                isPinchingProvider = { isPinching },
+                                desiredRenderWidth = desiredRenderWidth,
+                                paperTheme = paperTheme,
+                                paperSurface = pageSurface,
+                                pageColorFilter = pageColorFilter,
+                                annotations = annotationsByPage[pageIdx].orEmpty(),
+                                activeToolProvider = { latestTool },
+                                activeShapeProvider = { latestShape },
+                                activeColorArgbProvider = { latestColorArgb },
+                                activeThicknessProvider = { latestThickness },
+                                draftRect = if (activeDraftPage == pageIdx) draftRect else null,
+                                onDraftChange = { rect ->
+                                    activeDraftPage = if (rect != null) pageIdx else -1
+                                    draftRect = rect
+                                },
+                                onCommitAnnotation = { rect, kind, shape, color ->
+                                    triggerHaptic()
+                                    currentPage = pageIdx
+                                    readerVm.addAnnotation(
+                                        bookId = book.id,
+                                        pageIndex = pageIdx,
+                                        kind = kind,
+                                        shape = shape,
+                                        left = rect.left,
+                                        top = rect.top,
+                                        right = rect.right,
+                                        bottom = rect.bottom,
+                                        colorArgb = color,
+                                        onInserted = { insertedId ->
+                                            recentCreatedIds.add(insertedId)
+                                        }
                                     )
-                                }
-                                val preview = draftRect
-                                if (preview != null && activeTool != ReaderTool.READ) {
-                                    val draftKind = if (activeTool == ReaderTool.UNDERLINE) {
-                                        AnnotationKind.UNDERLINE
+                                },
+                                onTapAnnotation = { ann ->
+                                    triggerHaptic()
+                                    editingAnnotation = ann
+                                },
+                                onToggleChrome = { showChrome = !showChrome },
+                                onDoubleTapAt = { tapX ->
+                                    val midY = viewportSize.height / 2f
+                                    if (zoom > 1.15f) {
+                                        zoom = 1f
+                                        panX = 0f
                                     } else {
-                                        AnnotationKind.HIGHLIGHT
+                                        applyZoom(2.0f, tapX, midY, tapX, midY)
                                     }
-                                    drawPageAnnotation(
-                                        left = drawLeft + preview.left * drawW,
-                                        top = drawTop + preview.top * drawH,
-                                        right = drawLeft + preview.right * drawW,
-                                        bottom = drawTop + preview.bottom * drawH,
-                                        pageWidth = drawW,
-                                        kind = draftKind,
-                                        shape = activeShape,
-                                        colorArgb = activeColorArgb,
-                                        paperTheme = paperTheme,
-                                        hasNote = false,
-                                        isDraft = true
-                                    )
-                                }
-                            }
+                                },
+                                accentColor = palette.accentOrange
+                            )
                         }
-                    }
-
-                    if (isRenderingPage) {
-                        CircularProgressIndicator(
-                            color = palette.accentOrange,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(28.dp)
-                        )
                     }
                 }
             }
@@ -1056,9 +835,9 @@ internal fun PdfBookReaderView(
                 ) {
                     val actionWord = if (activeTool == ReaderTool.UNDERLINE) "underline" else "highlight"
                     val hintText = if (activeShape == AnnotationShape.PARAGRAPH) {
-                        "Drag across a paragraph to $actionWord · Tap a mark to edit · 2 fingers to zoom"
+                        "Drag across a paragraph to $actionWord · Tap a mark to edit · 2 fingers to scroll & zoom"
                     } else {
-                        "Drag across a sentence to $actionWord · Tap a mark to edit · 2 fingers to zoom"
+                        "Drag across a sentence to $actionWord · Tap a mark to edit · 2 fingers to scroll & zoom"
                     }
                     Row(
                         modifier = Modifier
@@ -1263,27 +1042,24 @@ internal fun PdfBookReaderView(
                         selected = false,
                         onClick = { readerVm.setPaperTheme(paperTheme.next()) }
                     )
-                    // One-handed zoom controls
+                    // One-handed zoom controls (10% precision steps, preserved across pages)
                     ReaderZoomControls(
                         zoomProvider = { zoom },
                         onZoomOut = {
-                            val nextZ = (zoom - 0.4f).coerceAtLeast(1f)
-                            val (cx, cy) = clampPan(viewportSize, currentImageBitmap, nextZ, panX, panY)
-                            zoom = nextZ
-                            panX = cx
-                            panY = cy
+                            val nextZ = ((zoom * 10f).roundToInt() - 1).coerceIn(10, 40) / 10f
+                            val cx = viewportSize.width / 2f
+                            val cy = viewportSize.height / 2f
+                            applyZoom(nextZ, cx, cy, cx, cy)
                         },
                         onResetZoom = {
                             zoom = 1f
                             panX = 0f
-                            panY = 0f
                         },
                         onZoomIn = {
-                            val nextZ = (zoom + 0.4f).coerceAtMost(4f)
-                            val (cx, cy) = clampPan(viewportSize, currentImageBitmap, nextZ, panX, panY)
-                            zoom = nextZ
-                            panX = cx
-                            panY = cy
+                            val nextZ = ((zoom * 10f).roundToInt() + 1).coerceIn(10, 40) / 10f
+                            val cx = viewportSize.width / 2f
+                            val cy = viewportSize.height / 2f
+                            applyZoom(nextZ, cx, cy, cx, cy)
                         }
                     )
                 }
@@ -1299,7 +1075,7 @@ internal fun PdfBookReaderView(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     IconButton(
-                        onClick = { navigateToPage(currentPage - 1) },
+                        onClick = { navigateToPage(currentPage - 1, animate = true) },
                         enabled = currentPage > 0,
                         modifier = Modifier.size(38.dp)
                     ) {
@@ -1339,7 +1115,7 @@ internal fun PdfBookReaderView(
                             .padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                     IconButton(
-                        onClick = { navigateToPage(currentPage + 1) },
+                        onClick = { navigateToPage(currentPage + 1, animate = true) },
                         enabled = currentPage < totalPages - 1,
                         modifier = Modifier.size(38.dp)
                     ) {
@@ -1923,4 +1699,292 @@ private fun GoToPageDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun PdfVerticalPageItem(
+    pageIndex: Int,
+    session: PdfDocumentSession,
+    viewportWidthPx: Int,
+    pagePaddingPx: Float,
+    defaultAspectRatio: Float,
+    zoomProvider: () -> Float,
+    panXProvider: () -> Float,
+    isPinchingProvider: () -> Boolean,
+    desiredRenderWidth: Int,
+    paperTheme: ReaderPaperTheme,
+    paperSurface: Color,
+    pageColorFilter: ColorFilter?,
+    annotations: List<BookAnnotation>,
+    activeToolProvider: () -> ReaderTool,
+    activeShapeProvider: () -> Int,
+    activeColorArgbProvider: () -> Long,
+    activeThicknessProvider: () -> StrokeThickness,
+    draftRect: NormalizedRect?,
+    onDraftChange: (NormalizedRect?) -> Unit,
+    onCommitAnnotation: (NormalizedRect, Int, Int, Long) -> Unit,
+    onTapAnnotation: (BookAnnotation) -> Unit,
+    onToggleChrome: () -> Unit,
+    onDoubleTapAt: (Float) -> Unit,
+    accentColor: Color
+) {
+    val density = LocalDensity.current
+    var bitmap by remember(session, pageIndex) {
+        mutableStateOf(session.peekBestCachedPage(pageIndex, desiredRenderWidth))
+    }
+    var aspectRatio by remember(session, pageIndex, defaultAspectRatio) {
+        mutableFloatStateOf(session.peekPageAspectRatio(pageIndex) ?: defaultAspectRatio)
+    }
+
+    LaunchedEffect(session, pageIndex, desiredRenderWidth) {
+        val cached = session.peekBestCachedPage(pageIndex, desiredRenderWidth)
+        if (cached != null) {
+            bitmap = cached
+            aspectRatio = (cached.width.toFloat() / cached.height.toFloat()).coerceIn(0.35f, 3.0f)
+        } else if (session.peekPageAspectRatio(pageIndex) == null) {
+            aspectRatio = session.getPageAspectRatio(pageIndex, defaultAspectRatio)
+        }
+        val fresh = session.renderPage(pageIndex, desiredRenderWidth)
+        if (fresh != null) {
+            bitmap = fresh
+            aspectRatio = (fresh.width.toFloat() / fresh.height.toFloat()).coerceIn(0.35f, 3.0f)
+        }
+    }
+
+    val imageBitmap: ImageBitmap? = remember(bitmap) { bitmap?.asImageBitmap() }
+    val zoom = zoomProvider()
+    val vpW = (if (viewportWidthPx > 0) viewportWidthPx else 1080).toFloat()
+    val baseW = (vpW - pagePaddingPx * 2f).coerceAtLeast(1f)
+    val pageW = baseW * zoom
+    val pageH = (pageW / aspectRatio.coerceIn(0.35f, 3.0f)).coerceAtLeast(120f)
+    val pageHeightDp = with(density) { pageH.toDp() }
+    val isReadMode = activeToolProvider() == ReaderTool.READ
+
+    val latestAnnotations by rememberUpdatedState(annotations)
+    val latestVpW by rememberUpdatedState(vpW)
+    val latestPageH by rememberUpdatedState(pageH)
+    val latestDraft by rememberUpdatedState(draftRect)
+
+    fun hitTestAt(pos: Offset): BookAnnotation? {
+        val curW = (latestVpW - pagePaddingPx * 2f).coerceAtLeast(1f) * zoomProvider()
+        val curH = latestPageH
+        if (curW <= 1f || curH <= 1f) return null
+        val left = (latestVpW - curW) / 2f + panXProvider()
+        val nx = (pos.x - left) / curW
+        val ny = pos.y / curH
+        if (nx !in -0.02f..1.02f || ny !in -0.02f..1.02f) return null
+        return hitTestAnnotation(latestAnnotations, nx, ny)
+    }
+
+    val gestureModifier = if (isReadMode) {
+        Modifier.pointerInput(session, pageIndex, true) {
+            detectTapGestures(
+                onDoubleTap = { pos ->
+                    if (!isPinchingProvider()) onDoubleTapAt(pos.x)
+                },
+                onLongPress = { pos ->
+                    if (!isPinchingProvider()) {
+                        hitTestAt(pos)?.let(onTapAnnotation)
+                    }
+                },
+                onTap = { pos ->
+                    if (!isPinchingProvider()) {
+                        val hit = hitTestAt(pos)
+                        if (hit != null && hit.note.isNotBlank()) {
+                            onTapAnnotation(hit)
+                        } else {
+                            onToggleChrome()
+                        }
+                    }
+                }
+            )
+        }
+    } else {
+        Modifier.pointerInput(session, pageIndex, false) {
+            val slop = viewConfiguration.touchSlop * 0.55f
+            awaitEachGesture {
+                val firstDown = awaitFirstDown(requireUnconsumed = false)
+                if (firstDown.isConsumed || isPinchingProvider()) return@awaitEachGesture
+                val downPos = firstDown.position
+                var abortedByMultiTouch = false
+                var annotating = false
+
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val pressed = event.changes.filter { it.pressed }
+                    if (pressed.isEmpty()) break
+                    if (pressed.size >= 2 || isPinchingProvider() || pressed.any { it.isConsumed }) {
+                        abortedByMultiTouch = true
+                        if (annotating) {
+                            annotating = false
+                            onDraftChange(null)
+                        }
+                        continue
+                    }
+                    if (abortedByMultiTouch) continue
+                    val change = pressed[0]
+                    val currPos = change.position
+                    val dist = hypot(currPos.x - downPos.x, currPos.y - downPos.y)
+                    if (!annotating && dist > slop) {
+                        val curW = (latestVpW - pagePaddingPx * 2f).coerceAtLeast(1f) * zoomProvider()
+                        val curH = latestPageH
+                        val left = (latestVpW - curW) / 2f + panXProvider()
+                        val margin = 24f
+                        if (downPos.x in (left - margin)..(left + curW + margin) &&
+                            downPos.y in -margin..(curH + margin)
+                        ) {
+                            annotating = true
+                        }
+                    }
+                    if (annotating) {
+                        val curW = (latestVpW - pagePaddingPx * 2f).coerceAtLeast(1f) * zoomProvider()
+                        val curH = latestPageH.coerceAtLeast(1f)
+                        val left = (latestVpW - curW) / 2f + panXProvider()
+                        val tool = activeToolProvider()
+                        val kind = if (tool == ReaderTool.UNDERLINE) {
+                            AnnotationKind.UNDERLINE
+                        } else {
+                            AnnotationKind.HIGHLIGHT
+                        }
+                        val rect = buildAnnotationRect(
+                            startX = (downPos.x - left) / curW,
+                            startY = downPos.y / curH,
+                            endX = (currPos.x - left) / curW,
+                            endY = currPos.y / curH,
+                            shape = activeShapeProvider(),
+                            kind = kind,
+                            thickness = activeThicknessProvider()
+                        )
+                        onDraftChange(rect)
+                        change.consume()
+                    }
+                }
+
+                if (abortedByMultiTouch) {
+                    onDraftChange(null)
+                    return@awaitEachGesture
+                }
+                if (annotating) {
+                    val committed = latestDraft
+                    onDraftChange(null)
+                    if (committed != null) {
+                        val tool = activeToolProvider()
+                        val kind = if (tool == ReaderTool.UNDERLINE) {
+                            AnnotationKind.UNDERLINE
+                        } else {
+                            AnnotationKind.HIGHLIGHT
+                        }
+                        onCommitAnnotation(
+                            committed,
+                            kind,
+                            activeShapeProvider(),
+                            activeColorArgbProvider()
+                        )
+                    }
+                } else {
+                    hitTestAt(downPos)?.let(onTapAnnotation)
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(pageHeightDp)
+            .then(gestureModifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+        ) {
+            val drawW = (size.width - pagePaddingPx * 2f).coerceAtLeast(1f) * zoomProvider()
+            val drawH = size.height
+            val drawLeft = (size.width - drawW) / 2f + panXProvider()
+
+            // Subtle drop shadow behind the page
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.42f),
+                topLeft = Offset(drawLeft + 2f, 4f),
+                size = Size(drawW, drawH),
+                cornerRadius = CornerRadius(6f, 6f)
+            )
+
+            // Paper placeholder backdrop while high-res bitmap renders
+            drawRect(
+                color = paperSurface,
+                topLeft = Offset(drawLeft, 0f),
+                size = Size(drawW, drawH)
+            )
+
+            val img = imageBitmap
+            if (img != null) {
+                drawImage(
+                    image = img,
+                    dstOffset = IntOffset(drawLeft.roundToInt(), 0),
+                    dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), drawH.roundToInt().coerceAtLeast(1)),
+                    colorFilter = pageColorFilter,
+                    filterQuality = FilterQuality.Medium
+                )
+            }
+
+            clipRect(
+                left = drawLeft,
+                top = 0f,
+                right = drawLeft + drawW,
+                bottom = drawH
+            ) {
+                for (i in annotations.indices) {
+                    val ann = annotations[i]
+                    drawPageAnnotation(
+                        left = drawLeft + ann.left * drawW,
+                        top = ann.top * drawH,
+                        right = drawLeft + ann.right * drawW,
+                        bottom = ann.bottom * drawH,
+                        pageWidth = drawW,
+                        kind = ann.kind,
+                        shape = ann.shape,
+                        colorArgb = ann.colorArgb,
+                        paperTheme = paperTheme,
+                        hasNote = ann.note.isNotBlank(),
+                        isDraft = false
+                    )
+                }
+                val preview = draftRect
+                val tool = activeToolProvider()
+                if (preview != null && tool != ReaderTool.READ) {
+                    val draftKind = if (tool == ReaderTool.UNDERLINE) {
+                        AnnotationKind.UNDERLINE
+                    } else {
+                        AnnotationKind.HIGHLIGHT
+                    }
+                    drawPageAnnotation(
+                        left = drawLeft + preview.left * drawW,
+                        top = preview.top * drawH,
+                        right = drawLeft + preview.right * drawW,
+                        bottom = preview.bottom * drawH,
+                        pageWidth = drawW,
+                        kind = draftKind,
+                        shape = activeShapeProvider(),
+                        colorArgb = activeColorArgbProvider(),
+                        paperTheme = paperTheme,
+                        hasNote = false,
+                        isDraft = true
+                    )
+                }
+            }
+        }
+
+        if (imageBitmap == null) {
+            CircularProgressIndicator(
+                color = accentColor,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+    }
 }

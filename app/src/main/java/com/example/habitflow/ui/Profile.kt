@@ -59,6 +59,7 @@ import androidx.room.withTransaction
 import com.example.habitflow.HabitApp
 import com.example.habitflow.R
 import com.example.habitflow.data.*
+import com.example.habitflow.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -198,6 +199,7 @@ private fun SettingsRow(
     subtitleColor: Color? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit = {}
 ) {
     val palette = PebbleTheme.palette
@@ -209,6 +211,7 @@ private fun SettingsRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (leading != null) leading()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
@@ -263,8 +266,8 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     var bio by remember { mutableStateOf(prefs.getString("bio", "") ?: "") }
     var avatar by remember { mutableStateOf(prefs.getString("avatar", "") ?: "") }
     var editingProfile by remember { mutableStateOf(false) }
-    var mode by remember { mutableStateOf(normalizeThemeMode(prefs.getString("theme", "system"))) }
-    var colorTheme by remember { mutableStateOf(GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))) }
+    var mode by remember { mutableStateOf(normalizeThemeMode(prefs.getString("theme", "dark"))) }
+    var colorTheme by remember { mutableStateOf(GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id))) }
     var matchAppIcon by remember { mutableStateOf(prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
     var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
@@ -277,8 +280,8 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
             name = prefs.getString("name", "") ?: ""
             bio = prefs.getString("bio", "") ?: ""
             avatar = prefs.getString("avatar", "") ?: ""
-            mode = normalizeThemeMode(prefs.getString("theme", "system"))
-            colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))
+            mode = normalizeThemeMode(prefs.getString("theme", "dark"))
+            colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id))
             matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
             notifications = prefs.getBoolean("notifications", true)
             compactMode = prefs.getBoolean("compact_mode", false)
@@ -291,8 +294,8 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 "name" -> name = prefs.getString("name", "") ?: ""
                 "bio" -> bio = prefs.getString("bio", "") ?: ""
                 "avatar" -> avatar = prefs.getString("avatar", "") ?: ""
-                "theme" -> mode = normalizeThemeMode(prefs.getString("theme", "system"))
-                "color_theme" -> colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))
+                "theme" -> mode = normalizeThemeMode(prefs.getString("theme", "dark"))
+                "color_theme" -> colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id))
                 AppIconManager.PREF_MATCH_APP_ICON -> matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
                 "notifications" -> notifications = prefs.getBoolean("notifications", true)
                 "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
@@ -638,6 +641,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                         onClick = {
                                             colorTheme = option
                                             prefs.edit().putString("color_theme", option.id).apply()
+                                            WidgetUpdater.refreshAll(app)
                                         },
                                         contentPadding = PaddingValues(start = 7.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
                                     ) {
@@ -690,6 +694,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                         onClick = {
                                             mode = value
                                             prefs.edit().putString("theme", value).apply()
+                                            WidgetUpdater.refreshAll(app)
                                         },
                                         shape = RoundedCornerShape(50),
                                         color = bg,
@@ -859,7 +864,14 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         SettingsGroupCard {
                             archived.forEachIndexed { idx, h ->
                                 SettingsRow(
-                                    title = "${h.emoji} ${h.name.capitalizeFirst()}",
+                                    title = h.name.capitalizeFirst(),
+                                    leading = {
+                                        GlassHabitIconCircle(
+                                            iconValue = h.emoji,
+                                            size = 32.dp,
+                                            iconSize = 15.dp
+                                        )
+                                    },
                                     trailing = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             TextButton(
@@ -1042,8 +1054,8 @@ private fun readCurrentSettings(app: HabitApp): BackupSettings {
         name = prefs.getString("name", "") ?: "",
         avatar = prefs.getString("avatar", "") ?: "",
         bio = prefs.getString("bio", "") ?: "",
-        themeMode = normalizeThemeMode(prefs.getString("theme", "system")),
-        colorThemeId = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id)).id,
+        themeMode = normalizeThemeMode(prefs.getString("theme", "dark")),
+        colorThemeId = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id)).id,
         compactMode = prefs.getBoolean("compact_mode", false),
         notifications = prefs.getBoolean("notifications", true),
         sound = prefs.getBoolean("sound", true),
@@ -1207,8 +1219,8 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             name = optSafeString(s, "name", "").take(50),
             avatar = optSafeString(s, "avatar", ""),
             bio = optSafeString(s, "bio", "").take(100),
-            themeMode = normalizeThemeMode(optSafeString(s, "theme", "system")),
-            colorThemeId = GlassColorTheme.fromId(optSafeString(s, "color_theme", GlassColorTheme.RED.id)).id,
+            themeMode = normalizeThemeMode(optSafeString(s, "theme", "dark")),
+            colorThemeId = GlassColorTheme.fromId(optSafeString(s, "color_theme", GlassColorTheme.VIOLET.id)).id,
             compactMode = s.optBoolean("compact_mode", false),
             notifications = s.optBoolean("notifications", true),
             sound = s.optBoolean("sound", true),
@@ -1239,5 +1251,6 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
     oldHabits.forEach { app.reminders.cancel("habit", it.id) }
     oldTasks.forEach { app.reminders.cancel("task", it.id) }
     app.reminders.reschedule()
+    WidgetUpdater.refreshAllNow(app)
     return habits.size to tasks.size
 }

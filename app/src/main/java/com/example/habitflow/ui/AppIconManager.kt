@@ -12,10 +12,10 @@ import com.example.habitflow.R
 object AppIconManager {
     private const val MANIFEST_PACKAGE = "com.example.habitflow"
     const val PREF_MATCH_APP_ICON = "match_app_icon"
-    private const val DEFAULT_ALIAS = "$MANIFEST_PACKAGE.LauncherRed"
+    private const val DEFAULT_ALIAS = "$MANIFEST_PACKAGE.LauncherViolet"
 
     fun resolveTargetTheme(matchAppIcon: Boolean, colorThemeId: String?): GlassColorTheme =
-        if (matchAppIcon) GlassColorTheme.fromId(colorThemeId) else GlassColorTheme.RED
+        if (matchAppIcon) GlassColorTheme.fromId(colorThemeId) else GlassColorTheme.VIOLET
 
     fun aliasClassFor(theme: GlassColorTheme): String = when (theme) {
         GlassColorTheme.RED -> "$MANIFEST_PACKAGE.LauncherRed"
@@ -53,7 +53,7 @@ object AppIconManager {
         val matchIcon = prefs.getBoolean(PREF_MATCH_APP_ICON, true)
         val targetTheme = resolveTargetTheme(
             matchAppIcon = matchIcon,
-            colorThemeId = prefs.getString("color_theme", GlassColorTheme.RED.id)
+            colorThemeId = prefs.getString("color_theme", GlassColorTheme.VIOLET.id)
         )
         val targetClass = aliasClassFor(targetTheme)
         val pm = context.packageManager

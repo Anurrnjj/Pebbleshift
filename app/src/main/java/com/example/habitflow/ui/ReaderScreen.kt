@@ -789,21 +789,25 @@ private fun ReadingHabitOverviewCard(
                     color = Color.White.copy(alpha = 0.09f),
                     border = BorderStroke(1.dp, palette.glassSubtleBorder)
                 ) {
-                    Text(
-                        text = if (linkedHabit != null) {
-                            "${linkedHabit.emoji} ${linkedHabit.name.capitalizeFirst()}"
-                        } else {
-                            "Link a habit"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.pureWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Row(
                         modifier = Modifier
                             .widthIn(max = 170.dp)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (linkedHabit != null) {
+                            GlassHabitGlyph(iconValue = linkedHabit.emoji, size = 13.dp, tint = palette.pureWhite)
+                        }
+                        Text(
+                            text = linkedHabit?.name?.capitalizeFirst() ?: "Link a habit",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.pureWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -1472,8 +1476,10 @@ internal fun ReadingTimerSheet(
                                 onClick = { onSelectLinkedHabit(habit.id) },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
                             ) {
+                                GlassHabitGlyph(iconValue = habit.emoji, size = 14.dp, tint = palette.pureWhite)
+                                Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = "${habit.emoji} ${habit.name.capitalizeFirst()}",
+                                    text = habit.name.capitalizeFirst(),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.pureWhite,
                                     maxLines = 1,
@@ -2031,8 +2037,14 @@ private fun LinkReadingHabitDialog(
                     ) {
                         RadioButton(selected = resolvedSelectedId == h.id, onClick = { onSelect(h.id) })
                         Spacer(Modifier.width(8.dp))
+                        GlassHabitGlyph(
+                            iconValue = h.emoji,
+                            size = 18.dp,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "${h.emoji} ${h.name.capitalizeFirst()}",
+                            text = h.name.capitalizeFirst(),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2105,7 +2117,13 @@ private fun TimerCompletionDialog(
                     )
                 } else if (linkedHabit != null) {
                     TextButton(onClick = { onMarkHabitDone(linkedHabit) }) {
-                        Text("Mark ${linkedHabit.emoji} ${linkedHabit.name.capitalizeFirst()} done")
+                        GlassHabitGlyph(
+                            iconValue = linkedHabit.emoji,
+                            size = 16.dp,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Mark ${linkedHabit.name.capitalizeFirst()} done")
                     }
                 }
             }

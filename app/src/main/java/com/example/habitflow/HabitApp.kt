@@ -105,7 +105,7 @@ class HabitApp : Application() {
             )
             .build()
     }
-    val repository by lazy { Repository(db) }
+    val repository by lazy { Repository(db, applicationContext) }
     val reminders by lazy { Reminders(this) }
     override fun onCreate() { super.onCreate(); reminders.createChannel() }
 }

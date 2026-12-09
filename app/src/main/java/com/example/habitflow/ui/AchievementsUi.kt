@@ -235,22 +235,33 @@ internal fun HabitAchievementShowcaseCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "${group.habit.emoji} ${group.habit.name.capitalizeFirst()}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GlassHabitIconCircle(
+                        iconValue = group.habit.emoji,
+                        size = 34.dp,
+                        iconSize = 16.dp
                     )
-                    Text(
-                        text = statsLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = group.habit.name.capitalizeFirst(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = statsLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 LiquidGlassIconCircle(
                     icon = Icons.Default.Share,
@@ -380,18 +391,29 @@ internal fun HabitBadgesDetailSheet(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "${group.habit.emoji} ${group.habit.name.capitalizeFirst()}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GlassHabitIconCircle(
+                        iconValue = group.habit.emoji,
+                        size = 44.dp,
+                        iconSize = 20.dp,
+                        highlighted = true
                     )
-                    Text(
-                        text = "${group.totalRepetitions} repetitions · Best streak ${group.bestStreak}d",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.accentAmber
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = group.habit.name.capitalizeFirst(),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "${group.totalRepetitions} repetitions · Best streak ${group.bestStreak}d",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.accentAmber
+                        )
+                    }
                 }
 
                 SectionLabel("Repetition Badges", color = palette.accentAmber)

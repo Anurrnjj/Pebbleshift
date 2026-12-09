@@ -22,8 +22,8 @@ class AppIconManagerTest {
     fun resolveTargetThemeRespectsToggleAndFallback() {
         assertEquals(GlassColorTheme.BLUE, AppIconManager.resolveTargetTheme(true, "blue"))
         assertEquals(GlassColorTheme.VIOLET, AppIconManager.resolveTargetTheme(true, "violet"))
-        assertEquals(GlassColorTheme.RED, AppIconManager.resolveTargetTheme(true, "unknown"))
-        assertEquals(GlassColorTheme.RED, AppIconManager.resolveTargetTheme(false, "blue"))
+        assertEquals(GlassColorTheme.VIOLET, AppIconManager.resolveTargetTheme(true, "unknown"))
+        assertEquals(GlassColorTheme.VIOLET, AppIconManager.resolveTargetTheme(false, "blue"))
         assertNotEquals(
             AppIconManager.accentArgbFor(GlassColorTheme.RED),
             AppIconManager.accentArgbFor(GlassColorTheme.EMERALD)

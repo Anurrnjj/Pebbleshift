@@ -81,6 +81,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.habitflow.R
 import com.example.habitflow.data.*
+import com.example.habitflow.widget.WidgetDestination
+import com.example.habitflow.widget.WidgetNavRequest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -125,7 +127,11 @@ private fun OverlayTouchBarrier() {
 }
 
 @Composable
-fun AppRoot(vm: HabitViewModel) {
+fun AppRoot(
+    vm: HabitViewModel,
+    widgetNavRequest: WidgetNavRequest? = null,
+    onConsumeWidgetNav: (Long) -> Unit = {}
+) {
     val readerVm: ReaderViewModel = viewModel()
     val readerBadgeFlow = remember(readerVm) {
         readerVm.timerState
@@ -171,6 +177,7 @@ fun AppRoot(vm: HabitViewModel) {
     var prefillTaskTitle by remember { mutableStateOf<String?>(null) }
     var deleteHabitFromCreator by remember { mutableStateOf<Habit?>(null) }
     var deleteTaskFromCreator by remember { mutableStateOf<Task?>(null) }
+    var pendingMindsetQuoteId by remember { mutableStateOf<String?>(null) }
     val profileTransition = remember { MutableTransitionState(false) }.apply { targetState = showProfile }
     val readerTransition = remember { MutableTransitionState(false) }.apply { targetState = showReader }
     val habitTransition = remember { MutableTransitionState(false) }.apply { targetState = showHabitCreator }
@@ -220,6 +227,41 @@ fun AppRoot(vm: HabitViewModel) {
                 celebrationQueue = celebrationQueue + fresh
             }
         }
+    }
+
+    LaunchedEffect(widgetNavRequest?.requestId) {
+        val req = widgetNavRequest ?: return@LaunchedEffect
+        vm.refreshDate()
+        readerVm.refreshDate()
+        showProfile = false
+        showReader = false
+        showHabitCreator = false
+        showTaskCreator = false
+        when (req.destination) {
+            WidgetDestination.HABITS -> tab = 0
+            WidgetDestination.HABITS_CREATE -> {
+                tab = 0
+                editingHabit = null
+                habitInitialDate = vm.today.value
+                prefillHabit = null
+                habitSessionId++
+                showHabitCreator = true
+            }
+            WidgetDestination.TASKS -> tab = 1
+            WidgetDestination.TASKS_CREATE -> {
+                tab = 1
+                editingTask = null
+                taskInitialDate = vm.today.value
+                prefillTaskTitle = null
+                taskSessionId++
+                showTaskCreator = true
+            }
+            WidgetDestination.MINDSET -> {
+                tab = 3
+                pendingMindsetQuoteId = req.quoteId
+            }
+        }
+        onConsumeWidgetNav(req.requestId)
     }
 
     val palette = PebbleTheme.palette
@@ -302,6 +344,8 @@ fun AppRoot(vm: HabitViewModel) {
                             else -> MindsetScreen(
                                 vm = vm,
                                 onOpenProfile = openProfileSafe,
+                                pendingQuoteId = pendingMindsetQuoteId,
+                                onConsumePendingQuote = { pendingMindsetQuoteId = null },
                                 onCreateHabit = { draft ->
                                     if (!showProfile && !showReader && !showHabitCreator && !showTaskCreator) {
                                         editingHabit = null
@@ -622,22 +666,63 @@ fun HabitsScreen(
     val context = LocalContext.current
     val prefs = remember(context) { context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
+    var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
     var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
     DisposableEffect(prefs) {
+        fun syncPrefs() {
+            hapticsEnabled = prefs.getBoolean("haptics", true)
+            soundEnabled = prefs.getBoolean("sound", true)
+            compactMode = prefs.getBoolean("compact_mode", false)
+        }
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
-                null -> {
-                    hapticsEnabled = prefs.getBoolean("haptics", true)
-                    compactMode = prefs.getBoolean("compact_mode", false)
-                }
+                null -> syncPrefs()
                 "haptics" -> hapticsEnabled = prefs.getBoolean("haptics", true)
+                "sound" -> soundEnabled = prefs.getBoolean("sound", true)
                 "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        hapticsEnabled = prefs.getBoolean("haptics", true)
-        compactMode = prefs.getBoolean("compact_mode", false)
+        syncPrefs()
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    var soundReady by remember { mutableStateOf(false) }
+    var soundId by remember { mutableIntStateOf(0) }
+    var soundPool by remember { mutableStateOf<SoundPool?>(null) }
+    DisposableEffect(soundEnabled, context) {
+        if (!soundEnabled) {
+            soundReady = false
+            soundId = 0
+            soundPool = null
+            onDispose {}
+        } else {
+            val pool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            ).build()
+            var loadedId = 0
+            pool.setOnLoadCompleteListener { _, sampleId, status ->
+                if (sampleId == loadedId) soundReady = status == 0
+            }
+            loadedId = pool.load(context.applicationContext, R.raw.task_complete, 1)
+            soundId = loadedId
+            soundPool = pool
+            onDispose {
+                soundReady = false
+                soundId = 0
+                soundPool = null
+                pool.setOnLoadCompleteListener(null)
+                pool.release()
+            }
+        }
+    }
+    fun playCompletionSound() {
+        val activePool = soundPool
+        if (soundReady && soundEnabled && activePool != null && soundId != 0) {
+            activePool.play(soundId, 0.65f, 0.65f, 1, 0, 1f)
+        }
     }
     val habits by vm.habits.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
@@ -925,9 +1010,11 @@ fun HabitsScreen(
             val toggleHabitForSelected: (Habit, Boolean) -> Unit = { habit, currentDone ->
                 if (!selected.isAfter(LocalDate.now())) {
                     val entryKey = habit.id to selected.toEpochDay()
-                    overrides[entryKey] = !currentDone
+                    val nextDone = !currentDone
+                    overrides[entryKey] = nextDone
                     if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    vm.setDone(habit.id, entryKey.second, !currentDone)
+                    if (nextDone) playCompletionSound()
+                    vm.setDone(habit.id, entryKey.second, nextDone)
                 } else {
                     vm.refreshDate()
                 }
@@ -1031,9 +1118,11 @@ fun HabitsScreen(
                     backHandlerEnabled = detailHabit != null,
                     onToggleSelected = {
                         if (!selected.isAfter(LocalDate.now())) {
-                            overrides[detailKey] = !detailDone
+                            val nextDone = !detailDone
+                            overrides[detailKey] = nextDone
                             if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            vm.setDone(h.id, detailKey.second, !detailDone)
+                            if (nextDone) playCompletionSound()
+                            vm.setDone(h.id, detailKey.second, nextDone)
                         } else {
                             vm.refreshDate()
                         }
@@ -1104,22 +1193,12 @@ private fun HabitEmojiTile(
     done: Boolean,
     compact: Boolean
 ) {
-    val palette = PebbleTheme.palette
-    val tileSize = if (compact) 38.dp else 46.dp
-    val tileShape = if (compact) CircleShape else RoundedCornerShape(16.dp)
-    Surface(
-        shape = tileShape,
-        color = palette.obsidian.copy(alpha = if (done) 0.94f else 0.56f),
-        border = BorderStroke(1.dp, if (done) palette.accentRimBorder else palette.glassSubtleBorder),
-        modifier = Modifier.size(tileSize)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = emoji.ifBlank { "🌱" },
-                fontSize = if (compact) 20.sp else 22.sp
-            )
-        }
-    }
+    GlassHabitIconCircle(
+        iconValue = emoji,
+        size = if (compact) 38.dp else 44.dp,
+        iconSize = if (compact) 18.dp else 20.dp,
+        highlighted = done
+    )
 }
 
 @Composable
@@ -3313,20 +3392,31 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = "${h.emoji} ${h.name.capitalizeFirst()}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        GlassHabitIconCircle(
+                                            iconValue = h.emoji,
+                                            size = 34.dp,
+                                            iconSize = 16.dp
                                         )
-                                        Text(
-                                            text = "${data.second}% · ${data.first} done",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textMuted
-                                        )
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = h.name.capitalizeFirst(),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${data.second}% · ${data.first} done",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textMuted
+                                            )
+                                        }
                                     }
                                     if (streakVal > 0) {
                                         Text(
@@ -3838,8 +3928,9 @@ private fun HabitProgressPopupCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF6EE7B7), modifier = Modifier.size(15.dp))
+                                GlassHabitGlyph(iconValue = h.emoji, size = 14.dp, tint = palette.pureWhite)
                                 Text(
-                                    text = "${h.emoji} ${h.name.capitalizeFirst()}",
+                                    text = h.name.capitalizeFirst(),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = palette.textPrimary,
@@ -3865,8 +3956,9 @@ private fun HabitProgressPopupCard(
                                         .clip(CircleShape)
                                         .border(1.2.dp, palette.textMuted, CircleShape)
                                 )
+                                GlassHabitGlyph(iconValue = h.emoji, size = 14.dp, tint = palette.textSecondary)
                                 Text(
-                                    text = "${h.emoji} ${h.name.capitalizeFirst()}",
+                                    text = h.name.capitalizeFirst(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary,
                                     maxLines = 1,

@@ -23,7 +23,7 @@ enum class GlassColorTheme(
     MONO("mono", "Titanium", Color(0xFF4B5563), Color(0xFF111827));
 
     companion object {
-        fun fromId(id: String?): GlassColorTheme = entries.firstOrNull { it.id == id } ?: RED
+        fun fromId(id: String?): GlassColorTheme = entries.firstOrNull { it.id == id } ?: VIOLET
     }
 }
 
@@ -232,7 +232,7 @@ private fun createPebblePalette(theme: GlassColorTheme, darkTheme: Boolean): Peb
     )
 }
 
-val LocalPebblePalette = staticCompositionLocalOf { pebblePalette(GlassColorTheme.RED, darkTheme = false) }
+val LocalPebblePalette = staticCompositionLocalOf { pebblePalette(GlassColorTheme.VIOLET, darkTheme = true) }
 
 object PebbleTheme {
     val palette: PebblePalette
@@ -241,7 +241,7 @@ object PebbleTheme {
 
 @Composable
 fun PebbleGlassTheme(
-    colorTheme: GlassColorTheme = GlassColorTheme.RED,
+    colorTheme: GlassColorTheme = GlassColorTheme.VIOLET,
     darkTheme: Boolean,
     content: @Composable () -> Unit
 ) {

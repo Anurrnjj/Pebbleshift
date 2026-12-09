@@ -338,15 +338,16 @@ private val creatorDayInitials = listOf("M", "T", "W", "T", "F", "S", "S")
 private val habitReminderPresets = listOf(420 to "7:00 AM", 540 to "9:00 AM", 750 to "12:30 PM", 1080 to "6:00 PM", 1260 to "9:00 PM")
 
 private val habitCreatorHints = listOf(
-    CreatorHabitHint("👟", "put on my running shoes"),
-    CreatorHabitHint("🌬️", "take a deep breath"),
-    CreatorHabitHint("🧘", "meditate for 5 mins"),
-    CreatorHabitHint("🥬", "eat one healthy snack"),
-    CreatorHabitHint("📖", "read 1 page"),
-    CreatorHabitHint("💧", "drink a glass of water"),
-    CreatorHabitHint("📝", "write 3 sentences")
+    CreatorHabitHint(glassIconToken("run"), "put on my running shoes"),
+    CreatorHabitHint(glassIconToken("air"), "take a deep breath"),
+    CreatorHabitHint(glassIconToken("yoga"), "meditate for 5 mins"),
+    CreatorHabitHint(glassIconToken("meal"), "eat one healthy snack"),
+    CreatorHabitHint(glassIconToken("book"), "read 1 page"),
+    CreatorHabitHint(glassIconToken("water"), "drink a glass of water"),
+    CreatorHabitHint(glassIconToken("edit"), "write 3 sentences")
 )
-private val habitCreatorHintEmojis = habitCreatorHints.map { it.emoji }.toSet() + "🌱"
+private val habitCreatorHintEmojis = habitCreatorHints.map { it.emoji }.toSet() +
+    setOf(DEFAULT_HABIT_ICON_TOKEN, "🌱", "👟", "🌬️", "🧘", "🥬", "📖", "💧", "📝")
 
 private val cueCreatorHints = listOf(
     "at 7:00 AM in the kitchen",
@@ -396,7 +397,7 @@ fun HabitCreatorScreen(
     var cue by remember { mutableStateOf(seed?.cue ?: "") }
     var identity by remember { mutableStateOf(seed?.identity ?: "") }
     var note by remember { mutableStateOf(seed?.note ?: "") }
-    var emoji by remember { mutableStateOf(seed?.emoji ?: "🌱") }
+    var emoji by remember { mutableStateOf(seed?.emoji ?: DEFAULT_HABIT_ICON_TOKEN) }
     var mask by remember { mutableIntStateOf(seed?.daysMask ?: 127) }
     var minutes by remember { mutableStateOf(seed?.reminderMinutes) }
     var startDate by remember {
@@ -618,16 +619,24 @@ fun HabitCreatorScreen(
                     ) {
                     LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Surface(
-                                onClick = { pickEmoji = !pickEmoji },
-                                shape = RoundedCornerShape(18.dp),
-                                color = palette.obsidian,
-                                border = BorderStroke(1.dp, palette.accentRimBorder)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(emoji.ifBlank { "🌱" }, fontSize = 26.sp)
-                                    Text("Icon", style = MaterialTheme.typography.labelSmall, color = palette.accentAmber)
-                                }
+                                GlassHabitIconCircle(
+                                    iconValue = emoji,
+                                    size = 50.dp,
+                                    iconSize = 23.dp,
+                                    highlighted = pickEmoji,
+                                    accentIconTint = pickEmoji,
+                                    contentDescription = "Choose habit icon",
+                                    onClick = { pickEmoji = !pickEmoji }
+                                )
+                                Text(
+                                    text = if (pickEmoji) "Close" else "Icon",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.accentAmber
+                                )
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 val summary = buildString {
@@ -647,32 +656,13 @@ fun HabitCreatorScreen(
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
                     ) {
-                        LiquidGlassCard(shape = RoundedCornerShape(22.dp), smoked = true) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
-                                    value = emoji,
-                                    onValueChange = { emoji = it.take(8) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Or enter any emoji") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = creatorFieldColors()
-                                )
-                                Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    emojiGroups.forEach { (group, symbols) ->
-                                        val symbolList = remember(symbols) { symbols.split(" ") }
-                                        Text(group, style = MaterialTheme.typography.labelLarge, color = palette.accentAmber)
-                                        FlowRow {
-                                            symbolList.forEach { symbol ->
-                                                TextButton(onClick = { emoji = symbol; pickEmoji = false }, contentPadding = PaddingValues(4.dp)) {
-                                                    Text(symbol, fontSize = 23.sp)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                        GlassHabitIconPicker(
+                            selectedValue = emoji,
+                            onSelect = {
+                                emoji = it
+                                pickEmoji = false
                             }
-                        }
+                        )
                     }
 
                     LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {

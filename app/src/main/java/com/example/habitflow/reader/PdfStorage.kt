@@ -17,6 +17,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -246,6 +247,30 @@ class PdfDocumentSession private constructor(
     private val renderLock = Any()
     @Volatile
     private var closed = false
+    private val pageAspectRatios = ConcurrentHashMap<Int, Float>()
+
+    fun peekPageAspectRatio(pageIndex: Int): Float? = pageAspectRatios[pageIndex]
+
+    suspend fun getPageAspectRatio(pageIndex: Int, fallback: Float = 0.707f): Float = withContext(Dispatchers.IO) {
+        coroutineContext.ensureActive()
+        pageAspectRatios[pageIndex]?.let { return@withContext it }
+        if (closed || pageIndex !in 0 until pageCount) return@withContext fallback
+        synchronized(renderLock) {
+            coroutineContext.ensureActive()
+            pageAspectRatios[pageIndex]?.let { return@synchronized it }
+            if (closed || pageIndex !in 0 until pageCount) return@synchronized fallback
+            try {
+                renderer.openPage(pageIndex).use { page ->
+                    val ratio = (page.width.coerceAtLeast(1).toFloat() / page.height.coerceAtLeast(1).toFloat())
+                        .coerceIn(0.35f, 3.0f)
+                    pageAspectRatios[pageIndex] = ratio
+                    ratio
+                }
+            } catch (_: Throwable) {
+                fallback
+            }
+        }
+    }
 
     private val cache: LruCache<PageCacheKey, Bitmap> = run {
         val maxKb = (Runtime.getRuntime().maxMemory() / 1024L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -290,6 +315,7 @@ class PdfDocumentSession private constructor(
                 return renderer.openPage(pageIndex).use { page ->
                     val pw = page.width.coerceAtLeast(1)
                     val ph = page.height.coerceAtLeast(1)
+                    pageAspectRatios[pageIndex] = (pw.toFloat() / ph.toFloat()).coerceIn(0.35f, 3.0f)
                     var targetW = bucket.toDouble()
                     var targetH = targetW * ph.toDouble() / pw.toDouble()
                     val maxDim = maxOf(targetW, targetH)
@@ -336,6 +362,7 @@ class PdfDocumentSession private constructor(
             if (closed) return
             closed = true
             cache.evictAll()
+            pageAspectRatios.clear()
             try {
                 renderer.close()
             } catch (_: Throwable) {

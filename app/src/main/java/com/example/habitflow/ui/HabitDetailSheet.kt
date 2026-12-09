@@ -229,7 +229,7 @@ internal fun HabitDetailSheet(
                                         overflowOpen = false
                                         shareAchievementText(
                                             context,
-                                            "${habit.emoji} ${habit.name.capitalizeFirst()}: ${habitStats.completed} completions (${habitStats.percent}% consistency, ${habitStats.current}d streak) on PebbleShift!"
+                                            "${HabitIconCatalog.fallbackEmoji(habit.emoji)} ${habit.name.capitalizeFirst()}: ${habitStats.completed} completions (${habitStats.percent}% consistency, ${habitStats.current}d streak) on PebbleShift!"
                                         )
                                     }
                                 )
@@ -270,16 +270,12 @@ internal fun HabitDetailSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = palette.obsidian,
-                                border = BorderStroke(1.dp, palette.accentRimBorder),
-                                modifier = Modifier.size(56.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(habit.emoji.ifBlank { "🌱" }, fontSize = 28.sp)
-                                }
-                            }
+                            GlassHabitIconCircle(
+                                iconValue = habit.emoji,
+                                size = 56.dp,
+                                iconSize = 26.dp,
+                                highlighted = true
+                            )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
                                     text = displayName,
@@ -594,7 +590,7 @@ internal fun HabitDetailSheet(
                                     onClick = {
                                         shareAchievementText(
                                             context,
-                                            "${habit.emoji} ${habit.name.capitalizeFirst()}: ${group.totalRepetitions} completions & $unlockedCount/${group.badges.size} badges unlocked on PebbleShift!"
+                                            "${HabitIconCatalog.fallbackEmoji(habit.emoji)} ${habit.name.capitalizeFirst()}: ${group.totalRepetitions} completions & $unlockedCount/${group.badges.size} badges unlocked on PebbleShift!"
                                         )
                                     }
                                 )
