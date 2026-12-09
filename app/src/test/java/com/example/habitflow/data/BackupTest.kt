@@ -87,6 +87,57 @@ class BackupTest {
         )
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOutOfRangeTaskCreatedEpochDay() {
+        validateBackupPayload(
+            BackupPayload(
+                format = BACKUP_FORMAT_V2,
+                habits = emptyList(),
+                entries = emptyList(),
+                tasks = listOf(Task(1L, "Corrupt date", createdEpochDay = Long.MAX_VALUE))
+            )
+        )
+    }
+
+    @Test
+    fun acceptsLegacyTaskWithZeroCreatedEpochDay() {
+        validateBackupPayload(
+            BackupPayload(
+                format = BACKUP_FORMAT_V1,
+                habits = emptyList(),
+                entries = emptyList(),
+                tasks = listOf(Task(1L, "Legacy task", createdEpochDay = 0L))
+            )
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsDuplicateHabitEntries() {
+        validateBackupPayload(
+            BackupPayload(
+                format = BACKUP_FORMAT_V2,
+                habits = listOf(sampleHabit),
+                entries = listOf(
+                    HabitEntry(habitId = 1L, epochDay = 20428L, status = 1),
+                    HabitEntry(habitId = 1L, epochDay = 20428L, status = 2)
+                ),
+                tasks = emptyList()
+            )
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNegativeEntryCompletedAt() {
+        validateBackupPayload(
+            BackupPayload(
+                format = BACKUP_FORMAT_V2,
+                habits = listOf(sampleHabit),
+                entries = listOf(HabitEntry(habitId = 1L, epochDay = 20428L, status = 1, completedAt = -1L)),
+                tasks = emptyList()
+            )
+        )
+    }
+
     @Test
     fun normalizesUnknownThemeModeToSystem() {
         assertEquals("dark", normalizeThemeMode("dark"))

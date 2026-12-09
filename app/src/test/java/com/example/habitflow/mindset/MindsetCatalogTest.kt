@@ -134,5 +134,39 @@ class MindsetCatalogTest {
         assertTrue(deepWork.any { it.tab == MindsetTab.LIBRARY || it.tab == MindsetTab.TIPS })
 
         assertFalse(MindsetCatalog.search("   ").isNotEmpty())
+        assertEquals(
+            MindsetCatalog.search("habit stacking"),
+            MindsetCatalog.search("  HABIT   Stacking  ")
+        )
+    }
+
+    @Test
+    fun bookmarkedEntriesHandlesEmptyAndResolvesSavedItems() {
+        assertTrue(MindsetCatalog.bookmarkedEntries(emptySet()).isEmpty())
+        val saved = MindsetCatalog.bookmarkedEntries(setOf("q_01", "re_06", "nonexistent_id"))
+        assertEquals(2, saved.size)
+        assertTrue(saved.any { it.id == "q_01" })
+        assertTrue(saved.any { it.id == "re_06" })
+    }
+
+    @Test
+    fun quickToolsAndReflectionExportFieldKeysAreValid() {
+        val quickToolIds = listOf("re_06", "re_04", "re_03", "re_01", "re_07", "re_17")
+        quickToolIds.forEach { id ->
+            val selection = MindsetCatalog.findById(id)
+            assertTrue("Quick tool $id must resolve to Reflection", selection is MindsetSelection.Reflection)
+        }
+
+        MindsetCatalog.reflections.filter { it.supportsIdentityMottoExport }.forEach { ex ->
+            val keys = ex.fields.map { it.key }.toSet()
+            assertTrue(
+                "Identity motto export exercise ${ex.id} must define 'identity' or 'next_identity'",
+                "identity" in keys || "next_identity" in keys
+            )
+        }
+
+        MindsetCatalog.reflections.filter { it.supportsTaskExport }.forEach { ex ->
+            assertTrue("Task export exercise ${ex.id} must define at least one field", ex.fields.isNotEmpty())
+        }
     }
 }

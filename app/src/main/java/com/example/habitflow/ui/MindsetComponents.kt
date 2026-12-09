@@ -1,5 +1,6 @@
 package com.example.habitflow.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -29,6 +30,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val quoteDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
+private val TimerPresets = listOf(120 to "2m", 300 to "5m", 600 to "10m")
 
 internal fun String.cleanPrincipleLabel(): String =
     substringBefore(" (PebbleShift").trimEnd('.', ' ')
@@ -261,8 +263,9 @@ internal fun FourLawsHubGrid(
     onSelectLaw: (FourLawModule) -> Unit
 ) {
     val palette = PebbleTheme.palette
+    val lawPairs = remember(laws) { laws.chunked(2) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        laws.chunked(2).forEach { pair ->
+        lawPairs.forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -293,7 +296,7 @@ internal fun FourLawsHubGrid(
                                 Text(
                                     text = "$checked/${law.checklist.size}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (checked == law.checklist.size) palette.accentAmber else palette.textMuted
+                                    color = if (law.checklist.isNotEmpty() && checked == law.checklist.size) palette.accentAmber else palette.textMuted
                                 )
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -331,21 +334,32 @@ internal fun MindsetTimerWidget(
 ) {
     val palette = PebbleTheme.palette
     val haptic = LocalHapticFeedback.current
+    val latestHapticsEnabled by rememberUpdatedState(hapticsEnabled)
+    val latestOnTimerComplete by rememberUpdatedState(onTimerComplete)
     var totalSeconds by remember(initialSeconds) { mutableIntStateOf(initialSeconds.coerceAtLeast(30)) }
     var remainingSeconds by remember(initialSeconds) { mutableIntStateOf(initialSeconds.coerceAtLeast(30)) }
-    var running by remember { mutableStateOf(false) }
-    var finished by remember { mutableStateOf(false) }
+    var running by remember(initialSeconds) { mutableStateOf(false) }
+    var finished by remember(initialSeconds) { mutableStateOf(false) }
 
-    LaunchedEffect(running, remainingSeconds) {
-        if (running && remainingSeconds > 0) {
-            delay(1000L)
-            remainingSeconds--
-            if (remainingSeconds == 0) {
+    LaunchedEffect(running, initialSeconds) {
+        if (!running || remainingSeconds <= 0) return@LaunchedEffect
+        val endTimeMs = SystemClock.elapsedRealtime() + remainingSeconds * 1000L
+        while (running) {
+            val leftMs = endTimeMs - SystemClock.elapsedRealtime()
+            if (leftMs <= 0L) {
+                remainingSeconds = 0
                 running = false
                 finished = true
-                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onTimerComplete?.invoke()
+                if (latestHapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                latestOnTimerComplete?.invoke()
+                break
             }
+            val nextSeconds = ((leftMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+            if (nextSeconds != remainingSeconds) {
+                remainingSeconds = nextSeconds
+            }
+            val delayMs = (leftMs - (nextSeconds - 1) * 1000L).coerceIn(50L, 1000L)
+            delay(delayMs)
         }
     }
 
@@ -435,7 +449,7 @@ internal fun MindsetTimerWidget(
                 strokeCap = StrokeCap.Round
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(120 to "2m", 300 to "5m", 600 to "10m").forEach { (sec, label) ->
+                TimerPresets.forEach { (sec, label) ->
                     val selected = totalSeconds == sec
                     if (onWhitePaper) {
                         Surface(
@@ -622,8 +636,9 @@ internal fun ReminderListCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                val situationText = remember(reminder.situation) { reminder.situation.label.uppercase() }
                 Text(
-                    text = reminder.situation.label.uppercase(),
+                    text = situationText,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.8.sp,
@@ -729,8 +744,9 @@ internal fun ExampleListCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val principleLabel = remember(example.principle) { example.principle.cleanPrincipleLabel() }
                     Text(
-                        text = example.principle.cleanPrincipleLabel(),
+                        text = principleLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.accentAmber,
                         maxLines = 1,
@@ -775,10 +791,11 @@ internal fun ReflectionListCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                val meta = buildList {
-                    add("${exercise.estimatedMinutes} min")
-                    if (completed) add("Done") else if (hasSavedEntries) add("In progress")
-                }.joinToString(" · ")
+                val meta = when {
+                    completed -> "${exercise.estimatedMinutes} min · Done"
+                    hasSavedEntries -> "${exercise.estimatedMinutes} min · In progress"
+                    else -> "${exercise.estimatedMinutes} min"
+                }
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.labelSmall,

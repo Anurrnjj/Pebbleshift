@@ -46,6 +46,7 @@ private val detailTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern
 private val detailDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d")
 private val detailShortDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
 private val dayNamesShort = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+private val habitDetailSheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
 
 private fun formatScheduleMask(mask: Int): String = when (mask) {
     127 -> "Every day"
@@ -77,7 +78,7 @@ internal fun HabitDetailSheet(
     val palette = PebbleTheme.palette
     val context = LocalContext.current
     val zone = remember { ZoneId.systemDefault() }
-    val sheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    val sheetShape = habitDetailSheetShape
     var monthly by rememberSaveable(habit.id) { mutableStateOf(false) }
     var overflowOpen by remember { mutableStateOf(false) }
 
@@ -137,12 +138,19 @@ internal fun HabitDetailSheet(
         label = "habit detail overall ratio"
     )
     val isFuture = selectedDate.isAfter(today)
+    val displayName = remember(habit.name) { habit.name.capitalizeFirst() }
     val scheduleText = remember(habit.daysMask) { formatScheduleMask(habit.daysMask) }
     val reminderLabel = remember(habit.reminderMinutes) {
-        habit.reminderMinutes?.let { LocalTime.of(it / 60, it % 60).format(detailTimeFormatter) }
+        habit.reminderMinutes?.coerceIn(0, 1439)?.let { LocalTime.of(it / 60, it % 60).format(detailTimeFormatter) }
     }
     val metaLine = remember(scheduleText, reminderLabel) {
         listOfNotNull(scheduleText, reminderLabel?.let { "Reminder $it" }).joinToString(" · ")
+    }
+    val startedLabel = remember(habit.createdEpochDay) {
+        "Started ${LocalDate.ofEpochDay(habit.createdEpochDay).format(detailShortDateFormatter)}"
+    }
+    val dayLabel = remember(selectedDate, today) {
+        if (selectedDate == today) "today" else selectedDate.format(detailShortDateFormatter)
     }
 
     Box(
@@ -274,7 +282,7 @@ internal fun HabitDetailSheet(
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    text = habit.name.capitalizeFirst(),
+                                    text = displayName,
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.textPrimary,
@@ -325,7 +333,6 @@ internal fun HabitDetailSheet(
                             }
                         }
 
-                        val dayLabel = if (selectedDate == today) "today" else selectedDate.format(detailShortDateFormatter)
                         Surface(
                             onClick = onToggleSelected,
                             enabled = !isFuture,
@@ -399,7 +406,7 @@ internal fun HabitDetailSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Started ${LocalDate.ofEpochDay(habit.createdEpochDay).format(detailShortDateFormatter)}",
+                                text = startedLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.textMuted
                             )
@@ -549,7 +556,7 @@ internal fun HabitDetailSheet(
 
                 // Per-habit Achievements & Badges
                 resolvedGroup?.let { group ->
-                    val unlockedCount = group.badges.count { it.unlocked }
+                    val unlockedCount = remember(group.badges) { group.badges.count { it.unlocked } }
                     val badgeRatio = if (group.badges.isEmpty()) 0f else unlockedCount.toFloat() / group.badges.size
                     val repBadges = remember(group.badges) { group.badges.filterNot { it.isStreak } }
                     val streakBadges = remember(group.badges) { group.badges.filter { it.isStreak } }

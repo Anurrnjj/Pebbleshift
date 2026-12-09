@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -54,39 +55,136 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     private val habitMutex = Mutex()
     private val taskMutex = Mutex()
     private val todayFlow = MutableStateFlow(LocalDate.now())
+    private val habitsSource = repo.habits.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+    private val entriesSource = repo.entries.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+    private val tasksSource = repo.tasks.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
     val today: StateFlow<LocalDate> = todayFlow.asStateFlow()
-    val habits = repo.habits.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val entries = repo.entries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val tasks = repo.tasks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val streaks = combine(repo.habits, repo.entries, todayFlow) { habits, entries, currentDay ->
-        val lookup = entries.associate { (it.habitId to it.epochDay) to it.status }
-        habits.associate { it.id to habitStreak(it, lookup, currentDay) }
+    val habits = habitsSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val entries = entriesSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val tasks = tasksSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val streaks = combine(habitsSource, entriesSource, todayFlow) { habits, entries, currentDay ->
+        val doneByHabit = buildDoneDaysByHabit(entries)
+        val todayEpoch = currentDay.toEpochDay()
+        habits.associate { it.id to habitStreakFromDoneDays(it, doneByHabit[it.id], todayEpoch) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
-    val achievements = combine(repo.habits, repo.entries, todayFlow) { h, e, currentDay -> calculateAchievements(h, e, currentDay) }
+    val achievements = combine(habitsSource, entriesSource, todayFlow) { h, e, currentDay -> calculateAchievements(h, e, currentDay) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val habitAchievements = combine(repo.habits, repo.entries, todayFlow) { h, e, currentDay -> calculateHabitAchievements(h, e, currentDay) }
+    val habitAchievements = combine(habitsSource, entriesSource, todayFlow) { h, e, currentDay -> calculateHabitAchievements(h, e, currentDay) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val dataLoaded: StateFlow<Boolean> = combine(repo.habits, repo.entries) { _, _ -> true }
+    val dataLoaded: StateFlow<Boolean> = combine(habitsSource, entriesSource) { _, _ -> true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-    val stats = combine(repo.habits, repo.entries, todayFlow) { h, e, currentDay -> calculateStats(h, e, currentDay) }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Stats())
-    val taskStats = combine(repo.tasks, todayFlow) { t, currentDay -> calculateTaskStats(t, currentDay) }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TaskStats())
+    val stats = combine(habitsSource, entriesSource, todayFlow) { h, e, currentDay -> calculateStats(h, e, currentDay) }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Stats())
+    val taskStats = combine(tasksSource, todayFlow) { t, currentDay -> calculateTaskStats(t, currentDay) }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TaskStats())
     fun refreshDate() { val now = LocalDate.now(); if (todayFlow.value != now) todayFlow.value = now }
-    fun setDone(id: Long, day: Long, done: Boolean) { refreshDate(); if (day <= LocalDate.now().toEpochDay()) viewModelScope.launch { habitMutex.withLock { repo.setDone(id, day, done); if (done && day == LocalDate.now().toEpochDay()) application.reminders.dismiss("habit", id) } } }
-    fun saveHabit(h: Habit) { viewModelScope.launch { habitMutex.withLock { val id = repo.saveHabit(h); application.reminders.habit(h.copy(id = if (h.id == 0L) id else h.id)) } } }
-    fun deleteHabit(h: Habit) { viewModelScope.launch { habitMutex.withLock { repo.deleteHabit(h); application.reminders.cancel("habit", h.id) } } }
-    fun saveTask(t: Task) { viewModelScope.launch { taskMutex.withLock { val id = repo.saveTask(t); application.reminders.task(t.copy(id = if (t.id == 0L) id else t.id)) } } }
-    fun deleteTask(t: Task) { viewModelScope.launch { taskMutex.withLock { repo.deleteTask(t); application.reminders.cancel("task", t.id) } } }
+    fun setDone(id: Long, day: Long, done: Boolean) {
+        refreshDate()
+        if (day <= todayFlow.value.toEpochDay()) {
+            viewModelScope.launch {
+                habitMutex.withLock {
+                    repo.setDone(id, day, done)
+                    if (done && day == LocalDate.now().toEpochDay()) {
+                        withContext(Dispatchers.IO) { application.reminders.dismiss("habit", id) }
+                    }
+                }
+            }
+        }
+    }
+    fun saveHabit(h: Habit) {
+        viewModelScope.launch {
+            habitMutex.withLock {
+                val id = repo.saveHabit(h)
+                val target = if (h.id == 0L) h.copy(id = id) else h
+                withContext(Dispatchers.IO) { application.reminders.habit(target) }
+            }
+        }
+    }
+    fun deleteHabit(h: Habit) {
+        viewModelScope.launch {
+            habitMutex.withLock {
+                repo.deleteHabit(h)
+                withContext(Dispatchers.IO) { application.reminders.cancel("habit", h.id) }
+            }
+        }
+    }
+    fun saveTask(t: Task) {
+        viewModelScope.launch {
+            taskMutex.withLock {
+                val id = repo.saveTask(t)
+                val target = if (t.id == 0L) t.copy(id = id) else t
+                withContext(Dispatchers.IO) { application.reminders.task(target) }
+            }
+        }
+    }
+    fun deleteTask(t: Task) {
+        viewModelScope.launch {
+            taskMutex.withLock {
+                repo.deleteTask(t)
+                withContext(Dispatchers.IO) { application.reminders.cancel("task", t.id) }
+            }
+        }
+    }
 }
+
+private fun dayOfWeekIndex(epochDay: Long): Int {
+    val rem = ((epochDay + 3L) % 7L).toInt()
+    return if (rem < 0) rem + 7 else rem
+}
+
+private fun scheduledEpochDay(h: Habit, epochDay: Long): Boolean =
+    epochDay >= h.createdEpochDay && (h.daysMask and (1 shl dayOfWeekIndex(epochDay))) != 0
+
+private fun buildDoneDaysByHabit(entries: List<HabitEntry>): Map<Long, HashSet<Long>> {
+    val map = HashMap<Long, HashSet<Long>>()
+    for (entry in entries) {
+        if (entry.status == 1) {
+            map.getOrPut(entry.habitId) { HashSet() }.add(entry.epochDay)
+        }
+    }
+    return map
+}
+
+private fun habitStreakFromDoneDays(h: Habit, doneDays: Set<Long>?, todayEpoch: Long): HabitStreak {
+    if (doneDays.isNullOrEmpty() || h.createdEpochDay > todayEpoch || (h.daysMask and 127) == 0) {
+        return HabitStreak(0, 0)
+    }
+    var current = 0
+    var best = 0
+    var dow = dayOfWeekIndex(h.createdEpochDay)
+    for (epochDay in h.createdEpochDay..todayEpoch) {
+        if ((h.daysMask and (1 shl dow)) != 0) {
+            if (doneDays.contains(epochDay)) {
+                current++
+                if (current > best) best = current
+            } else if (epochDay != todayEpoch) {
+                current = 0
+            }
+        }
+        dow = if (dow == 6) 0 else dow + 1
+    }
+    return HabitStreak(current, best)
+}
+
 data class HabitStreak(val current: Int, val best: Int)
 fun habitStreak(h: Habit, entries: Map<Pair<Long, Long>, Int>, today: LocalDate): HabitStreak {
-    var day = LocalDate.ofEpochDay(h.createdEpochDay.coerceAtMost(today.toEpochDay()))
-    var current = 0; var best = 0
-    while (!day.isAfter(today)) {
-        if (scheduled(h, day)) {
-            if (entries[h.id to day.toEpochDay()] == 1) { current++; best = maxOf(best, current) }
-            else if (day != today) current = 0
+    val todayEpoch = today.toEpochDay()
+    if (entries.isEmpty() || h.createdEpochDay > todayEpoch || (h.daysMask and 127) == 0) {
+        return HabitStreak(0, 0)
+    }
+    var current = 0
+    var best = 0
+    var dow = dayOfWeekIndex(h.createdEpochDay)
+    for (epochDay in h.createdEpochDay..todayEpoch) {
+        if ((h.daysMask and (1 shl dow)) != 0) {
+            if (entries[h.id to epochDay] == 1) {
+                current++
+                if (current > best) best = current
+            } else if (epochDay != todayEpoch) {
+                current = 0
+            }
         }
-        day = day.plusDays(1)
+        dow = if (dow == 6) 0 else dow + 1
     }
     return HabitStreak(current, best)
 }
@@ -98,40 +196,21 @@ fun calculateStats(
     zone: ZoneId = ZoneId.systemDefault()
 ): Stats {
     val active = habits.filterNot { it.archived }
-    val activeIds = active.mapTo(mutableSetOf()) { it.id }
-    val map = entries.associateBy { it.habitId to it.epochDay }
-    val first = active.minOfOrNull { it.createdEpochDay } ?: today.toEpochDay()
-    fun counts(day: LocalDate): Pair<Int, Int> { val hs = active.filter { scheduled(it, day) }; return hs.count { map[it.id to day.toEpochDay()]?.status == 1 } to hs.size }
-    fun rate(start: LocalDate, end: LocalDate): Float { var done = 0; var total = 0; var d = start; while (!d.isAfter(end)) { val (a,b) = counts(d); done += a; total += b; d = d.plusDays(1) }; return if (total == 0) 0f else done.toFloat() / total }
-    var d = LocalDate.ofEpochDay(first.coerceAtMost(today.toEpochDay())); var done = 0; var total = 0; var misses = 0
-    val weekdayDone = IntArray(7)
-    val weekdayTotal = IntArray(7)
-    while (!d.isAfter(today)) {
-        val (a, b) = counts(d)
-        done += a; total += b
-        val dowIdx = d.dayOfWeek.value - 1
-        weekdayDone[dowIdx] += a
-        weekdayTotal[dowIdx] += b
-        if (b > 0) {
-            if (a == b) { misses = 0 } else if (d != today) { misses++ }
-        }
-        d = d.plusDays(1)
-    }
-    val weekly = (6 downTo 0).map { rate(today.minusDays(it.toLong()), today.minusDays(it.toLong())) }
-    val monthly = (5 downTo 0).map { val end = today.minusDays((it * 5).toLong()); rate(end.minusDays(4), end) }
-    val per = active.associate { h -> var a = 0; var b = 0; var x = LocalDate.ofEpochDay(h.createdEpochDay.coerceAtMost(today.toEpochDay())); while (!x.isAfter(today)) { if (scheduled(h,x)) { b++; if (map[h.id to x.toEpochDay()]?.status == 1) a++ }; x = x.plusDays(1) }; h.id to (a to if (b == 0) 0 else a * 100 / b) }
-    val statusMap = map.mapValues { it.value.status }
-    val habitStreaks = active.map { h -> habitStreak(h, statusMap, today) }
-    val (todayDone, todayScheduled) = counts(today)
+    val activeCount = active.size
+    val activeIds = HashSet<Long>(activeCount * 2)
+    for (h in active) activeIds.add(h.id)
 
+    val doneByHabit = HashMap<Long, HashSet<Long>>(activeCount * 2)
     val hourly = IntArray(24)
     val tod = IntArray(4) // 0: Morning (5-11), 1: Afternoon (12-16), 2: Evening (17-20), 3: Night (21-4)
     var sinSum = 0.0
     var cosSum = 0.0
     var timedCount = 0
-    entries.forEach { entry ->
+    for (entry in entries) {
+        if (entry.status != 1 || entry.habitId !in activeIds) continue
+        doneByHabit.getOrPut(entry.habitId) { HashSet() }.add(entry.epochDay)
         val ts = entry.completedAt
-        if (entry.status == 1 && entry.habitId in activeIds && ts != null && ts > 0L) {
+        if (ts != null && ts > 0L) {
             val lt = Instant.ofEpochMilli(ts).atZone(zone).toLocalTime()
             val h = lt.hour
             hourly[h]++
@@ -149,13 +228,105 @@ fun calculateStats(
             timedCount++
         }
     }
+
+    val activeDoneSets = Array(activeCount) { i -> doneByHabit[active[i].id] }
+    val perDone = IntArray(activeCount)
+    val perTotal = IntArray(activeCount)
+    val curStreak = IntArray(activeCount)
+    val bestStreak = IntArray(activeCount)
+    val weekdayDone = IntArray(7)
+    val weekdayTotal = IntArray(7)
+    val last30Done = IntArray(30)
+    val last30Total = IntArray(30)
+
+    val todayEpoch = today.toEpochDay()
+    val first = active.minOfOrNull { it.createdEpochDay } ?: todayEpoch
+    val startEpoch = first.coerceAtMost(todayEpoch)
+    var done = 0
+    var total = 0
+    var misses = 0
+    var todayDone = 0
+    var todayScheduled = 0
+    var dow = dayOfWeekIndex(startEpoch)
+
+    for (epochDay in startEpoch..todayEpoch) {
+        val dayBit = 1 shl dow
+        var dayDone = 0
+        var dayTotal = 0
+        for (i in 0 until activeCount) {
+            val h = active[i]
+            if (epochDay >= h.createdEpochDay && (h.daysMask and dayBit) != 0) {
+                dayTotal++
+                perTotal[i]++
+                val doneSet = activeDoneSets[i]
+                if (doneSet != null && doneSet.contains(epochDay)) {
+                    dayDone++
+                    perDone[i]++
+                    val nextCur = curStreak[i] + 1
+                    curStreak[i] = nextCur
+                    if (nextCur > bestStreak[i]) bestStreak[i] = nextCur
+                } else if (epochDay != todayEpoch) {
+                    curStreak[i] = 0
+                }
+            }
+        }
+        done += dayDone
+        total += dayTotal
+        weekdayDone[dow] += dayDone
+        weekdayTotal[dow] += dayTotal
+        if (dayTotal > 0) {
+            if (dayDone == dayTotal) {
+                misses = 0
+            } else if (epochDay != todayEpoch) {
+                misses++
+            }
+        }
+        val daysAgo = todayEpoch - epochDay
+        if (daysAgo < 30L) {
+            val idx = daysAgo.toInt()
+            last30Done[idx] = dayDone
+            last30Total[idx] = dayTotal
+        }
+        if (epochDay == todayEpoch) {
+            todayDone = dayDone
+            todayScheduled = dayTotal
+        }
+        dow = if (dow == 6) 0 else dow + 1
+    }
+
+    val weekly = List(7) { idx ->
+        val ago = 6 - idx
+        val t = last30Total[ago]
+        if (t == 0) 0f else last30Done[ago].toFloat() / t
+    }
+    val monthly = List(6) { idx ->
+        val base = (5 - idx) * 5
+        var bucketDone = 0
+        var bucketTotal = 0
+        for (k in 0..4) {
+            bucketDone += last30Done[base + k]
+            bucketTotal += last30Total[base + k]
+        }
+        if (bucketTotal == 0) 0f else bucketDone.toFloat() / bucketTotal
+    }
+    val per = HashMap<Long, Pair<Int, Int>>(activeCount * 2)
+    var maxCurrent = 0
+    var maxBest = 0
+    for (i in 0 until activeCount) {
+        val a = perDone[i]
+        val b = perTotal[i]
+        per[active[i].id] = a to if (b == 0) 0 else a * 100 / b
+        if (curStreak[i] > maxCurrent) maxCurrent = curStreak[i]
+        if (bestStreak[i] > maxBest) maxBest = bestStreak[i]
+    }
+
     val peakHour = if (timedCount == 0) null else hourly.indices.maxByOrNull { hourly[it] }
     val avgMinute = if (timedCount == 0) null else {
         val avgAngle = atan2(sinSum / timedCount, cosSum / timedCount)
         val norm = if (avgAngle < 0) avgAngle + 2.0 * PI else avgAngle
         ((norm / (2.0 * PI)) * 1440.0).roundToInt() % 1440
     }
-    val weekdayRates = (0..6).map { idx ->
+    val weekdayRates = List(7) { idx ->
         if (weekdayTotal[idx] == 0) 0f else weekdayDone[idx].toFloat() / weekdayTotal[idx]
     }
     val bestWeekday = (0..6)
@@ -165,8 +336,8 @@ fun calculateStats(
     return Stats(
         completed = done,
         percent = if (total == 0) 0 else done * 100 / total,
-        current = habitStreaks.maxOfOrNull { it.current } ?: 0,
-        best = habitStreaks.maxOfOrNull { it.best } ?: 0,
+        current = maxCurrent,
+        best = maxBest,
         neverMissTwice = misses < 2,
         weekly = weekly,
         monthly = monthly,
@@ -187,19 +358,32 @@ fun calculateTaskStats(
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault()
 ): TaskStats {
-    val withDate = tasks.map { it to taskEffectiveDate(it, zone) }
-    val todayTasks = withDate.filter { it.second == today }.map { it.first }
-    val todayCompleted = todayTasks.count { it.completed }
-    val todayTotal = todayTasks.size
-    val todayPercent = if (todayTotal == 0) 0 else todayCompleted * 100 / todayTotal
-    val upcomingOpen = withDate.count { (task, day) -> !task.completed && day != null && day.isAfter(today) }
-    val totalCompleted = tasks.count { it.completed }
-    val totalTasks = tasks.size
-    val overallPercent = if (totalTasks == 0) 0 else totalCompleted * 100 / totalTasks
-    val weeklyCompleted = (6 downTo 0).map { offset ->
-        val day = today.minusDays(offset.toLong())
-        withDate.count { (task, effectiveDay) -> task.completed && effectiveDay == day }
+    val todayEpoch = today.toEpochDay()
+    var todayCompleted = 0
+    var todayTotal = 0
+    var upcomingOpen = 0
+    var totalCompleted = 0
+    val weeklyCounts = IntArray(7)
+    for (task in tasks) {
+        if (task.completed) totalCompleted++
+        val day = taskEffectiveDate(task, zone) ?: continue
+        val epoch = day.toEpochDay()
+        if (epoch == todayEpoch) {
+            todayTotal++
+            if (task.completed) todayCompleted++
+        } else if (!task.completed && epoch > todayEpoch) {
+            upcomingOpen++
+        }
+        if (task.completed) {
+            val delta = todayEpoch - epoch
+            if (delta in 0L..6L) {
+                weeklyCounts[6 - delta.toInt()]++
+            }
+        }
     }
+    val totalTasks = tasks.size
+    val todayPercent = if (todayTotal == 0) 0 else todayCompleted * 100 / todayTotal
+    val overallPercent = if (totalTasks == 0) 0 else totalCompleted * 100 / totalTasks
     return TaskStats(
         todayCompleted = todayCompleted,
         todayTotal = todayTotal,
@@ -208,7 +392,7 @@ fun calculateTaskStats(
         totalCompleted = totalCompleted,
         totalTasks = totalTasks,
         overallPercent = overallPercent,
-        weeklyCompleted = weeklyCompleted
+        weeklyCompleted = weeklyCounts.toList()
     )
 }
 
@@ -218,18 +402,41 @@ data class Achievement(val id: String, val title: String, val description: Strin
 }
 fun calculateAchievements(habits: List<Habit>, entries: List<HabitEntry>, today: LocalDate = LocalDate.now()): List<Achievement> {
     val active = habits.filterNot { it.archived }
-    val lookup = entries.associate { (it.habitId to it.epochDay) to it.status }
-    val activeById = active.associateBy { it.id }
-    val completions = entries.count { entry ->
-        val h = activeById[entry.habitId]
-        h != null && entry.status == 1 && entry.epochDay in h.createdEpochDay..today.toEpochDay() && scheduled(h, LocalDate.ofEpochDay(entry.epochDay))
+    val todayEpoch = today.toEpochDay()
+    val activeById = HashMap<Long, Habit>(active.size * 2)
+    for (h in active) activeById[h.id] = h
+    val doneByHabit = HashMap<Long, HashSet<Long>>(active.size * 2)
+    var completions = 0
+    for (entry in entries) {
+        if (entry.status != 1) continue
+        val h = activeById[entry.habitId] ?: continue
+        val added = doneByHabit.getOrPut(entry.habitId) { HashSet() }.add(entry.epochDay)
+        if (added && entry.epochDay in h.createdEpochDay..todayEpoch && scheduledEpochDay(h, entry.epochDay)) {
+            completions++
+        }
     }
-    val best = active.maxOfOrNull { habitStreak(it, lookup, today).best } ?: 0
-    val weekStart = today.minusDays(6)
-    val fullHistory = active.any { it.createdEpochDay <= weekStart.toEpochDay() }
-    val weekDays = (0L..6L).map { weekStart.plusDays(it) }
-    val scheduledCount = weekDays.sumOf { day -> active.count { scheduled(it, day) } }
-    val completedCount = weekDays.sumOf { day -> active.count { scheduled(it, day) && lookup[it.id to day.toEpochDay()] == 1 } }
+    var best = 0
+    for (h in active) {
+        val b = habitStreakFromDoneDays(h, doneByHabit[h.id], todayEpoch).best
+        if (b > best) best = b
+    }
+    val weekStartEpoch = todayEpoch - 6L
+    val fullHistory = active.any { it.createdEpochDay <= weekStartEpoch }
+    var scheduledCount = 0
+    var completedCount = 0
+    var dow = dayOfWeekIndex(weekStartEpoch)
+    for (epochDay in weekStartEpoch..todayEpoch) {
+        val dayBit = 1 shl dow
+        for (h in active) {
+            if (epochDay >= h.createdEpochDay && (h.daysMask and dayBit) != 0) {
+                scheduledCount++
+                if (doneByHabit[h.id]?.contains(epochDay) == true) {
+                    completedCount++
+                }
+            }
+        }
+        dow = if (dow == 6) 0 else dow + 1
+    }
     val perfect = fullHistory && scheduledCount > 0 && completedCount == scheduledCount
     return listOf(
         Achievement("first", "First step", "Complete your first scheduled habit.", completions, 1, "completions"),
@@ -276,15 +483,26 @@ fun calculateHabitAchievements(
     today: LocalDate = LocalDate.now()
 ): List<HabitAchievementGroup> {
     val active = habits.filterNot { it.archived }
-    val lookup = entries.associate { (it.habitId to it.epochDay) to it.status }
-    return active.map { h ->
-        val totalReps = entries.count { entry ->
-            entry.habitId == h.id &&
-                entry.status == 1 &&
-                entry.epochDay in h.createdEpochDay..today.toEpochDay() &&
-                scheduled(h, LocalDate.ofEpochDay(entry.epochDay))
+    val todayEpoch = today.toEpochDay()
+    val activeIds = HashSet<Long>(active.size * 2)
+    for (h in active) activeIds.add(h.id)
+    val doneByHabit = HashMap<Long, HashSet<Long>>(active.size * 2)
+    for (entry in entries) {
+        if (entry.status == 1 && entry.habitId in activeIds) {
+            doneByHabit.getOrPut(entry.habitId) { HashSet() }.add(entry.epochDay)
         }
-        val streak = habitStreak(h, lookup, today)
+    }
+    return active.map { h ->
+        val doneDays = doneByHabit[h.id]
+        var totalReps = 0
+        if (doneDays != null) {
+            for (epochDay in doneDays) {
+                if (epochDay in h.createdEpochDay..todayEpoch && scheduledEpochDay(h, epochDay)) {
+                    totalReps++
+                }
+            }
+        }
+        val streak = habitStreakFromDoneDays(h, doneDays, todayEpoch)
         val repBadges = repBadgeTargets.map { target ->
             HabitBadge(
                 id = "habit_${h.id}_rep_$target",

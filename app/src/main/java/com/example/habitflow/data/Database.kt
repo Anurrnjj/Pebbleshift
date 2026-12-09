@@ -31,6 +31,92 @@ data class HabitEntry(
     val reminderAt: Long? = null,
     @ColumnInfo(defaultValue = "0") val createdEpochDay: Long = java.time.LocalDate.now().toEpochDay()
 )
+
+object AnnotationKind {
+    const val HIGHLIGHT = 0
+    const val UNDERLINE = 1
+}
+
+object AnnotationShape {
+    const val SENTENCE = 0
+    const val PARAGRAPH = 1
+}
+
+@Entity data class PdfBook(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val fileName: String,
+    val storagePath: String,
+    val coverPath: String? = null,
+    val pageCount: Int,
+    val currentPage: Int = 0,
+    val fileSizeBytes: Long = 0L,
+    val addedAt: Long,
+    val lastReadAt: Long,
+    val totalReadSeconds: Long = 0L,
+    val bookmarkedPages: String = ""
+)
+
+@Entity(
+    foreignKeys = [
+        ForeignKey(
+            entity = PdfBook::class,
+            parentColumns = ["id"],
+            childColumns = ["bookId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["bookId"], name = "index_BookAnnotation_bookId"),
+        Index(value = ["bookId", "pageIndex"], name = "index_BookAnnotation_bookId_pageIndex")
+    ]
+)
+data class BookAnnotation(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: Long,
+    val pageIndex: Int,
+    val kind: Int,
+    val shape: Int,
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val colorArgb: Long,
+    val note: String = "",
+    val createdAt: Long
+)
+
+@Entity(
+    foreignKeys = [
+        ForeignKey(
+            entity = PdfBook::class,
+            parentColumns = ["id"],
+            childColumns = ["bookId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [
+        Index(value = ["bookId"], name = "index_ReadingSession_bookId"),
+        Index(value = ["epochDay"], name = "index_ReadingSession_epochDay")
+    ]
+)
+data class ReadingSession(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: Long? = null,
+    val bookTitle: String,
+    val epochDay: Long,
+    val durationSeconds: Long,
+    val targetSeconds: Long? = null,
+    val completedGoal: Boolean = false,
+    val pagesRead: Int = 0,
+    val endedAt: Long
+)
+
+data class BookAnnotationCount(
+    val bookId: Long,
+    val count: Int
+)
+
 @Dao interface HabitDao {
     @Query("DELETE FROM Habit") suspend fun clearAll()
     @Query("SELECT * FROM Habit ORDER BY id DESC") fun observeHabits(): Flow<List<Habit>>
@@ -53,5 +139,40 @@ data class HabitEntry(
     @Upsert suspend fun save(task: Task): Long
     @Delete suspend fun delete(task: Task)
 }
-@Database(entities = [Habit::class, HabitEntry::class, Task::class], version = 5, exportSchema = false)
-abstract class AppDatabase : RoomDatabase() { abstract fun habits(): HabitDao; abstract fun tasks(): TaskDao }
+@Dao interface ReaderDao {
+    @Query("SELECT * FROM PdfBook ORDER BY lastReadAt DESC, id DESC") fun observeBooks(): Flow<List<PdfBook>>
+    @Query("SELECT * FROM PdfBook WHERE id = :id") suspend fun getBook(id: Long): PdfBook?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertBook(book: PdfBook): Long
+    @Query("UPDATE PdfBook SET currentPage = :page, lastReadAt = :lastReadAt WHERE id = :id")
+    suspend fun updateProgress(id: Long, page: Int, lastReadAt: Long)
+    @Query("UPDATE PdfBook SET totalReadSeconds = totalReadSeconds + :deltaSeconds, lastReadAt = :lastReadAt WHERE id = :id")
+    suspend fun addReadSeconds(id: Long, deltaSeconds: Long, lastReadAt: Long)
+    @Query("UPDATE PdfBook SET bookmarkedPages = :bookmarks WHERE id = :id")
+    suspend fun updateBookmarks(id: Long, bookmarks: String)
+    @Query("UPDATE PdfBook SET title = :title WHERE id = :id")
+    suspend fun renameBook(id: Long, title: String)
+    @Query("DELETE FROM PdfBook WHERE id = :id")
+    suspend fun deleteBook(id: Long)
+
+    @Query("SELECT * FROM BookAnnotation WHERE bookId = :bookId ORDER BY pageIndex ASC, top ASC, createdAt ASC")
+    fun observeAnnotations(bookId: Long): Flow<List<BookAnnotation>>
+    @Query("SELECT bookId, COUNT(*) AS count FROM BookAnnotation GROUP BY bookId")
+    fun observeAnnotationCounts(): Flow<List<BookAnnotationCount>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAnnotation(annotation: BookAnnotation): Long
+    @Update suspend fun updateAnnotation(annotation: BookAnnotation)
+    @Query("DELETE FROM BookAnnotation WHERE id = :id") suspend fun deleteAnnotation(id: Long)
+
+    @Query("SELECT * FROM ReadingSession ORDER BY endedAt DESC")
+    fun observeSessions(): Flow<List<ReadingSession>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertSession(session: ReadingSession): Long
+}
+@Database(
+    entities = [Habit::class, HabitEntry::class, Task::class, PdfBook::class, BookAnnotation::class, ReadingSession::class],
+    version = 6,
+    exportSchema = false
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun habits(): HabitDao
+    abstract fun tasks(): TaskDao
+    abstract fun reader(): ReaderDao
+}

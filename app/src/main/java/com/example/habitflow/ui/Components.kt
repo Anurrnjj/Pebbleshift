@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +25,28 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 
 /** Shared Liquid Glass building blocks keep every screen and sheet consistent. */
+
+private val PillShape = RoundedCornerShape(50)
+private val DeckBackShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+private val DeckMidShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+private val CardTopSheenBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.11f), Color.Transparent)
+)
+private val DeckBackPeekDark = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent)
+)
+private val DeckBackPeekLight = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.24f), Color.Transparent)
+)
+private val DeckMidPeekDark = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.22f), Color.Transparent)
+)
+private val DeckMidPeekLight = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.36f), Color.Transparent)
+)
+private val DeckTopSheenBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.14f), Color.Transparent)
+)
 
 /** Automatically capitalizes the first character of a habit or task title for consistent presentation. */
 internal fun String.capitalizeFirst(): String {
@@ -106,19 +129,14 @@ fun LiquidGlassCard(
 ) {
     val palette = PebbleTheme.palette
     val fill = if (smoked) palette.glassSmokedFill else palette.glassFill
-    val border = BorderStroke(1.dp, borderBrush)
+    val border = remember(borderBrush) { BorderStroke(1.dp, borderBrush) }
     val inner: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .background(fill, shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.11f), Color.Transparent)
-                    ),
-                    shape
-                ),
+                .background(CardTopSheenBrush, shape),
             content = content
         )
     }
@@ -204,23 +222,21 @@ fun LiquidGlassPill(
         targetValue = if (selected) palette.obsidian else Color.Transparent,
         label = "glass pill background"
     )
-    val shape = RoundedCornerShape(50)
+    val borderBrush = if (selected) palette.accentRimBorder else palette.glassBorder
+    val border = remember(borderBrush) { BorderStroke(width = 1.dp, brush = borderBrush) }
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = shape,
+        shape = PillShape,
         color = bgColor,
         contentColor = palette.pureWhite,
-        border = BorderStroke(
-            width = 1.dp,
-            brush = if (selected) palette.accentRimBorder else palette.glassBorder
-        ),
+        border = border,
         shadowElevation = if (selected) 3.dp else 0.dp,
         modifier = modifier
     ) {
         Row(
             modifier = Modifier
-                .then(if (selected) Modifier else Modifier.background(palette.glassFill, shape))
+                .then(if (selected) Modifier else Modifier.background(palette.glassFill, PillShape))
                 .padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -239,7 +255,8 @@ fun StackedGlassDeck(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = PebbleTheme.palette
-    val mainShape = RoundedCornerShape(cornerRadius)
+    val mainShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val border = remember(palette.glassBorder) { BorderStroke(1.dp, palette.glassBorder) }
     Box(modifier = modifier.fillMaxWidth()) {
         // Backmost peek layer
         Box(
@@ -247,12 +264,8 @@ fun StackedGlassDeck(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth(0.78f)
                 .height(26.dp)
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.24f), Color.Transparent)
-                    )
-                )
+                .clip(DeckBackShape)
+                .background(if (palette.isDark) DeckBackPeekDark else DeckBackPeekLight)
         )
         // Middle peek layer
         Box(
@@ -261,19 +274,15 @@ fun StackedGlassDeck(
                 .padding(top = 7.dp)
                 .fillMaxWidth(0.90f)
                 .height(26.dp)
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = if (palette.isDark) 0.22f else 0.36f), Color.Transparent)
-                    )
-                )
+                .clip(DeckMidShape)
+                .background(if (palette.isDark) DeckMidPeekDark else DeckMidPeekLight)
         )
         // Foreground hero card
         Surface(
             shape = mainShape,
             color = Color.Transparent,
             contentColor = palette.textPrimary,
-            border = BorderStroke(1.dp, palette.glassBorder),
+            border = border,
             shadowElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -283,12 +292,7 @@ fun StackedGlassDeck(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(palette.glassSmokedFill, mainShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.14f), Color.Transparent)
-                        ),
-                        mainShape
-                    )
+                    .background(DeckTopSheenBrush, mainShape)
                     .padding(20.dp),
                 content = content
             )
@@ -307,7 +311,7 @@ fun BlackActionPill(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(50),
+        shape = PillShape,
         color = if (enabled) palette.obsidian else palette.obsidian.copy(alpha = 0.45f),
         contentColor = if (enabled) palette.pureWhite else palette.pureWhite.copy(alpha = 0.5f),
         border = BorderStroke(1.dp, if (enabled) palette.accentRimBorder else palette.glassSubtleBorder),

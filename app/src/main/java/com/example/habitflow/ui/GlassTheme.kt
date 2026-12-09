@@ -3,9 +3,11 @@ package com.example.habitflow.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import java.util.concurrent.ConcurrentHashMap
 
 enum class GlassColorTheme(
     val id: String,
@@ -159,7 +161,14 @@ private fun specFor(theme: GlassColorTheme): ThemeSpec = when (theme) {
     )
 }
 
+private val paletteCache = ConcurrentHashMap<Int, PebblePalette>()
+
 fun pebblePalette(theme: GlassColorTheme, darkTheme: Boolean): PebblePalette {
+    val key = theme.ordinal * 2 + if (darkTheme) 1 else 0
+    return paletteCache.computeIfAbsent(key) { createPebblePalette(theme, darkTheme) }
+}
+
+private fun createPebblePalette(theme: GlassColorTheme, darkTheme: Boolean): PebblePalette {
     val spec = specFor(theme)
     return PebblePalette(
         isDark = darkTheme,
@@ -236,6 +245,6 @@ fun PebbleGlassTheme(
     darkTheme: Boolean,
     content: @Composable () -> Unit
 ) {
-    val palette = pebblePalette(colorTheme, darkTheme)
+    val palette = remember(colorTheme, darkTheme) { pebblePalette(colorTheme, darkTheme) }
     CompositionLocalProvider(LocalPebblePalette provides palette, content = content)
 }

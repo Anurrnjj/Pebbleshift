@@ -1,5 +1,8 @@
 package com.example.habitflow.mindset
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class CheatSheetRow(
     val lawNumber: String,
     val buildGoodTitle: String,

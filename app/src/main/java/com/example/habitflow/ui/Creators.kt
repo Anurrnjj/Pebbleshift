@@ -34,6 +34,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -105,6 +106,7 @@ private fun UnderlinedSentence(
     }
 
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val currentOnStepClick by rememberUpdatedState(onStepClick)
 
     Text(
         text = annotated,
@@ -138,12 +140,14 @@ private fun UnderlinedSentence(
                         if (lineEnd > lineStart) {
                             val left = layout.getHorizontalPosition(lineStart, usePrimaryDirection = true)
                             val right = layout.getHorizontalPosition(lineEnd, usePrimaryDirection = true)
+                            val startX = minOf(left, right)
+                            val endX = maxOf(left, right)
                             val y = layout.getLineBottom(line) - yOffset
-                            if (right > left) {
+                            if (endX > startX) {
                                 drawLine(
                                     color = segRange.accent,
-                                    start = Offset(left, y),
-                                    end = Offset(right, y),
+                                    start = Offset(startX, y),
+                                    end = Offset(endX, y),
                                     strokeWidth = stroke,
                                     cap = StrokeCap.Round
                                 )
@@ -157,7 +161,7 @@ private fun UnderlinedSentence(
                     val layout = layoutResult ?: return@detectTapGestures
                     if (layout.layoutInput.text != annotated) return@detectTapGestures
                     val pos = layout.getOffsetForPosition(offset)
-                    ranges.firstOrNull { pos in it.range }?.let { onStepClick(it.stepIndex) }
+                    ranges.firstOrNull { pos in it.range }?.let { currentOnStepClick(it.stepIndex) }
                 }
             }
     )
@@ -190,6 +194,9 @@ private fun CreatorBottomInputBar(
     onNext: () -> Unit
 ) {
     val palette = PebbleTheme.palette
+    val barGradient = remember(palette) {
+        Brush.horizontalGradient(listOf(palette.accentAmber, palette.accentOrange, palette.accentRed))
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -200,7 +207,7 @@ private fun CreatorBottomInputBar(
             Modifier
                 .fillMaxWidth()
                 .height(2.dp)
-                .background(Brush.horizontalGradient(listOf(palette.accentAmber, palette.accentOrange, palette.accentRed)))
+                .background(barGradient)
         )
         Row(
             Modifier
@@ -324,6 +331,12 @@ private fun ScheduleCardHeader(
 
 private data class CreatorHabitHint(val emoji: String, val label: String)
 
+private val creatorTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
+private val creatorDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy")
+private val creatorDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a")
+private val creatorDayInitials = listOf("M", "T", "W", "T", "F", "S", "S")
+private val habitReminderPresets = listOf(420 to "7:00 AM", 540 to "9:00 AM", 750 to "12:30 PM", 1080 to "6:00 PM", 1260 to "9:00 PM")
+
 private val habitCreatorHints = listOf(
     CreatorHabitHint("👟", "put on my running shoes"),
     CreatorHabitHint("🌬️", "take a deep breath"),
@@ -333,6 +346,7 @@ private val habitCreatorHints = listOf(
     CreatorHabitHint("💧", "drink a glass of water"),
     CreatorHabitHint("📝", "write 3 sentences")
 )
+private val habitCreatorHintEmojis = habitCreatorHints.map { it.emoji }.toSet() + "🌱"
 
 private val cueCreatorHints = listOf(
     "at 7:00 AM in the kitchen",
@@ -393,10 +407,6 @@ fun HabitCreatorScreen(
     var pickTime by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
 
-    val hintEmojis = remember { habitCreatorHints.map { it.emoji }.toSet() + "🌱" }
-    val timeFormatter = remember { DateTimeFormatter.ofPattern("h:mm a") }
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy") }
-    val reminderPresets = remember { listOf(420 to "7:00 AM", 540 to "9:00 AM", 750 to "12:30 PM", 1080 to "6:00 PM", 1260 to "9:00 PM") }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var submitted by remember { mutableStateOf(false) }
@@ -415,14 +425,13 @@ fun HabitCreatorScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.screenGradient)
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(palette.ambientGlow, Color.Transparent),
-                        center = Offset(size.width * 0.25f, size.height * 0.08f),
-                        radius = size.width * 0.90f
-                    )
+            .drawWithCache {
+                val glowBrush = Brush.radialGradient(
+                    colors = listOf(palette.ambientGlow, Color.Transparent),
+                    center = Offset(size.width * 0.25f, size.height * 0.08f),
+                    radius = (size.width * 0.90f).coerceAtLeast(1f)
                 )
+                onDrawBehind { drawCircle(brush = glowBrush) }
             }
     ) {
         Column(
@@ -543,7 +552,7 @@ fun HabitCreatorScreen(
                                                                 name = ""
                                                             } else {
                                                                 name = hint.label
-                                                                if (emoji in hintEmojis) emoji = hint.emoji
+                                                                if (emoji in habitCreatorHintEmojis) emoji = hint.emoji
                                                             }
                                                         }
                                                     )
@@ -651,9 +660,10 @@ fun HabitCreatorScreen(
                                 )
                                 Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     emojiGroups.forEach { (group, symbols) ->
+                                        val symbolList = remember(symbols) { symbols.split(" ") }
                                         Text(group, style = MaterialTheme.typography.labelLarge, color = palette.accentAmber)
                                         FlowRow {
-                                            symbols.split(" ").forEach { symbol ->
+                                            symbolList.forEach { symbol ->
                                                 TextButton(onClick = { emoji = symbol; pickEmoji = false }, contentPadding = PaddingValues(4.dp)) {
                                                     Text(symbol, fontSize = 23.sp)
                                                 }
@@ -682,7 +692,7 @@ fun HabitCreatorScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, day ->
+                                creatorDayInitials.forEachIndexed { i, day ->
                                     val selected = mask and (1 shl i) != 0
                                     LiquidGlassPill(
                                         selected = selected,
@@ -710,7 +720,7 @@ fun HabitCreatorScreen(
                             ScheduleCardHeader(
                                 icon = Icons.Default.Event,
                                 title = "Start date",
-                                subtitle = startDate.format(dateFormatter),
+                                subtitle = startDate.format(creatorDateFormatter),
                                 subtitleHighlighted = true
                             )
                             Row(
@@ -751,12 +761,12 @@ fun HabitCreatorScreen(
                                 ScheduleCardHeader(
                                     icon = Icons.Default.Notifications,
                                     title = "Reminder",
-                                    subtitle = minutes?.let { LocalTime.of(it / 60, it % 60).format(timeFormatter) } ?: "No reminder",
+                                    subtitle = minutes?.coerceIn(0, 1439)?.let { LocalTime.of(it / 60, it % 60).format(creatorTimeFormatter) } ?: "No reminder",
                                     subtitleHighlighted = minutes != null
                                 ) {
                                     CompactGlassActionPill(
                                         label = if (minutes != null) "Change" else "Pick time",
-                                        selected = minutes != null && reminderPresets.none { it.first == minutes }
+                                        selected = minutes != null && habitReminderPresets.none { it.first == minutes }
                                     ) {
                                         pickTime = true
                                     }
@@ -770,7 +780,7 @@ fun HabitCreatorScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(reminderPresets, key = { it.first }) { (mins, label) ->
+                                items(habitReminderPresets, key = { it.first }) { (mins, label) ->
                                     LiquidGlassPill(
                                         selected = minutes == mins,
                                         onClick = { minutes = if (minutes == mins) null else mins }
@@ -925,15 +935,20 @@ fun TaskCreatorScreen(
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(due, reminder) {
-        now = System.currentTimeMillis()
-        while (reminder != null && reminder!! > now) {
-            delay(1000)
-            now = System.currentTimeMillis()
+        while (true) {
+            val current = System.currentTimeMillis()
+            now = current
+            val nextBoundary = listOfNotNull(
+                reminder?.takeIf { it > current },
+                due?.takeIf { it > current },
+                due?.let { it - 900_000L }?.takeIf { it > current },
+                due?.let { it - 3_600_000L }?.takeIf { it > current }
+            ).minOrNull() ?: break
+            delay((nextBoundary - current + 50L).coerceIn(250L, 60_000L))
         }
     }
 
-    val dateTimeFormatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a") }
-    fun format(v: Long?) = v?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dateTimeFormatter) }
+    fun format(v: Long?) = v?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(creatorDateTimeFormatter) }
     fun zoned(v: Long?) = Instant.ofEpochMilli(v ?: System.currentTimeMillis()).atZone(ZoneId.systemDefault())
     fun smartTodayTime(preferredHour: Int, ensureFuture: Boolean): LocalTime {
         val current = LocalTime.now()
@@ -981,14 +996,13 @@ fun TaskCreatorScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.screenGradient)
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(palette.ambientGlow, Color.Transparent),
-                        center = Offset(size.width * 0.25f, size.height * 0.08f),
-                        radius = size.width * 0.90f
-                    )
+            .drawWithCache {
+                val glowBrush = Brush.radialGradient(
+                    colors = listOf(palette.ambientGlow, Color.Transparent),
+                    center = Offset(size.width * 0.25f, size.height * 0.08f),
+                    radius = (size.width * 0.90f).coerceAtLeast(1f)
                 )
+                onDrawBehind { drawCircle(brush = glowBrush) }
             }
     ) {
         Column(

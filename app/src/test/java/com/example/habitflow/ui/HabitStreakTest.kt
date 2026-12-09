@@ -33,4 +33,9 @@ class HabitStreakTest {
         assertTrue(scheduled(h, monday))
         assertFalse(scheduled(h, monday.plusDays(1)))
     }
+    @Test fun futureCreatedOrEmptyMaskReturnsZeroStreak() {
+        val monday = LocalDate.of(2026, 12, 7)
+        assertEquals(HabitStreak(0, 0), habitStreak(habit(monday.plusDays(2), 127), done(monday), monday))
+        assertEquals(HabitStreak(0, 0), habitStreak(habit(monday, 0), done(monday), monday))
+    }
 }

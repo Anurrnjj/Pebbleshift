@@ -147,4 +147,16 @@ class AnalyticsTest {
         assertEquals(1f, stats.weekdayRates[today.dayOfWeek.value - 1], 0.001f)
         assertNotNull(stats.bestWeekday)
     }
+
+    @Test fun statsComputeWeeklyMonthlyBucketsAndPerHabitRatesAccurately() {
+        val h = habit(id = 1, start = today.minusDays(29))
+        val entries = (0L..4L).map { entry(1, today.minusDays(it)) }
+        val stats = calculateStats(listOf(h), entries, today)
+        assertEquals(5, stats.completed)
+        assertEquals(5, stats.current)
+        assertEquals(5, stats.best)
+        assertEquals(listOf(0f, 0f, 1f, 1f, 1f, 1f, 1f), stats.weekly)
+        assertEquals(listOf(0f, 0f, 0f, 0f, 0f, 1f), stats.monthly)
+        assertEquals(5 to 16, stats.perHabit[1L])
+    }
 }

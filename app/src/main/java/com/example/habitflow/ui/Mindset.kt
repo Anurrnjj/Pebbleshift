@@ -37,6 +37,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habitflow.data.Habit
 import com.example.habitflow.mindset.*
@@ -79,7 +82,9 @@ fun MindsetScreen(
     val palette = PebbleTheme.palette
     val context = LocalContext.current
     val profile = rememberProfileIdentity()
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    val prefs = remember(context.applicationContext) {
+        context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -118,15 +123,31 @@ fun MindsetScreen(
 
     val allQuotes = remember { MindsetCatalog.quotes }
     val dailyQuote = remember(today, allQuotes) { MindsetDailyEngine.quoteOfTheDay(today, allQuotes) }
-    var shuffledQuoteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var shuffledQuoteId by rememberSaveable(today.toEpochDay()) { mutableStateOf<String?>(null) }
     val displayedQuote = remember(dailyQuote, shuffledQuoteId, allQuotes) {
         shuffledQuoteId?.let { id -> allQuotes.firstOrNull { it.id == id } } ?: dailyQuote
     }
 
     val allChallenges = remember { MindsetCatalog.challenges }
     val dailyChallenge = remember(today, allChallenges) { MindsetDailyEngine.challengeOfTheDay(today, allChallenges) }
+    val doneTodayCount = remember(userState.completedChallengeDays, today, allChallenges) {
+        allChallenges.count { userState.isChallengeDoneToday(it.id, today) }
+    }
 
-    val nowDateTime = remember(today) { LocalDateTime.now() }
+    var nowDateTime by remember(today) { mutableStateOf(LocalDateTime.now()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, today) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val now = LocalDateTime.now()
+                if (now.toLocalDate() != nowDateTime.toLocalDate() || now.hour != nowDateTime.hour) {
+                    nowDateTime = now
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val contextualReminder = remember(nowDateTime, activeHabitCount, stats.neverMissTwice) {
         MindsetDailyEngine.contextualReminder(
             now = nowDateTime,
@@ -148,6 +169,10 @@ fun MindsetScreen(
 
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeSelection = remember(selectedId) { selectedId?.let { MindsetCatalog.findById(it) } }
+    var renderedSelection by remember { mutableStateOf<MindsetSelection?>(null) }
+    if (activeSelection != null) {
+        renderedSelection = activeSelection
+    }
     val listState = rememberLazyListState()
 
     BackHandler(enabled = activeSelection != null || searchOpen || savedOnlyOpen) {
@@ -161,8 +186,12 @@ fun MindsetScreen(
         }
     }
 
-    val searchResults = remember(searchQuery) { MindsetCatalog.search(searchQuery) }
-    val savedEntries = remember(userState.bookmarks) { MindsetCatalog.bookmarkedEntries(userState.bookmarks) }
+    val searchResults = remember(searchOpen, searchQuery) {
+        if (searchOpen) MindsetCatalog.search(searchQuery) else emptyList()
+    }
+    val savedEntries = remember(savedOnlyOpen, userState.bookmarks) {
+        if (savedOnlyOpen) MindsetCatalog.bookmarkedEntries(userState.bookmarks) else emptyList()
+    }
     val filteredReminders = remember(situationFilter) {
         situationFilter?.let { sit -> MindsetCatalog.reminders.filter { it.situation == sit } }
             ?: MindsetCatalog.reminders
@@ -204,17 +233,20 @@ fun MindsetScreen(
                             }
                         )
                     }
+                    val completedCount = userState.completedActionsCount()
+                    val bookmarkCount = userState.bookmarks.size
+                    val headingSubtitle = remember(completedCount, bookmarkCount) {
+                        when {
+                            completedCount > 0 && bookmarkCount > 0 -> "$completedCount practiced · $bookmarkCount saved"
+                            completedCount > 0 -> "$completedCount practiced"
+                            bookmarkCount > 0 -> "$bookmarkCount saved"
+                            else -> "Small shifts, steady habits."
+                        }
+                    }
                     ScreenHeading(
                         eyebrow = "Daily Clarity",
                         title = "Mindset",
-                        subtitle = if (userState.completedActionsCount() > 0 || userState.bookmarks.isNotEmpty()) {
-                            buildList {
-                                if (userState.completedActionsCount() > 0) add("${userState.completedActionsCount()} practiced")
-                                if (userState.bookmarks.isNotEmpty()) add("${userState.bookmarks.size} saved")
-                            }.joinToString(" · ")
-                        } else {
-                            "Small shifts, steady habits."
-                        }
+                        subtitle = headingSubtitle
                     )
                 }
             }
@@ -396,7 +428,6 @@ fun MindsetScreen(
 
                         when (practiceSubTab) {
                             PracticeSubTab.CHALLENGES -> {
-                                val doneTodayCount = allChallenges.count { userState.isChallengeDoneToday(it.id, today) }
                                 if (doneTodayCount > 0) {
                                     item(key = "chal-progress", contentType = "heading") {
                                         SectionLabel("$doneTodayCount completed today", color = palette.accentAmber)
@@ -420,8 +451,12 @@ fun MindsetScreen(
 
                             PracticeSubTab.TOOLS -> {
                                 items(MindsetCatalog.reflections, key = { it.id }, contentType = { "reflection" }) { ex ->
-                                    val hasSaved = (userState.reflectionInputs[ex.id]?.values?.any { it.isNotBlank() } == true) ||
-                                        (ex.interactiveMode == ReflectionInteractiveMode.SCORECARD_BUILDER && userState.scorecardItems.isNotEmpty())
+                                    val exerciseInputs = userState.reflectionInputs[ex.id]
+                                    val hasScorecard = ex.interactiveMode == ReflectionInteractiveMode.SCORECARD_BUILDER &&
+                                        userState.scorecardItems.isNotEmpty()
+                                    val hasSaved = remember(exerciseInputs, hasScorecard) {
+                                        hasScorecard || (exerciseInputs?.values?.any { it.isNotBlank() } == true)
+                                    }
                                     ReflectionListCard(
                                         exercise = ex,
                                         completed = userState.isReflectionCompleted(ex.id),
@@ -577,7 +612,7 @@ fun MindsetScreen(
             ),
             exit = fadeOut(tween(170)) + scaleOut(targetScale = 0.95f)
         ) {
-            activeSelection?.let { selection ->
+            renderedSelection?.let { selection ->
                 Box(Modifier.fillMaxSize()) {
                     MindsetDetailSheet(
                         selection = selection,
@@ -746,9 +781,9 @@ private fun SearchEntryCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                val meta = listOf(entry.tab.label, entry.sourceLabel)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
+                val meta = remember(entry.tab, entry.sourceLabel) {
+                    if (entry.sourceLabel.isNotBlank()) "${entry.tab.label} · ${entry.sourceLabel}" else entry.tab.label
+                }
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.labelSmall,

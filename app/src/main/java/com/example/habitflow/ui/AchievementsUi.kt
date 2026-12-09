@@ -19,9 +19,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +36,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -175,18 +176,21 @@ internal fun AchievementBadgeGraphic(
         modifier = Modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val path = when (shape) {
-                BadgeShape.HEXAGON -> roundedHexagonPath(this.size.width, this.size.height)
-                BadgeShape.FLAME -> roundedFlamePath(this.size.width, this.size.height)
-            }
-            drawPath(path = path, brush = fillBrush)
-            drawPath(
-                path = path,
-                color = strokeColor,
-                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        }
+        Spacer(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val path = when (shape) {
+                        BadgeShape.HEXAGON -> roundedHexagonPath(this.size.width, this.size.height)
+                        BadgeShape.FLAME -> roundedFlamePath(this.size.width, this.size.height)
+                    }
+                    val stroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    onDrawBehind {
+                        drawPath(path = path, brush = fillBrush)
+                        drawPath(path = path, color = strokeColor, style = stroke)
+                    }
+                }
+        )
         Text(
             text = badgeNumber,
             fontSize = fontSize,
@@ -206,11 +210,13 @@ internal fun HabitAchievementShowcaseCard(
 ) {
     val palette = PebbleTheme.palette
     val unlockedCount = remember(group.badges) { group.badges.count { it.unlocked } }
-    val statsLine = buildList {
-        add("${group.totalRepetitions} ${if (group.totalRepetitions == 1) "rep" else "reps"}")
-        if (group.currentStreak > 0) add("${group.currentStreak}d streak")
-        add("$unlockedCount/${group.badges.size} badges")
-    }.joinToString(" · ")
+    val statsLine = remember(group.totalRepetitions, group.currentStreak, unlockedCount, group.badges.size) {
+        buildList {
+            add("${group.totalRepetitions} ${if (group.totalRepetitions == 1) "rep" else "reps"}")
+            if (group.currentStreak > 0) add("${group.currentStreak}d streak")
+            add("$unlockedCount/${group.badges.size} badges")
+        }.joinToString(" · ")
+    }
 
     LiquidGlassCard(
         modifier = modifier,
@@ -296,6 +302,8 @@ internal fun HabitAchievementShowcaseCard(
     }
 }
 
+private val badgeDetailSheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+
 @Composable
 internal fun HabitBadgesDetailSheet(
     group: HabitAchievementGroup,
@@ -303,7 +311,7 @@ internal fun HabitBadgesDetailSheet(
     onDismiss: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    val sheetShape = badgeDetailSheetShape
     val repBadges = remember(group.badges) { group.badges.filterNot { it.isStreak } }
     val streakBadges = remember(group.badges) { group.badges.filter { it.isStreak } }
 
@@ -311,12 +319,22 @@ internal fun HabitBadgesDetailSheet(
         Modifier
             .fillMaxSize()
             .background(palette.scrim)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
             .statusBarsPadding()
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 12.dp),
+                .padding(top = 12.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
             shape = sheetShape,
             color = Color.Transparent,
             border = BorderStroke(1.dp, palette.glassBorder)
@@ -392,8 +410,9 @@ internal fun HabitBadgesDetailSheet(
 @Composable
 private fun BadgeGridRows(badges: List<HabitBadge>) {
     val palette = PebbleTheme.palette
+    val rows = remember(badges) { badges.chunked(3) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        badges.chunked(3).forEach { row ->
+        rows.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -454,6 +473,8 @@ internal fun AchievementUnlockPopupOverlay(
     val visibleState = remember { MutableTransitionState(false) }
     var displayed by remember { mutableStateOf<AchievementCelebration?>(null) }
 
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+
     LaunchedEffect(celebration) {
         if (celebration != null) {
             displayed = celebration
@@ -468,23 +489,22 @@ internal fun AchievementUnlockPopupOverlay(
     LaunchedEffect(visibleState.currentState, visibleState.targetState, visibleState.isIdle) {
         if (!visibleState.currentState && !visibleState.targetState && visibleState.isIdle && displayed != null) {
             displayed = null
-            onDismiss()
+            currentOnDismiss()
         }
     }
 
-    val pulse = rememberInfiniteTransition(label = "achievement badge pulse")
-    val badgeScale by pulse.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "achievement badge scale"
-    )
-
     val item = displayed
     if (item != null && (visibleState.currentState || visibleState.targetState || !visibleState.isIdle)) {
+        val pulse = rememberInfiniteTransition(label = "achievement badge pulse")
+        val badgeScaleState = pulse.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(850, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "achievement badge scale"
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -528,8 +548,9 @@ internal fun AchievementUnlockPopupOverlay(
                         ) {
                             Box(
                                 modifier = Modifier.graphicsLayer {
-                                    scaleX = badgeScale
-                                    scaleY = badgeScale
+                                    val s = badgeScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                 }
                             ) {
                                 AchievementBadgeGraphic(

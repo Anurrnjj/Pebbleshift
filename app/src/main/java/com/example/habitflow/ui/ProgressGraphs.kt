@@ -34,6 +34,10 @@ import kotlin.math.roundToInt
 
 private val weekdayShortLabels = listOf("M", "T", "W", "T", "F", "S", "S")
 private val weekdayFullNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+private val hourlyTicks = listOf("12a", "6a", "12p", "6p", "11p")
+private val guideFractions = floatArrayOf(0f, 0.5f, 1f)
+private val trendShortDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("E")
+private val trendBlockDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d")
 private val timeOfDayWindows = listOf(
     "Morning" to "5a–12p",
     "Afternoon" to "12p–5p",
@@ -73,13 +77,11 @@ internal fun ConsistencyTrendCard(
     modifier: Modifier = Modifier
 ) {
     val palette = PebbleTheme.palette
-    val shortDayFormatter = remember { DateTimeFormatter.ofPattern("E") }
-    val blockDateFormatter = remember { DateTimeFormatter.ofPattern("M/d") }
     val labels = remember(monthly, today) {
         if (monthly) {
-            (5 downTo 0).map { today.minusDays((it * 5).toLong()).format(blockDateFormatter) }
+            (5 downTo 0).map { today.minusDays((it * 5).toLong()).format(trendBlockDateFormatter) }
         } else {
-            (6 downTo 0).map { today.minusDays(it.toLong()).format(shortDayFormatter).take(1) }
+            (6 downTo 0).map { today.minusDays(it.toLong()).format(trendShortDayFormatter).take(1) }
         }
     }
     val avgPct = remember(values) {
@@ -190,6 +192,8 @@ private fun SmoothAreaTrendChart(values: List<Float>) {
         )
     }
     val guideColor = Color.White.copy(alpha = 0.09f)
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
 
     Canvas(
         modifier = Modifier
@@ -200,46 +204,47 @@ private fun SmoothAreaTrendChart(values: List<Float>) {
         val topPad = 8.dp.toPx()
         val bottomPad = 6.dp.toPx()
         val usableHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+        val guideStroke = 1.dp.toPx()
 
         // Subtle horizontal 100%, 50%, 0% guide lines
-        listOf(0f, 0.5f, 1f).forEach { frac ->
+        for (frac in guideFractions) {
             val y = topPad + usableHeight * frac
             drawLine(
                 color = guideColor,
                 start = Offset(0f, y),
                 end = Offset(size.width, y),
-                strokeWidth = 1.dp.toPx()
+                strokeWidth = guideStroke
             )
         }
-
-        if (values.isEmpty()) return@Canvas
 
         val count = values.size
-        val slot = size.width / count
-        val points = values.mapIndexed { i, raw ->
-            val v = (raw.coerceIn(0f, 1f) * progress)
-            Offset(
-                x = i * slot + slot / 2f,
-                y = topPad + usableHeight * (1f - v)
-            )
-        }
+        if (count == 0) return@Canvas
 
-        if (points.size >= 2) {
-            val linePath = Path().apply {
-                moveTo(points.first().x, points.first().y)
-                for (i in 0 until points.lastIndex) {
-                    val p0 = points[i]
-                    val p1 = points[i + 1]
-                    val midX = (p0.x + p1.x) / 2f
-                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
-                }
+        val slot = size.width / count
+        val currentProgress = progress
+        fun pointX(i: Int) = i * slot + slot / 2f
+        fun pointY(i: Int) = topPad + usableHeight * (1f - values[i].coerceIn(0f, 1f) * currentProgress)
+
+        if (count >= 2) {
+            linePath.reset()
+            val firstX = pointX(0)
+            val firstY = pointY(0)
+            linePath.moveTo(firstX, firstY)
+            var prevX = firstX
+            var prevY = firstY
+            for (i in 1 until count) {
+                val curX = pointX(i)
+                val curY = pointY(i)
+                val midX = (prevX + curX) / 2f
+                linePath.cubicTo(midX, prevY, midX, curY, curX, curY)
+                prevX = curX
+                prevY = curY
             }
-            val fillPath = Path().apply {
-                addPath(linePath)
-                lineTo(points.last().x, topPad + usableHeight)
-                lineTo(points.first().x, topPad + usableHeight)
-                close()
-            }
+            fillPath.reset()
+            fillPath.addPath(linePath)
+            fillPath.lineTo(prevX, topPad + usableHeight)
+            fillPath.lineTo(firstX, topPad + usableHeight)
+            fillPath.close()
             drawPath(path = fillPath, brush = fillBrush)
             drawPath(
                 path = linePath,
@@ -248,17 +253,21 @@ private fun SmoothAreaTrendChart(values: List<Float>) {
             )
         }
 
-        points.forEachIndexed { idx, pt ->
-            val isLatest = idx == points.lastIndex
+        val latestOuterRadius = 4.5.dp.toPx()
+        val regularRadius = 3.2.dp.toPx()
+        val latestInnerRadius = 2.2.dp.toPx()
+        for (idx in 0 until count) {
+            val pt = Offset(pointX(idx), pointY(idx))
+            val isLatest = idx == count - 1
             drawCircle(
                 color = if (isLatest) dotOuter else lineColor,
-                radius = if (isLatest) 4.5.dp.toPx() else 3.2.dp.toPx(),
+                radius = if (isLatest) latestOuterRadius else regularRadius,
                 center = pt
             )
             if (isLatest) {
                 drawCircle(
                     color = lineColor,
-                    radius = 2.2.dp.toPx(),
+                    radius = latestInnerRadius,
                     center = pt
                 )
             }
@@ -395,7 +404,7 @@ internal fun CompletionTimeCard(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf("12a", "6a", "12p", "6p", "11p").forEach { tick ->
+                        hourlyTicks.forEach { tick ->
                             Text(
                                 text = tick,
                                 style = MaterialTheme.typography.labelSmall,
@@ -407,6 +416,9 @@ internal fun CompletionTimeCard(
                 }
 
                 // 4-window time-of-day breakdown
+                val windowBarBrush = remember(palette) {
+                    Brush.horizontalGradient(listOf(palette.accentOrange, palette.accentAmber))
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     timeOfDayWindows.forEachIndexed { idx, (windowName, hoursHint) ->
                         val count = timeOfDayCounts.getOrElse(idx) { 0 }
@@ -436,9 +448,7 @@ internal fun CompletionTimeCard(
                                             .fillMaxWidth((ratio * animScale).coerceIn(0.04f, 1f))
                                             .fillMaxHeight()
                                             .clip(RoundedCornerShape(50))
-                                            .background(
-                                                Brush.horizontalGradient(listOf(palette.accentOrange, palette.accentAmber))
-                                            )
+                                            .background(windowBarBrush)
                                     )
                                 }
                             }
@@ -516,6 +526,12 @@ internal fun WeekdayRhythmCard(
                 }
             }
 
+            val bestBarBrush = remember(palette) {
+                Brush.verticalGradient(listOf(palette.pureWhite, palette.accentAmber))
+            }
+            val regularBarBrush = remember(palette) {
+                Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange))
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -556,13 +572,7 @@ internal fun WeekdayRhythmCard(
                                         .fillMaxWidth()
                                         .fillMaxHeight((rate * animScale).coerceIn(0.10f, 1f))
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(
-                                            if (isBest) {
-                                                Brush.verticalGradient(listOf(palette.pureWhite, palette.accentAmber))
-                                            } else {
-                                                Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange))
-                                            }
-                                        )
+                                        .background(if (isBest) bestBarBrush else regularBarBrush)
                                 )
                             }
                         }

@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -77,15 +78,37 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.habitflow.R
 import com.example.habitflow.data.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
+
+private val bottomBarItems = listOf("Habits", "To-Do", "Progress", "Mindset")
+private val streakMilestoneIds = setOf("seven", "thirty", "week")
+private val habitMenuItems = listOf("View insights", "Edit habit", "Archive habit", "Delete habit")
+private val statsSubTabs = listOf("Progress", "Achievements")
+private val FullPillShape = RoundedCornerShape(50)
+private val HabitCardTopSheenBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.09f), Color.Transparent)
+)
+private val shortMonthDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
+private val singleDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("E")
+
+private data class WeekDayMeta(
+    val date: LocalDate,
+    val epochDay: Long,
+    val label: String,
+    val isSelected: Boolean,
+    val isFuture: Boolean
+)
 
 /** Absorbs taps/scrolls behind an overlay modal (including during slide-out transitions). */
 @Composable
@@ -103,16 +126,39 @@ private fun OverlayTouchBarrier() {
 
 @Composable
 fun AppRoot(vm: HabitViewModel) {
+    val readerVm: ReaderViewModel = viewModel()
+    val readerBadgeFlow = remember(readerVm) {
+        readerVm.timerState
+            .map { it.isActive || it.lastCompletion != null }
+            .distinctUntilChanged()
+    }
+    val readerBadgeActive by readerBadgeFlow.collectAsStateWithLifecycle(
+        initialValue = readerVm.timerState.value.let { it.isActive || it.lastCompletion != null }
+    )
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, vm) {
+    DisposableEffect(lifecycleOwner, vm, readerVm) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) vm.refreshDate()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refreshDate()
+                readerVm.refreshDate()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    LaunchedEffect(vm, readerVm) {
+        while (true) {
+            val zone = ZoneId.systemDefault()
+            val nextMidnightMs = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val waitMs = (nextMidnightMs - System.currentTimeMillis() + 500L).coerceAtLeast(1_000L)
+            delay(waitMs)
+            vm.refreshDate()
+            readerVm.refreshDate()
+        }
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
+    var showReader by rememberSaveable { mutableStateOf(false) }
     var showHabitCreator by remember { mutableStateOf(false) }
     var habitSessionId by remember { mutableIntStateOf(0) }
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
@@ -126,34 +172,35 @@ fun AppRoot(vm: HabitViewModel) {
     var deleteHabitFromCreator by remember { mutableStateOf<Habit?>(null) }
     var deleteTaskFromCreator by remember { mutableStateOf<Task?>(null) }
     val profileTransition = remember { MutableTransitionState(false) }.apply { targetState = showProfile }
+    val readerTransition = remember { MutableTransitionState(false) }.apply { targetState = showReader }
     val habitTransition = remember { MutableTransitionState(false) }.apply { targetState = showHabitCreator }
     val taskTransition = remember { MutableTransitionState(false) }.apply { targetState = showTaskCreator }
     val overlayBusy =
         profileTransition.currentState || profileTransition.targetState || !profileTransition.isIdle ||
+        readerTransition.currentState || readerTransition.targetState || !readerTransition.isIdle ||
         habitTransition.currentState || habitTransition.targetState || !habitTransition.isIdle ||
         taskTransition.currentState || taskTransition.targetState || !taskTransition.isIdle
-    BackHandler(enabled = showProfile) { showProfile = false }
 
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val settingsPrefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    val settingsPrefs = remember(context) { context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     val appDataLoaded by vm.dataLoaded.collectAsStateWithLifecycle()
     val trackedHabits by vm.habits.collectAsStateWithLifecycle()
     val habitAchievements by vm.habitAchievements.collectAsStateWithLifecycle()
     val globalMilestones by vm.achievements.collectAsStateWithLifecycle()
-    val seenStore = remember(context) { SeenAchievementsStore(context) }
+    val seenStore = remember(context) { SeenAchievementsStore(context.applicationContext) }
     var celebrationQueue by remember { mutableStateOf<List<AchievementCelebration>>(emptyList()) }
 
     LaunchedEffect(appDataLoaded, trackedHabits, habitAchievements, globalMilestones) {
         if (!appDataLoaded || globalMilestones.isEmpty()) return@LaunchedEffect
         if (trackedHabits.any { !it.archived } && habitAchievements.isEmpty()) return@LaunchedEffect
-        val allUnlockedKeys = buildSet {
-            habitAchievements.forEach { g ->
-                g.badges.filter { it.unlocked }.forEach { add(it.id) }
-            }
-            globalMilestones.filter { it.unlocked }.forEach { add("milestone_${it.id}") }
-        }
         if (!seenStore.isSeeded()) {
+            val allUnlockedKeys = buildSet {
+                habitAchievements.forEach { g ->
+                    g.badges.filter { it.unlocked }.forEach { add(it.id) }
+                }
+                globalMilestones.filter { it.unlocked }.forEach { add("milestone_${it.id}") }
+            }
             seenStore.markSeen(allUnlockedKeys, markSeeded = true)
             return@LaunchedEffect
         }
@@ -186,14 +233,13 @@ fun AppRoot(vm: HabitViewModel) {
                     .fillMaxWidth()
                     .clip(screenCurveShape)
                     .background(palette.screenGradient)
-                    .drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(palette.ambientGlow, Color.Transparent),
-                                center = Offset(size.width * 0.20f, size.height * 0.06f),
-                                radius = size.width * 0.90f
-                            )
+                    .drawWithCache {
+                        val glowBrush = Brush.radialGradient(
+                            colors = listOf(palette.ambientGlow, Color.Transparent),
+                            center = Offset(size.width * 0.20f, size.height * 0.06f),
+                            radius = (size.width * 0.90f).coerceAtLeast(1f)
                         )
+                        onDrawBehind { drawCircle(brush = glowBrush) }
                     }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             ) {
@@ -217,12 +263,15 @@ fun AppRoot(vm: HabitViewModel) {
                 ) { currentTab ->
                     stateHolder.SaveableStateProvider(currentTab) {
                         val openProfileSafe = { if (!overlayBusy) showProfile = true }
+                        val openReaderSafe = { if (!overlayBusy) showReader = true }
                         when (currentTab) {
                             0 -> HabitsScreen(
                                 vm = vm,
                                 onOpenProfile = openProfileSafe,
+                                onOpenReader = openReaderSafe,
+                                readerTimerActive = readerBadgeActive,
                                 onOpenHabitCreator = { habitToEdit, initialDate ->
-                                    if (!showProfile && !showTaskCreator) {
+                                    if (!showProfile && !showReader && !showHabitCreator && !showTaskCreator) {
                                         editingHabit = habitToEdit
                                         habitInitialDate = initialDate
                                         prefillHabit = null
@@ -234,8 +283,10 @@ fun AppRoot(vm: HabitViewModel) {
                             1 -> TasksScreen(
                                 vm = vm,
                                 onOpenProfile = openProfileSafe,
+                                onOpenReader = openReaderSafe,
+                                readerTimerActive = readerBadgeActive,
                                 onOpenTaskCreator = { taskToEdit, initialDate ->
-                                    if (!showProfile && !showHabitCreator) {
+                                    if (!showProfile && !showReader && !showHabitCreator && !showTaskCreator) {
                                         editingTask = taskToEdit
                                         taskInitialDate = initialDate
                                         prefillTaskTitle = null
@@ -252,7 +303,7 @@ fun AppRoot(vm: HabitViewModel) {
                                 vm = vm,
                                 onOpenProfile = openProfileSafe,
                                 onCreateHabit = { draft ->
-                                    if (!showProfile && !showTaskCreator) {
+                                    if (!showProfile && !showReader && !showHabitCreator && !showTaskCreator) {
                                         editingHabit = null
                                         habitInitialDate = null
                                         prefillHabit = draft
@@ -261,7 +312,7 @@ fun AppRoot(vm: HabitViewModel) {
                                     }
                                 },
                                 onCreateTask = { title ->
-                                    if (!showProfile && !showHabitCreator) {
+                                    if (!showProfile && !showReader && !showHabitCreator && !showTaskCreator) {
                                         editingTask = null
                                         taskInitialDate = vm.today.value
                                         prefillTaskTitle = title
@@ -286,9 +337,36 @@ fun AppRoot(vm: HabitViewModel) {
             enter = fadeIn() + slideInVertically { it / 12 },
             exit = fadeOut() + slideOutVertically { it / 12 }
         ) {
+            BackHandler(enabled = showProfile && !showHabitCreator && !showTaskCreator && !showReader) {
+                showProfile = false
+            }
             Box(Modifier.fillMaxSize()) {
                 OverlayTouchBarrier()
                 ProfileScreen(vm, onBack = { showProfile = false })
+            }
+        }
+        AnimatedVisibility(
+            visibleState = readerTransition,
+            enter = fadeIn() + slideInVertically { it / 12 },
+            exit = fadeOut() + slideOutVertically { it / 12 }
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                OverlayTouchBarrier()
+                ReaderOverlayScreen(
+                    habitVm = vm,
+                    readerVm = readerVm,
+                    backHandlerEnabled = showReader && !showHabitCreator && !showTaskCreator && !showProfile,
+                    onCreateReadingHabit = { draft ->
+                        if (!showProfile && !showHabitCreator && !showTaskCreator) {
+                            editingHabit = null
+                            habitInitialDate = null
+                            prefillHabit = draft
+                            habitSessionId++
+                            showHabitCreator = true
+                        }
+                    },
+                    onBack = { showReader = false }
+                )
             }
         }
         AnimatedVisibility(
@@ -394,7 +472,7 @@ internal fun collectNewlyUnlockedCelebrations(
                 subtitle = milestone.description,
                 badgeNumber = "★",
                 shape = BadgeShape.HEXAGON,
-                isStreak = milestone.id in setOf("seven", "thirty", "week"),
+                isStreak = milestone.id in streakMilestoneIds,
                 shareText = "I unlocked '${milestone.title}' on Pebbleshift! ${milestone.description}"
             )
         }
@@ -408,7 +486,7 @@ private fun CurvedBlackBottomBar(
     onSelectTab: (Int) -> Unit
 ) {
     val palette = PebbleTheme.palette
-    val items = listOf("Habits", "To-Do", "Progress", "Mindset")
+    val items = bottomBarItems
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -421,7 +499,7 @@ private fun CurvedBlackBottomBar(
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             val tabWidth = maxWidth / items.size
-            val indicatorOffset by animateDpAsState(
+            val indicatorOffsetState = animateDpAsState(
                 targetValue = tabWidth * selectedTab + (tabWidth - 44.dp) / 2,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioLowBouncy,
@@ -434,7 +512,7 @@ private fun CurvedBlackBottomBar(
             Box(
                 modifier = Modifier
                     .padding(top = 4.dp)
-                    .offset(x = indicatorOffset)
+                    .offset { IntOffset(indicatorOffsetState.value.roundToPx(), 0) }
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(palette.pureWhite)
@@ -447,7 +525,7 @@ private fun CurvedBlackBottomBar(
             ) {
                 items.forEachIndexed { index, label ->
                     val selected = selectedTab == index
-                    val iconScale by animateFloatAsState(
+                    val iconScaleState = animateFloatAsState(
                         targetValue = if (selected) 1.06f else 0.96f,
                         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
                         label = "nav icon scale"
@@ -481,7 +559,11 @@ private fun CurvedBlackBottomBar(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                                .graphicsLayer {
+                                    val s = iconScaleState.value
+                                    scaleX = s
+                                    scaleY = s
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -531,22 +613,30 @@ private fun buildDateStripWindow(
 fun HabitsScreen(
     vm: HabitViewModel,
     onOpenProfile: () -> Unit = {},
+    onOpenReader: () -> Unit = {},
+    readerTimerActive: Boolean = false,
     onOpenHabitCreator: (Habit?, LocalDate?) -> Unit = { _, _ -> }
 ) {
     val palette = PebbleTheme.palette
     val profile = rememberProfileIdentity()
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    val prefs = remember(context) { context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
     var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
+                null -> {
+                    hapticsEnabled = prefs.getBoolean("haptics", true)
+                    compactMode = prefs.getBoolean("compact_mode", false)
+                }
                 "haptics" -> hapticsEnabled = prefs.getBoolean("haptics", true)
                 "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        hapticsEnabled = prefs.getBoolean("haptics", true)
+        compactMode = prefs.getBoolean("compact_mode", false)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val habits by vm.habits.collectAsStateWithLifecycle()
@@ -581,9 +671,27 @@ fun HabitsScreen(
             if (key.first !in activeIds || (lookup[key] == 1) == value) overrides.remove(key)
         }
     }
-    val completedHabits = visible.filter { overrides[it.id to selected.toEpochDay()] ?: (lookup[it.id to selected.toEpochDay()] == 1) }
-    val remainingHabits = visible.filterNot { overrides[it.id to selected.toEpochDay()] ?: (lookup[it.id to selected.toEpochDay()] == 1) }
+    val selectedEpochDay = selected.toEpochDay()
+    val habitPartition by remember(visible, lookup, selectedEpochDay) {
+        derivedStateOf {
+            visible.partition { overrides[it.id to selectedEpochDay] ?: (lookup[it.id to selectedEpochDay] == 1) }
+        }
+    }
+    val completedHabits = habitPartition.first
+    val remainingHabits = habitPartition.second
     val completed = completedHabits.size
+    val selectedWeekDays = remember(selected, today) {
+        (6 downTo 0).map { offset ->
+            val d = selected.minusDays(offset.toLong())
+            WeekDayMeta(
+                date = d,
+                epochDay = d.toEpochDay(),
+                label = d.format(stripWeekdayFormatter).take(1),
+                isSelected = offset == 0,
+                isFuture = d.isAfter(today)
+            )
+        }
+    }
     val completedTasksForDay = remember(tasks, selected, zone) {
         tasks.filter { it.completed && taskEffectiveDate(it, zone) == selected }
     }
@@ -635,6 +743,12 @@ fun HabitsScreen(
                         }
                     }
                     LiquidGlassIconCircle(
+                        icon = Icons.Default.MenuBook,
+                        contentDescription = "Reading library",
+                        onClick = onOpenReader,
+                        badgeDot = readerTimerActive
+                    )
+                    LiquidGlassIconCircle(
                         icon = Icons.Default.Event,
                         contentDescription = "Pick date",
                         onClick = { pickHomeDate = true },
@@ -678,7 +792,7 @@ fun HabitsScreen(
                             text = if (selected == today) {
                                 "Your daily habits · $completed/${visible.size}"
                             } else {
-                                "${selected.format(DateTimeFormatter.ofPattern("EEE, MMM d"))} · $completed/${visible.size}"
+                                "${selected.format(headerDateFormatter)} · $completed/${visible.size}"
                             },
                             color = palette.textSecondary
                         )
@@ -723,7 +837,7 @@ fun HabitsScreen(
                                 properties = PopupProperties(focusable = true)
                             ) {
                                 HabitProgressPopupCard(
-                                    dayLabel = if (selected == today) "Today's" else selected.format(DateTimeFormatter.ofPattern("MMM d")),
+                                    dayLabel = if (selected == today) "Today's" else selected.format(shortMonthDayFormatter),
                                     percent = (progress * 100).roundToInt(),
                                     completedHabits = completedHabits,
                                     remainingHabits = remainingHabits,
@@ -830,29 +944,30 @@ fun HabitsScreen(
             }
 
             items(visible, key = { "habit-${it.id}" }, contentType = { "habit" }) { h ->
-                val key = h.id to selected.toEpochDay()
+                val key = h.id to selectedEpochDay
                 val done = overrides[key] ?: (lookup[key] == 1)
                 val finishedAtText = remember(done, completedAtLookup[key], zone) {
                     if (!done) null
                     else completedAtLookup[key]?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalTime().format(habitTimeFormatter) }
                 }
-                val weekDots = (6 downTo 0).map { offset ->
-                    val d = selected.minusDays(offset.toLong())
-                    val k = h.id to d.toEpochDay()
-                    val isDoneDay = overrides[k] ?: (lookup[k] == 1)
-                    val isScheduledDay = scheduled(h, d)
-                    val isFutureDay = d.isAfter(today)
-                    HabitWeekDot(
-                        label = d.format(stripWeekdayFormatter).take(1),
-                        done = isDoneDay,
-                        scheduled = isScheduledDay,
-                        isSelected = offset == 0,
-                        isFuture = isFutureDay
-                    )
+                val weekDots by remember(h, selectedWeekDays, lookup, compactMode) {
+                    derivedStateOf {
+                        if (compactMode) emptyList()
+                        else selectedWeekDays.map { meta ->
+                            val k = h.id to meta.epochDay
+                            HabitWeekDot(
+                                label = meta.label,
+                                done = overrides[k] ?: (lookup[k] == 1),
+                                scheduled = scheduled(h, meta.date),
+                                isSelected = meta.isSelected,
+                                isFuture = meta.isFuture
+                            )
+                        }
+                    }
                 }
                 HabitCard(
                     h = h,
-                    dayKey = selected.toEpochDay(),
+                    dayKey = selectedEpochDay,
                     isToday = selected == today,
                     done = done,
                     finishedAtText = finishedAtText,
@@ -1061,8 +1176,9 @@ data class HabitWeekDot(
 private fun HabitCompletionOrb(
     done: Boolean,
     future: Boolean,
-    scale: Float,
-    holdProgress: Float,
+    scaleProvider: () -> Float,
+    showHoldRing: Boolean,
+    holdProgressProvider: () -> Float,
     habitName: String,
     size: Dp,
     onClick: () -> Unit
@@ -1077,22 +1193,29 @@ private fun HabitCompletionOrb(
     Box(
         modifier = Modifier
             .size(size + 6.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale },
+            .graphicsLayer {
+                val s = scaleProvider()
+                scaleX = s
+                scaleY = s
+            },
         contentAlignment = Alignment.Center
     ) {
-        if (holdProgress > 0.01f) {
+        if (showHoldRing) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = 2.6.dp.toPx()
-                val pad = stroke / 2f
-                drawArc(
-                    color = ringColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * holdProgress.coerceIn(0f, 1f),
-                    useCenter = false,
-                    topLeft = Offset(pad, pad),
-                    size = Size(this.size.width - stroke, this.size.height - stroke),
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
+                val progress = holdProgressProvider().coerceIn(0f, 1f)
+                if (progress > 0.01f) {
+                    val stroke = 2.6.dp.toPx()
+                    val pad = stroke / 2f
+                    drawArc(
+                        color = ringColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress,
+                        useCenter = false,
+                        topLeft = Offset(pad, pad),
+                        size = Size(this.size.width - stroke, this.size.height - stroke),
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
             }
         }
         Surface(
@@ -1100,7 +1223,7 @@ private fun HabitCompletionOrb(
             enabled = !future,
             shape = CircleShape,
             color = bgColor,
-            border = if (done || holdProgress > 0.01f) null else BorderStroke(1.5.dp, palette.accentRimBorder),
+            border = if (done || showHoldRing) null else BorderStroke(1.5.dp, palette.accentRimBorder),
             shadowElevation = if (done) 4.dp else 0.dp,
             modifier = Modifier.size(size)
         ) {
@@ -1161,7 +1284,7 @@ private fun HabitMenuButton(
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            listOf("View insights", "Edit habit", "Archive habit", "Delete habit").forEachIndexed { i, label ->
+            habitMenuItems.forEachIndexed { i, label ->
                 DropdownMenuItem(
                     text = { Text(label) },
                     onClick = {
@@ -1213,17 +1336,17 @@ fun HabitCard(
         }
     }
 
-    val holdScale by animateFloatAsState(
+    val holdScaleState = animateFloatAsState(
         targetValue = if (isHolding) 0.978f else 1f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
         label = "habit hold scale"
     )
-    val doneFraction by animateFloatAsState(
+    val doneFractionState = animateFloatAsState(
         targetValue = if (done) 1f else 0f,
         animationSpec = tween(260),
         label = "habit done morph"
     )
-    val iconScale by animateFloatAsState(
+    val iconScaleState = animateFloatAsState(
         targetValue = when {
             isHolding -> 1.12f
             done -> 1.06f
@@ -1232,6 +1355,7 @@ fun HabitCard(
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
         label = "habit check scale"
     )
+    val showHoldRing by remember(h.id, dayKey) { derivedStateOf { holdProgress.value > 0.01f } }
     val cornerRadius by animateDpAsState(
         targetValue = if (compact) 24.dp else 26.dp,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
@@ -1239,9 +1363,9 @@ fun HabitCard(
     )
     val cardShape = RoundedCornerShape(cornerRadius)
     val cardAlpha = if (future && !done) 0.82f else 1f
-    val displayName = h.name.capitalizeFirst()
+    val displayName = remember(h.name) { h.name.capitalizeFirst() }
     val reminderLabel = remember(h.reminderMinutes) {
-        h.reminderMinutes?.let { LocalTime.of(it / 60, it % 60).format(habitTimeFormatter) }
+        h.reminderMinutes?.coerceIn(0, 1439)?.let { LocalTime.of(it / 60, it % 60).format(habitTimeFormatter) }
     }
     val subtitleText = when {
         isHolding && !done -> "Hold to complete…"
@@ -1267,69 +1391,79 @@ fun HabitCard(
 
     // Press-and-hold fills across the whole card to complete; short tap opens the detail sheet.
     val holdAndTapModifier = Modifier.pointerInput(h.id, dayKey) {
+        var activeHoldJob: Job? = null
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val downPos = down.position
             val slop = viewConfiguration.touchSlop
             var holdCompleted = false
             var movedOrCancelled = false
+            activeHoldJob?.cancel()
+            activeHoldJob = null
             var holdJob: Job? = null
 
-            if (!currentFuture) {
-                holdJob = scope.launch {
-                    delay(140L)
-                    isHolding = true
-                    holdProgress.snapTo(0f)
-                    holdProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 440, easing = LinearOutSlowInEasing)
-                    )
-                    holdCompleted = true
+            try {
+                if (!currentFuture) {
+                    holdJob = scope.launch {
+                        delay(140L)
+                        isHolding = true
+                        holdProgress.snapTo(0f)
+                        holdProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 440, easing = LinearOutSlowInEasing)
+                        )
+                        holdCompleted = true
+                        isHolding = false
+                        if (currentHaptics) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        currentOnToggle()
+                        delay(70L)
+                        holdProgress.animateTo(0f, tween(200))
+                    }
+                    activeHoldJob = holdJob
+                }
+
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) {
+                        movedOrCancelled = true
+                        break
+                    }
+                    val dx = change.position.x - downPos.x
+                    val dy = change.position.y - downPos.y
+                    if (dx * dx + dy * dy > slop * slop) {
+                        movedOrCancelled = true
+                        break
+                    }
+                    if (change.changedToUpIgnoreConsumed()) {
+                        break
+                    }
+                }
+
+                if (!holdCompleted) {
+                    val reachedProgress = holdProgress.value
+                    holdJob?.cancel()
                     isHolding = false
-                    if (currentHaptics) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (reachedProgress > 0f) {
+                        activeHoldJob = scope.launch {
+                            holdProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                        }
                     }
-                    currentOnToggle()
-                    delay(70L)
-                    holdProgress.animateTo(0f, tween(200))
-                }
-            }
-
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (change.isConsumed) {
-                    movedOrCancelled = true
-                    break
-                }
-                val dx = change.position.x - downPos.x
-                val dy = change.position.y - downPos.y
-                if (dx * dx + dy * dy > slop * slop) {
-                    movedOrCancelled = true
-                    break
-                }
-                if (change.changedToUpIgnoreConsumed()) {
-                    break
-                }
-            }
-
-            if (!holdCompleted) {
-                val reachedProgress = holdProgress.value
-                holdJob?.cancel()
-                isHolding = false
-                if (reachedProgress > 0f) {
-                    scope.launch {
-                        holdProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                    if (!movedOrCancelled && reachedProgress < 0.18f) {
+                        currentOnOpenDetail()
                     }
                 }
-                if (!movedOrCancelled && reachedProgress < 0.18f) {
-                    currentOnOpenDetail()
+            } finally {
+                if (!holdCompleted) {
+                    holdJob?.cancel()
+                    isHolding = false
                 }
             }
         }
     }
 
-    val totalScale = pulse.value * holdScale
     val fillBrush = remember(palette, done) {
         if (done) {
             Brush.horizontalGradient(
@@ -1355,7 +1489,12 @@ fun HabitCard(
         shadowElevation = if (done) 4.dp else 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = totalScale; scaleY = totalScale; alpha = cardAlpha }
+            .graphicsLayer {
+                val totalScale = pulse.value * holdScaleState.value
+                scaleX = totalScale
+                scaleY = totalScale
+                alpha = cardAlpha
+            }
     ) {
         Box(
             Modifier
@@ -1363,14 +1502,16 @@ fun HabitCard(
                 .clip(cardShape)
                 .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                 .background(palette.glassSmokedFill, cardShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.09f * (1f - doneFraction)), Color.Transparent)
-                    ),
-                    cardShape
-                )
-                .background(palette.obsidian.copy(alpha = doneFraction * 0.88f), cardShape)
                 .drawBehind {
+                    val df = doneFractionState.value
+                    val sheenAlpha = (1f - df).coerceIn(0f, 1f)
+                    if (sheenAlpha > 0.001f) {
+                        drawRect(brush = HabitCardTopSheenBrush, alpha = sheenAlpha)
+                    }
+                    val doneAlpha = (df * 0.88f).coerceIn(0f, 1f)
+                    if (doneAlpha > 0.001f) {
+                        drawRect(color = palette.obsidian, alpha = doneAlpha)
+                    }
                     val frac = holdProgress.value.coerceIn(0f, 1f)
                     if (frac > 0.005f) {
                         val fillWidth = size.width * frac
@@ -1446,8 +1587,9 @@ fun HabitCard(
                         HabitCompletionOrb(
                             done = done,
                             future = future,
-                            scale = iconScale,
-                            holdProgress = holdProgress.value,
+                            scaleProvider = { iconScaleState.value },
+                            showHoldRing = showHoldRing,
+                            holdProgressProvider = { holdProgress.value },
                             habitName = displayName,
                             size = 34.dp,
                             onClick = onToggle
@@ -1583,8 +1725,9 @@ fun HabitCard(
                         HabitCompletionOrb(
                             done = done,
                             future = future,
-                            scale = iconScale,
-                            holdProgress = holdProgress.value,
+                            scaleProvider = { iconScaleState.value },
+                            showHoldRing = showHoldRing,
+                            holdProgressProvider = { holdProgress.value },
                             habitName = displayName,
                             size = 42.dp,
                             onClick = onToggle
@@ -1641,31 +1784,35 @@ private fun ScrollableDateStrip(
                 animationSpec = tween(220),
                 label = "date pill background"
             )
-            val pillScale by animateFloatAsState(
+            val pillScaleState = animateFloatAsState(
                 targetValue = if (chosen) 1.04f else 1f,
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
                 label = "date pill scale"
             )
-            val pillShape = RoundedCornerShape(50)
+            val weekdayLabel = remember(date) { date.format(stripWeekdayFormatter) }
             Surface(
                 onClick = { onSelectDate(date) },
-                shape = pillShape,
+                shape = FullPillShape,
                 color = bgColor,
                 contentColor = palette.pureWhite,
                 border = BorderStroke(1.dp, if (chosen) palette.accentRimBorder else palette.glassSubtleBorder),
                 shadowElevation = if (chosen) 3.dp else 0.dp,
                 modifier = Modifier
                     .widthIn(min = 54.dp)
-                    .graphicsLayer { scaleX = pillScale; scaleY = pillScale }
+                    .graphicsLayer {
+                        val s = pillScaleState.value
+                        scaleX = s
+                        scaleY = s
+                    }
             ) {
                 Column(
                     modifier = Modifier
-                        .then(if (chosen) Modifier else Modifier.background(palette.glassFill, pillShape))
+                        .then(if (chosen) Modifier else Modifier.background(palette.glassFill, FullPillShape))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        date.format(stripWeekdayFormatter),
+                        weekdayLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (chosen) palette.pureWhite.copy(alpha = 0.85f) else palette.textSecondary
                     )
@@ -1762,6 +1909,8 @@ private enum class TaskDayFilter(val label: String) {
 fun TasksScreen(
     vm: HabitViewModel,
     onOpenProfile: () -> Unit = {},
+    onOpenReader: () -> Unit = {},
+    readerTimerActive: Boolean = false,
     onOpenTaskCreator: (Task?, LocalDate?) -> Unit = { _, _ -> }
 ) {
     val palette = PebbleTheme.palette
@@ -1782,33 +1931,57 @@ fun TasksScreen(
     var showTaskHelp by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    val prefs = remember(context) { context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
     var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
     DisposableEffect(prefs) {
+        fun syncPrefs() {
+            soundEnabled = prefs.getBoolean("sound", true)
+            hapticsEnabled = prefs.getBoolean("haptics", true)
+            compactMode = prefs.getBoolean("compact_mode", false)
+        }
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
+                null -> syncPrefs()
                 "sound" -> soundEnabled = prefs.getBoolean("sound", true)
                 "haptics" -> hapticsEnabled = prefs.getBoolean("haptics", true)
                 "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        syncPrefs()
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var soundReady by remember { mutableStateOf(false) }
-    val soundPool = remember {
-        SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        ).build()
-    }
     var soundId by remember { mutableIntStateOf(0) }
-    DisposableEffect(soundPool) {
-        soundPool.setOnLoadCompleteListener { _, _, status -> soundReady = status == 0 }
-        soundId = soundPool.load(context, R.raw.task_complete, 1)
-        onDispose { soundPool.setOnLoadCompleteListener(null); soundPool.release() }
+    var soundPool by remember { mutableStateOf<SoundPool?>(null) }
+    DisposableEffect(soundEnabled, context) {
+        if (!soundEnabled) {
+            soundReady = false
+            soundId = 0
+            soundPool = null
+            onDispose {}
+        } else {
+            val pool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            ).build()
+            var loadedId = 0
+            pool.setOnLoadCompleteListener { _, sampleId, status ->
+                if (sampleId == loadedId) soundReady = status == 0
+            }
+            loadedId = pool.load(context.applicationContext, R.raw.task_complete, 1)
+            soundId = loadedId
+            soundPool = pool
+            onDispose {
+                soundReady = false
+                soundId = 0
+                soundPool = null
+                pool.setOnLoadCompleteListener(null)
+                pool.release()
+            }
+        }
     }
     // Optimistic completion overrides prevent double-taps from re-playing sound or sending stale values.
     val taskOverrides = remember { mutableStateMapOf<Long, Boolean>() }
@@ -1823,9 +1996,13 @@ fun TasksScreen(
     val restoreVersions = remember { mutableStateMapOf<Long, Int>() }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(tasks, today) {
+        nowMillis = System.currentTimeMillis()
+    }
+    LaunchedEffect(vm) {
         while (true) {
-            nowMillis = System.currentTimeMillis()
             delay(60_000L)
+            vm.refreshDate()
+            nowMillis = System.currentTimeMillis()
         }
     }
     val snackbar = remember { SnackbarHostState() }
@@ -1845,8 +2022,9 @@ fun TasksScreen(
     val toggleTask: (Task, Boolean) -> Unit = { task, checked ->
         taskOverrides[task.id] = checked
         if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        if (checked && soundReady && soundEnabled) {
-            soundPool.play(soundId, 0.65f, 0.65f, 1, 0, 1f)
+        val activePool = soundPool
+        if (checked && soundReady && soundEnabled && activePool != null && soundId != 0) {
+            activePool.play(soundId, 0.65f, 0.65f, 1, 0, 1f)
         }
         vm.saveTask(task.copy(completed = checked))
     }
@@ -1895,21 +2073,27 @@ fun TasksScreen(
             zone = zone
         )
     }
-    val upcomingGrouped = remember(upcomingTasks, zone) {
+    val upcomingGrouped = remember(upcomingTasks, today, zone) {
         upcomingTasks
             .groupBy { taskEffectiveDate(it, zone) ?: today }
             .toSortedMap()
             .map { (date, list) -> date to list.sortedBy { it.completed } }
     }
     val baseTasks = if (showUpcoming) upcomingTasks else selectedDayTasks
-    val activeCount = baseTasks.count { !(taskOverrides[it.id] ?: it.completed) }
+    val activeCount by remember(baseTasks) {
+        derivedStateOf { baseTasks.count { !(taskOverrides[it.id] ?: it.completed) } }
+    }
     val doneCount = baseTasks.size - activeCount
-    val visibleDayTasks = selectedDayTasks.filter { task ->
-        val done = taskOverrides[task.id] ?: task.completed
-        when (dayFilter) {
-            TaskDayFilter.ALL -> true
-            TaskDayFilter.OPEN -> !done
-            TaskDayFilter.DONE -> done
+    val visibleDayTasks by remember(selectedDayTasks, dayFilter) {
+        derivedStateOf {
+            selectedDayTasks.filter { task ->
+                val done = taskOverrides[task.id] ?: task.completed
+                when (dayFilter) {
+                    TaskDayFilter.ALL -> true
+                    TaskDayFilter.OPEN -> !done
+                    TaskDayFilter.DONE -> done
+                }
+            }
         }
     }
 
@@ -1935,28 +2119,38 @@ fun TasksScreen(
                                     showUpcoming = false
                                     scrollRequest++
                                 },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                             ) {
                                 Text(
                                     "Today",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = palette.pureWhite
+                                    color = palette.pureWhite,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
                         LiquidGlassPill(
                             selected = showUpcoming,
                             onClick = { showUpcoming = !showUpcoming },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                         ) {
                             Text(
                                 "Upcoming",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = palette.pureWhite
+                                color = palette.pureWhite,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
+                        LiquidGlassIconCircle(
+                            icon = Icons.Default.MenuBook,
+                            contentDescription = "Reading library",
+                            onClick = onOpenReader,
+                            badgeDot = readerTimerActive
+                        )
                         LiquidGlassIconCircle(
                             icon = Icons.Default.Event,
                             contentDescription = "Pick date",
@@ -2273,8 +2467,9 @@ fun TasksScreen(
 @Composable
 private fun TaskCheckOrb(
     completed: Boolean,
-    scale: Float,
-    holdProgress: Float,
+    scaleProvider: () -> Float,
+    showHoldRing: Boolean,
+    holdProgressProvider: () -> Float,
     taskTitle: String,
     size: Dp,
     onClick: () -> Unit
@@ -2289,29 +2484,36 @@ private fun TaskCheckOrb(
     Box(
         modifier = Modifier
             .size(size + 6.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale },
+            .graphicsLayer {
+                val s = scaleProvider()
+                scaleX = s
+                scaleY = s
+            },
         contentAlignment = Alignment.Center
     ) {
-        if (holdProgress > 0.01f) {
+        if (showHoldRing) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = 2.6.dp.toPx()
-                val pad = stroke / 2f
-                drawArc(
-                    color = ringColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * holdProgress.coerceIn(0f, 1f),
-                    useCenter = false,
-                    topLeft = Offset(pad, pad),
-                    size = Size(this.size.width - stroke, this.size.height - stroke),
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
+                val progress = holdProgressProvider().coerceIn(0f, 1f)
+                if (progress > 0.01f) {
+                    val stroke = 2.6.dp.toPx()
+                    val pad = stroke / 2f
+                    drawArc(
+                        color = ringColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress,
+                        useCenter = false,
+                        topLeft = Offset(pad, pad),
+                        size = Size(this.size.width - stroke, this.size.height - stroke),
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
             }
         }
         Surface(
             onClick = onClick,
             shape = CircleShape,
             color = bgColor,
-            border = if (completed || holdProgress > 0.01f) null else BorderStroke(1.5.dp, palette.accentRimBorder),
+            border = if (completed || showHoldRing) null else BorderStroke(1.5.dp, palette.accentRimBorder),
             shadowElevation = if (completed) 4.dp else 0.dp,
             modifier = Modifier.size(size)
         ) {
@@ -2374,7 +2576,7 @@ fun TaskRow(
     val holdProgress = remember(task.id) { Animatable(0f) }
     var isHolding by remember(task.id) { mutableStateOf(false) }
     var wasCompleted by remember(task.id) { mutableStateOf(task.completed) }
-    LaunchedEffect(task.completed) {
+    LaunchedEffect(task.id, task.completed) {
         if (task.completed != wasCompleted) {
             wasCompleted = task.completed
             pulse.snapTo(1f)
@@ -2383,17 +2585,17 @@ fun TaskRow(
             pulse.animateTo(1f, tween(120))
         }
     }
-    val holdScale by animateFloatAsState(
+    val holdScaleState = animateFloatAsState(
         targetValue = if (isHolding) 0.978f else 1f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
         label = "task hold scale"
     )
-    val doneFraction by animateFloatAsState(
+    val doneFractionState = animateFloatAsState(
         targetValue = if (task.completed) 1f else 0f,
         animationSpec = tween(260),
         label = "task done morph"
     )
-    val iconScale by animateFloatAsState(
+    val iconScaleState = animateFloatAsState(
         targetValue = when {
             isHolding -> 1.12f
             task.completed -> 1.06f
@@ -2402,21 +2604,25 @@ fun TaskRow(
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
         label = "task check scale"
     )
+    val showHoldRing by remember(task.id) { derivedStateOf { holdProgress.value > 0.01f } }
     val cornerRadius by animateDpAsState(
         targetValue = if (compact) 24.dp else 26.dp,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "task card corner"
     )
     val cardShape = RoundedCornerShape(cornerRadius)
-    val displayTitle = task.title.capitalizeFirst()
+    val displayTitle = remember(task.title) { task.title.capitalizeFirst() }
 
     val holdAndTapModifier = Modifier.pointerInput(task.id) {
+        var activeHoldJob: Job? = null
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val downPos = down.position
             val slop = viewConfiguration.touchSlop
             var holdCompleted = false
             var movedOrCancelled = false
+            activeHoldJob?.cancel()
+            activeHoldJob = null
             val holdJob = scope.launch {
                 delay(140L)
                 isHolding = true
@@ -2434,42 +2640,49 @@ fun TaskRow(
                 delay(70L)
                 holdProgress.animateTo(0f, tween(200))
             }
+            activeHoldJob = holdJob
 
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (change.isConsumed) {
-                    movedOrCancelled = true
-                    break
-                }
-                val dx = change.position.x - downPos.x
-                val dy = change.position.y - downPos.y
-                if (dx * dx + dy * dy > slop * slop) {
-                    movedOrCancelled = true
-                    break
-                }
-                if (change.changedToUpIgnoreConsumed()) {
-                    break
-                }
-            }
-
-            if (!holdCompleted) {
-                val reachedProgress = holdProgress.value
-                holdJob.cancel()
-                isHolding = false
-                if (reachedProgress > 0f) {
-                    scope.launch {
-                        holdProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) {
+                        movedOrCancelled = true
+                        break
+                    }
+                    val dx = change.position.x - downPos.x
+                    val dy = change.position.y - downPos.y
+                    if (dx * dx + dy * dy > slop * slop) {
+                        movedOrCancelled = true
+                        break
+                    }
+                    if (change.changedToUpIgnoreConsumed()) {
+                        break
                     }
                 }
-                if (!movedOrCancelled && reachedProgress < 0.18f) {
-                    currentOnOpenDetail()
+
+                if (!holdCompleted) {
+                    val reachedProgress = holdProgress.value
+                    holdJob.cancel()
+                    isHolding = false
+                    if (reachedProgress > 0f) {
+                        activeHoldJob = scope.launch {
+                            holdProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                        }
+                    }
+                    if (!movedOrCancelled && reachedProgress < 0.18f) {
+                        currentOnOpenDetail()
+                    }
+                }
+            } finally {
+                if (!holdCompleted) {
+                    holdJob.cancel()
+                    isHolding = false
                 }
             }
         }
     }
 
-    val totalScale = pulse.value * holdScale
     val fillBrush = remember(palette, task.completed) {
         if (task.completed) {
             Brush.horizontalGradient(
@@ -2536,7 +2749,11 @@ fun TaskRow(
             shadowElevation = if (task.completed) 4.dp else 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { scaleX = totalScale; scaleY = totalScale }
+                .graphicsLayer {
+                    val totalScale = pulse.value * holdScaleState.value
+                    scaleX = totalScale
+                    scaleY = totalScale
+                }
         ) {
             Box(
                 Modifier
@@ -2544,14 +2761,16 @@ fun TaskRow(
                     .clip(cardShape)
                     .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                     .background(palette.glassSmokedFill, cardShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.09f * (1f - doneFraction)), Color.Transparent)
-                        ),
-                        cardShape
-                    )
-                    .background(palette.obsidian.copy(alpha = doneFraction * 0.88f), cardShape)
                     .drawBehind {
+                        val df = doneFractionState.value
+                        val sheenAlpha = (1f - df).coerceIn(0f, 1f)
+                        if (sheenAlpha > 0.001f) {
+                            drawRect(brush = HabitCardTopSheenBrush, alpha = sheenAlpha)
+                        }
+                        val doneAlpha = (df * 0.88f).coerceIn(0f, 1f)
+                        if (doneAlpha > 0.001f) {
+                            drawRect(color = palette.obsidian, alpha = doneAlpha)
+                        }
                         val frac = holdProgress.value.coerceIn(0f, 1f)
                         if (frac > 0.005f) {
                             val fillWidth = size.width * frac
@@ -2582,8 +2801,9 @@ fun TaskRow(
                     ) {
                         TaskCheckOrb(
                             completed = task.completed,
-                            scale = iconScale,
-                            holdProgress = holdProgress.value,
+                            scaleProvider = { iconScaleState.value },
+                            showHoldRing = showHoldRing,
+                            holdProgressProvider = { holdProgress.value },
                             taskTitle = displayTitle,
                             size = if (compact) 32.dp else 36.dp,
                             onClick = { onCheckedChange(!task.completed) }
@@ -2761,7 +2981,9 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
     val totalHabitBadges = remember(habitAchievements) {
         habitAchievements.sumOf { it.badges.size }
     }
-    val unlocked = unlockedHabitBadges + milestones.count { it.unlocked }
+    val unlocked = remember(unlockedHabitBadges, milestones) {
+        unlockedHabitBadges + milestones.count { it.unlocked }
+    }
     val totalAchievements = totalHabitBadges + milestones.size
     var subTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Progress, 1 = Achievements
     var selectedAchievementGroupId by remember { mutableStateOf<Long?>(null) }
@@ -2796,9 +3018,8 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
             }
 
             item(key = "segmented-tab", contentType = "tabs") {
-                val containerShape = RoundedCornerShape(50)
                 Surface(
-                    shape = containerShape,
+                    shape = FullPillShape,
                     color = Color.Transparent,
                     border = BorderStroke(1.dp, palette.glassSubtleBorder),
                     modifier = Modifier.fillMaxWidth()
@@ -2806,26 +3027,26 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                     BoxWithConstraints(
                         Modifier
                             .fillMaxWidth()
-                            .background(palette.glassSmokedFill, containerShape)
+                            .background(palette.glassSmokedFill, FullPillShape)
                             .padding(4.dp)
                     ) {
                         val pillWidth = maxWidth / 2
-                        val pillOffset by animateDpAsState(
+                        val pillOffsetState = animateDpAsState(
                             targetValue = pillWidth * subTab,
                             animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
                             label = "stats subtab glide"
                         )
                         Surface(
-                            shape = RoundedCornerShape(50),
+                            shape = FullPillShape,
                             color = palette.obsidian,
                             border = BorderStroke(1.dp, palette.accentRimBorder),
                             modifier = Modifier
-                                .offset(x = pillOffset)
+                                .offset { IntOffset(pillOffsetState.value.roundToPx(), 0) }
                                 .width(pillWidth)
                                 .height(40.dp)
                         ) {}
                         Row(Modifier.fillMaxWidth()) {
-                            listOf("Progress", "Achievements").forEachIndexed { index, label ->
+                            statsSubTabs.forEachIndexed { index, label ->
                                 val selected = subTab == index
                                 val textColor by animateColorAsState(
                                     targetValue = if (selected) palette.pureWhite else palette.textSecondary,
@@ -3180,9 +3401,9 @@ private fun ProgressInlineStat(label: String, value: String, modifier: Modifier 
 @Composable
 fun MilestoneCard(milestone: Achievement, modifier: Modifier = Modifier) {
     val palette = PebbleTheme.palette
-    val progress = milestone.progress.coerceIn(0, milestone.target)
+    val progress = milestone.progress.coerceIn(0, milestone.target.coerceAtLeast(0))
     val animatedRatio by animateFloatAsState(
-        targetValue = progress.toFloat() / milestone.target,
+        targetValue = if (milestone.target <= 0) 0f else progress.toFloat() / milestone.target,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "milestone progress"
     )
@@ -3286,12 +3507,15 @@ fun StatCard(
 @Composable
 private fun TodoMetricsSection(taskStats: TaskStats, today: LocalDate) {
     val palette = PebbleTheme.palette
-    val dayInitialFormatter = remember { DateTimeFormatter.ofPattern("E") }
     val dayLabels = remember(today) {
-        (6 downTo 0).map { today.minusDays(it.toLong()).format(dayInitialFormatter).take(1) }
+        (6 downTo 0).map { today.minusDays(it.toLong()).format(singleDayFormatter).take(1) }
     }
+    val weeklySum = remember(taskStats.weeklyCompleted) { taskStats.weeklyCompleted.sum() }
     val maxWeekly = remember(taskStats.weeklyCompleted) {
         (taskStats.weeklyCompleted.maxOrNull() ?: 0).coerceAtLeast(1)
+    }
+    val barBrush = remember(palette) {
+        Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange))
     }
 
     LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
@@ -3304,7 +3528,7 @@ private fun TodoMetricsSection(taskStats: TaskStats, today: LocalDate) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Tasks completed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                     Text(
-                        "${taskStats.weeklyCompleted.sum()} this week · ${taskStats.overallPercent}% overall",
+                        "$weeklySum this week · ${taskStats.overallPercent}% overall",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted
                     )
@@ -3351,7 +3575,7 @@ private fun TodoMetricsSection(taskStats: TaskStats, today: LocalDate) {
                                         .fillMaxWidth()
                                         .fillMaxHeight(ratio.coerceIn(0.16f, 1f))
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Brush.verticalGradient(listOf(palette.accentAmber, palette.accentOrange)))
+                                        .background(barBrush)
                                 )
                             }
                         }
@@ -3447,27 +3671,44 @@ fun BarChart(values: List<Float>) {
 @Composable
 fun Heatmap(habit: Habit, lookup: Map<Pair<Long, Long>, Int>, today: LocalDate, onGlass: Boolean = false) {
     val palette = PebbleTheme.palette
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        (0..4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                (0..6).forEach { col ->
-                    val i = row * 7 + col
-                    if (i < 30) {
-                        val day = today.minusDays((29 - i).toLong())
-                        val status = lookup[habit.id to day.toEpochDay()] ?: 0
-                        val color = when {
-                            status == 1 -> Color(0xFF52D17A)
-                            status == 2 -> Color(0xFFE56B6B)
-                            !scheduled(habit, day) -> if (onGlass) Color.White.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surface
-                            else -> if (onGlass) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant
-                        }
-                        Box(Modifier.size(24.dp).background(color, RoundedCornerShape(6.dp)))
-                    }
-                }
+    val cells = remember(habit.id, habit.daysMask, habit.createdEpochDay, lookup, today) {
+        IntArray(30) { i ->
+            val day = today.minusDays((29 - i).toLong())
+            when (lookup[habit.id to day.toEpochDay()] ?: 0) {
+                1 -> 1
+                2 -> 2
+                else -> if (scheduled(habit, day)) 3 else 0
             }
         }
-        val hasFailed = remember(habit.id, lookup, today) {
-            (0..29).any { offset -> lookup[habit.id to today.minusDays(offset.toLong()).toEpochDay()] == 2 }
+    }
+    val hasFailed = remember(cells) { cells.any { it == 2 } }
+    val doneColor = Color(0xFF52D17A)
+    val failedColor = Color(0xFFE56B6B)
+    val unscheduledColor = if (onGlass) Color.White.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surface
+    val missedColor = if (onGlass) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(Modifier.size(width = 192.dp, height = 136.dp)) {
+            val cellSize = 24.dp.toPx()
+            val gap = 4.dp.toPx()
+            val step = cellSize + gap
+            val radius = CornerRadius(6.dp.toPx())
+            val boxSize = Size(cellSize, cellSize)
+            for (i in 0 until 30) {
+                val row = i / 7
+                val col = i % 7
+                val color = when (cells[i]) {
+                    1 -> doneColor
+                    2 -> failedColor
+                    0 -> unscheduledColor
+                    else -> missedColor
+                }
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(col * step, row * step),
+                    size = boxSize,
+                    cornerRadius = radius
+                )
+            }
         }
         Text(
             if (hasFailed) "Green = done  ·  Red = failed  ·  Gray = missed" else "Green = done  ·  Gray = missed",

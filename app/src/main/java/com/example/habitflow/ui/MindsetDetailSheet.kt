@@ -17,7 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,8 +35,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.habitflow.data.Habit
 import com.example.habitflow.mindset.*
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -48,6 +52,8 @@ private val PaperButtonBg = Color(0xFFEAECEF)
 private val PaperCardBg = Color(0xFFF6F7F9)
 private val PaperDivider = Color(0x18000000)
 private val PaperObsidian = Color(0xFF111216)
+private val LawModeTabs = listOf(false to "Build Good", true to "Break Bad")
+private val ScorecardRatings = listOf("+" to "+ Good", "=" to "= Neutral", "-" to "- Drain")
 
 @Composable
 internal fun MindsetDetailSheet(
@@ -124,21 +130,21 @@ internal fun MindsetDetailSheet(
                     onClick = {}
                 )
         ) {
+            val glowColor = palette.materialContainerLight.copy(alpha = 0.42f)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color.White)
-                    .drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    palette.materialContainerLight.copy(alpha = 0.42f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * 0.92f, size.height * 0.14f),
-                                radius = size.width * 0.78f
-                            )
+                    .drawWithCache {
+                        val radius = (size.width * 0.78f).coerceAtLeast(1f)
+                        val glowBrush = Brush.radialGradient(
+                            colors = listOf(glowColor, Color.Transparent),
+                            center = Offset(size.width * 0.92f, size.height * 0.14f),
+                            radius = radius
                         )
+                        onDrawBehind {
+                            drawCircle(brush = glowBrush)
+                        }
                     }
             ) {
                 Row(
@@ -192,6 +198,7 @@ internal fun MindsetDetailSheet(
                         .padding(horizontal = 22.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    key(itemId) {
                     when (selection) {
                         is MindsetSelection.Quote -> QuoteDetailContent(
                             item = selection.item,
@@ -260,6 +267,7 @@ internal fun MindsetDetailSheet(
                         )
                         is MindsetSelection.Chapter -> ChapterDetailContent(chapter = selection.item, accentInk = accentInk)
                         is MindsetSelection.Book -> BookDetailContent(book = selection.item, accentInk = accentInk)
+                    }
                     }
                 }
 
@@ -386,7 +394,7 @@ private fun PaperTagRow(vararg tags: String, accentInk: Color? = null) {
         tags.filter { it.isNotBlank() }.forEachIndexed { idx, label ->
             Surface(
                 shape = RoundedCornerShape(50),
-                color = if (idx == 0 && accentInk != null) PaperPillBg else PaperPillBg
+                color = PaperPillBg
             ) {
                 Text(
                     text = label,
@@ -416,14 +424,17 @@ private fun PaperHeadline(text: String) {
 
 @Composable
 private fun PaperLeadParagraph(lead: String, body: String) {
-    Text(
-        text = buildAnnotatedString {
+    val annotated = remember(lead, body) {
+        buildAnnotatedString {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = PaperInk)) {
                 append(lead)
                 append(" ")
             }
             append(body)
-        },
+        }
+    }
+    Text(
+        text = annotated,
         fontFamily = FontFamily.Serif,
         fontSize = 16.sp,
         lineHeight = 25.sp,
@@ -728,7 +739,7 @@ private fun FourLawDetailContent(
     PaperHeadline(if (breakBadMode) law.inversionTitle.removePrefix("Inversion: ") else law.title)
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(false to "Build Good", true to "Break Bad").forEach { (isBreak, label) ->
+        LawModeTabs.forEach { (isBreak, label) ->
             val selected = breakBadMode == isBreak
             Surface(
                 onClick = { breakBadMode = isBreak },
@@ -784,7 +795,9 @@ private fun FourLawDetailContent(
         }
     }
 
-    val checkedCount = law.checklist.indices.count { userState.isLawCheckChecked(law.id, it) }
+    val checkedCount = remember(law.id, law.checklist.size, userState.checkedLawSteps) {
+        law.checklist.indices.count { userState.isLawCheckChecked(law.id, it) }
+    }
     PaperSectionBox("Checklist · $checkedCount / ${law.checklist.size}", accentInk = accentInk) {
         law.checklist.forEachIndexed { idx, label ->
             val checked = userState.isLawCheckChecked(law.id, idx)
@@ -972,7 +985,25 @@ private fun ReflectionDetailContent(
     onMessage: (String) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val completed = userState.isReflectionCompleted(exercise.id)
+
+    LaunchedEffect(userState.reflectionInputs) {
+        delay(250L)
+        store.flushReflectionInputs()
+    }
+    DisposableEffect(lifecycleOwner, store) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                store.flushReflectionInputs()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            store.flushReflectionInputs()
+        }
+    }
 
     PaperTagRow("${exercise.estimatedMinutes} min", exercise.category, accentInk = accentInk)
     PaperHeadline(exercise.title)
@@ -1010,7 +1041,10 @@ private fun ReflectionDetailContent(
                         }
                         Slider(
                             value = numeric,
-                            onValueChange = { store.setReflectionField(exercise.id, spec.key, it.roundToInt().toString()) },
+                            onValueChange = {
+                                store.setReflectionField(exercise.id, spec.key, it.roundToInt().toString(), persist = false)
+                            },
+                            onValueChangeFinished = { store.flushReflectionInputs() },
                             valueRange = 1f..5f,
                             steps = 3,
                             colors = SliderDefaults.colors(
@@ -1027,7 +1061,7 @@ private fun ReflectionDetailContent(
                 } else {
                     OutlinedTextField(
                         value = value,
-                        onValueChange = { store.setReflectionField(exercise.id, spec.key, it) },
+                        onValueChange = { store.setReflectionField(exercise.id, spec.key, it, persist = false) },
                         label = { Text(spec.label) },
                         placeholder = { if (spec.placeholder.isNotBlank()) Text(spec.placeholder) },
                         singleLine = !spec.isMultiline,
@@ -1104,9 +1138,19 @@ private fun ScorecardInteractiveSection(
     var selectedRating by remember { mutableStateOf("+") }
 
     PaperSectionBox("Interactive Habits Scorecard", accentInk = accentInk) {
-        val goodCount = items.count { it.rating == "+" }
-        val neutralCount = items.count { it.rating == "=" }
-        val badCount = items.count { it.rating == "-" }
+        val (goodCount, neutralCount, badCount) = remember(items) {
+            var good = 0
+            var neutral = 0
+            var bad = 0
+            items.forEach {
+                when (it.rating) {
+                    "+" -> good++
+                    "=" -> neutral++
+                    "-" -> bad++
+                }
+            }
+            Triple(good, neutral, bad)
+        }
         PaperTagRow("+ Good: $goodCount", "= Neutral: $neutralCount", "- Drain: $badCount")
 
         OutlinedTextField(
@@ -1136,7 +1180,7 @@ private fun ScorecardInteractiveSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("+" to "+ Good", "=" to "= Neutral", "-" to "- Drain").forEach { (symbol, label) ->
+            ScorecardRatings.forEach { (symbol, label) ->
                 val selected = selectedRating == symbol
                 Surface(
                     onClick = { selectedRating = symbol },
@@ -1284,6 +1328,7 @@ private fun ReflectionExportActions(
 ) {
     if (exercise.supportsIdentityMottoExport) {
         val identityVal = userState.fieldValue(exercise.id, "identity").trim()
+            .ifEmpty { userState.fieldValue(exercise.id, "next_identity").trim() }
         Surface(
             onClick = {
                 if (identityVal.isBlank()) {
@@ -1352,12 +1397,24 @@ private fun ReflectionExportActions(
 
     if (exercise.supportsTaskExport) {
         val suggestedTask = when (exercise.id) {
-            "re_all_01" -> userState.fieldValue(exercise.id, "next_action").trim()
+            "re_01" -> userState.fieldValue(exercise.id, "top_insight").trim()
             "re_02" -> userState.fieldValue(exercise.id, "invisibility_fix").trim()
+            "re_05" -> userState.fieldValue(exercise.id, "desk_change").trim()
+                .ifEmpty { userState.fieldValue(exercise.id, "kitchen_change").trim() }
+                .ifEmpty { userState.fieldValue(exercise.id, "bedroom_change").trim() }
             "re_08" -> userState.fieldValue(exercise.id, "tweak").trim()
+            "re_09" -> userState.fieldValue(exercise.id, "bundle_rule").trim()
+                .ifEmpty { userState.fieldValue(exercise.id, "need_task").trim() }
             "re_10" -> userState.fieldValue(exercise.id, "friction_fix").trim()
+            "re_11" -> userState.fieldValue(exercise.id, "activation").trim()
+            "re_12" -> userState.fieldValue(exercise.id, "contract_habit").trim()
             "re_15" -> userState.fieldValue(exercise.id, "outreach").trim()
+            "re_new_02" -> userState.fieldValue(exercise.id, "cut_plan").trim()
+            "re_covey_02" -> userState.fieldValue(exercise.id, "q2_blocks").trim()
+            "re_duck_02" -> userState.fieldValue(exercise.id, "experiment").trim()
+            "re_hou_01" -> userState.fieldValue(exercise.id, "reasonable_plan").trim()
             "re_iki_01" -> userState.fieldValue(exercise.id, "experiment").trim()
+            "re_all_01" -> userState.fieldValue(exercise.id, "next_action").trim()
             else -> ""
         }.ifEmpty { exercise.title }
 

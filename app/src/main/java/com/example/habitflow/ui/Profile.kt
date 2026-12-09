@@ -61,13 +61,18 @@ import com.example.habitflow.R
 import com.example.habitflow.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 
+private const val MAX_BACKUP_BYTES = 10 * 1024 * 1024 // 10 MB
+private val profileSheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+private val themeModeOptions = listOf("system" to "System", "dark" to "Dark", "light" to "Light")
 private val avatarChoices = listOf("", "🌱", "🦊", "🦉", "🐼", "🚀", "🌟", "🎯", "🧘", "🌊", "🔥")
 
 internal fun profileInitials(name: String): String =
@@ -86,8 +91,8 @@ data class ProfileIdentity(
 @Composable
 fun rememberProfileIdentity(): ProfileIdentity {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
-    var identity by remember {
+    val prefs = remember(context) { context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    var identity by remember(prefs) {
         mutableStateOf(
             ProfileIdentity(
                 name = prefs.getString("name", "") ?: "",
@@ -97,16 +102,20 @@ fun rememberProfileIdentity(): ProfileIdentity {
         )
     }
     DisposableEffect(prefs) {
+        fun refresh() {
+            identity = ProfileIdentity(
+                name = prefs.getString("name", "") ?: "",
+                avatar = prefs.getString("avatar", "") ?: "",
+                bio = prefs.getString("bio", "") ?: ""
+            )
+        }
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "name" || key == "avatar" || key == "bio") {
-                identity = ProfileIdentity(
-                    name = prefs.getString("name", "") ?: "",
-                    avatar = prefs.getString("avatar", "") ?: "",
-                    bio = prefs.getString("bio", "") ?: ""
-                )
+            if (key == null || key == "name" || key == "avatar" || key == "bio") {
+                refresh()
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        refresh()
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     return identity
@@ -123,10 +132,12 @@ fun ProfileAvatar(
 ) {
     val palette = PebbleTheme.palette
     val initials = remember(name) { profileInitials(name) }
-    val border = BorderStroke(
-        1.5.dp,
-        if (glassStyle) Color.White.copy(alpha = 0.72f) else palette.accentOrange.copy(alpha = 0.7f)
-    )
+    val border = remember(glassStyle, palette) {
+        BorderStroke(
+            1.5.dp,
+            if (glassStyle) Color.White.copy(alpha = 0.72f) else palette.accentOrange.copy(alpha = 0.7f)
+        )
+    }
     Surface(
         modifier = modifier
             .size(size)
@@ -246,7 +257,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     val palette = PebbleTheme.palette
     val context = LocalContext.current
     val app = context.applicationContext as HabitApp
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    val prefs = remember(context) { context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE) }
 
     var name by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
     var bio by remember { mutableStateOf(prefs.getString("bio", "") ?: "") }
@@ -262,8 +273,21 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
 
     // Keep state synced if changed externally (e.g. compact toggle on Habits/To-Do, motto from Mindset, backup restore).
     DisposableEffect(prefs) {
+        fun syncAll() {
+            name = prefs.getString("name", "") ?: ""
+            bio = prefs.getString("bio", "") ?: ""
+            avatar = prefs.getString("avatar", "") ?: ""
+            mode = normalizeThemeMode(prefs.getString("theme", "system"))
+            colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.RED.id))
+            matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
+            notifications = prefs.getBoolean("notifications", true)
+            compactMode = prefs.getBoolean("compact_mode", false)
+            haptics = prefs.getBoolean("haptics", true)
+            sound = prefs.getBoolean("sound", true)
+        }
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
+                null -> syncAll()
                 "name" -> name = prefs.getString("name", "") ?: ""
                 "bio" -> bio = prefs.getString("bio", "") ?: ""
                 "avatar" -> avatar = prefs.getString("avatar", "") ?: ""
@@ -277,6 +301,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        syncAll()
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
@@ -316,7 +341,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
             scope.launch {
                 backupBusy = true
                 try {
-                    val summary = withContext(Dispatchers.IO) { exportBackup(app, uri) }
+                    val summary = withContext(Dispatchers.IO + NonCancellable) { exportBackup(app, uri) }
                     showNotice("Exported ${summary.first} habits, ${summary.second} tasks.")
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
@@ -333,7 +358,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
             scope.launch {
                 backupBusy = true
                 try {
-                    val summary = withContext(Dispatchers.IO) { importBackup(app, uri) }
+                    val summary = withContext(Dispatchers.IO + NonCancellable) { importBackup(app, uri) }
                     showNotice("Restored ${summary.first} habits, ${summary.second} tasks.")
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
@@ -354,7 +379,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
         }
     }
 
-    val sheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    val sheetShape = profileSheetShape
 
     Box(
         Modifier
@@ -430,10 +455,12 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val countSummary = buildList {
-                                add("${activeHabits.size} active ${if (activeHabits.size == 1) "habit" else "habits"}")
-                                if (archived.isNotEmpty()) add("${archived.size} archived")
-                            }.joinToString(" · ")
+                            val countSummary = remember(activeHabits.size, archived.size) {
+                                buildList {
+                                    add("${activeHabits.size} active ${if (activeHabits.size == 1) "habit" else "habits"}")
+                                    if (archived.isNotEmpty()) add("${archived.size} archived")
+                                }.joinToString(" · ")
+                            }
                             Text(
                                 text = countSummary,
                                 style = MaterialTheme.typography.labelMedium,
@@ -515,7 +542,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 if (choice.isBlank()) {
-                                                    val init = profileInitials(name)
+                                                    val init = remember(name) { profileInitials(name) }
                                                     if (init.isNotEmpty()) {
                                                         Text(init, fontWeight = FontWeight.Bold, color = palette.pureWhite, maxLines = 1)
                                                     } else {
@@ -575,12 +602,15 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                             ) {
                                 Text("Color theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
                                 val previewTheme = AppIconManager.resolveTargetTheme(matchAppIcon, colorTheme.id)
+                                val previewBrush = remember(previewTheme) {
+                                    Brush.linearGradient(listOf(previewTheme.swatchStart, previewTheme.swatchEnd))
+                                }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Box(
                                         modifier = Modifier
                                             .size(24.dp)
                                             .clip(RoundedCornerShape(7.dp))
-                                            .background(Brush.linearGradient(listOf(previewTheme.swatchStart, previewTheme.swatchEnd))),
+                                            .background(previewBrush),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -600,6 +630,9 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                             ) {
                                 items(GlassColorTheme.entries, key = { it.id }) { option ->
                                     val selected = colorTheme == option
+                                    val swatchBrush = remember(option) {
+                                        Brush.linearGradient(listOf(option.swatchStart, option.swatchEnd))
+                                    }
                                     LiquidGlassPill(
                                         selected = selected,
                                         onClick = {
@@ -612,7 +645,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                             modifier = Modifier
                                                 .size(20.dp)
                                                 .clip(CircleShape)
-                                                .background(Brush.linearGradient(listOf(option.swatchStart, option.swatchEnd))),
+                                                .background(swatchBrush),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (selected) {
@@ -646,7 +679,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                     .padding(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
+                                themeModeOptions.forEach { (value, label) ->
                                     val selected = mode == value
                                     val bg by animateColorAsState(
                                         targetValue = if (selected) palette.obsidian else Color.Transparent,
@@ -864,7 +897,13 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                             title = "Export backup",
                             subtitle = if (backupBusy) "Working..." else "Save habits, history, tasks, and settings",
                             enabled = !backupBusy,
-                            onClick = { export.launch("pebbleshift-backup.json") },
+                            onClick = {
+                                try {
+                                    export.launch("pebbleshift-backup.json")
+                                } catch (_: Exception) {
+                                    showNotice("Couldn't open file picker.")
+                                }
+                            },
                             trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
                         )
                         SettingsDivider()
@@ -877,7 +916,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         )
                     }
 
-                    val appVersionText = remember {
+                    val appVersionText = remember(context) {
                         try {
                             val info = if (Build.VERSION.SDK_INT >= 33) {
                                 context.packageManager.getPackageInfo(
@@ -938,7 +977,11 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 TextButton(
                     onClick = {
                         confirmRestore = false
-                        import.launch(arrayOf("application/json", "text/*", "application/octet-stream", "*/*"))
+                        try {
+                            import.launch(arrayOf("application/json", "text/*", "application/octet-stream", "*/*"))
+                        } catch (_: Exception) {
+                            showNotice("Couldn't open file picker.")
+                        }
                     }
                 ) { Text("Choose file") }
             },
@@ -967,6 +1010,31 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
 
 private fun nullableLong(o: JSONObject, key: String): Long? = if (o.isNull(key)) null else o.getLong(key)
 private fun nullableInt(o: JSONObject, key: String): Int? = if (o.isNull(key)) null else o.getInt(key)
+private fun optSafeString(o: JSONObject, key: String, fallback: String = ""): String =
+    if (o.isNull(key)) fallback else o.optString(key, fallback)
+private fun requireNonNullString(o: JSONObject, key: String): String {
+    if (o.isNull(key)) throw JSONException("Null value for $key")
+    return o.getString(key)
+}
+
+private fun readBoundedUtf8Text(app: HabitApp, uri: Uri): String {
+    val stream = app.contentResolver.openInputStream(uri) ?: error("Cannot open file")
+    return stream.use { input ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read == -1) break
+            total += read
+            if (total > MAX_BACKUP_BYTES) {
+                error("Selected file is too large to be a PebbleShift backup.")
+            }
+            out.write(buf, 0, read)
+        }
+        String(out.toByteArray(), Charsets.UTF_8)
+    }
+}
 
 private fun readCurrentSettings(app: HabitApp): BackupSettings {
     val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -1067,13 +1135,17 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             .put("settings", settingsObj)
         Triple(habitsList.size, tasksList.size, payloadObj)
     }
-    val output = app.contentResolver.openOutputStream(uri) ?: error("Cannot open file")
-    output.bufferedWriter().use { it.write(root.toString(2)) }
+    val output = try {
+        app.contentResolver.openOutputStream(uri, "wt")
+    } catch (_: IllegalArgumentException) {
+        app.contentResolver.openOutputStream(uri)
+    } ?: error("Cannot open file")
+    output.bufferedWriter(Charsets.UTF_8).use { it.write(root.toString(2)) }
     return habitCount to taskCount
 }
 
 suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
-    val text = app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot open file")
+    val text = readBoundedUtf8Text(app, uri)
     val root = try {
         JSONObject(text)
     } catch (_: JSONException) {
@@ -1091,15 +1163,15 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             val o = hs.getJSONObject(it)
             Habit(
                 id = o.getLong("id"),
-                name = o.getString("name"),
-                emoji = o.optString("emoji", "🌱").ifBlank { "🌱" },
-                note = o.optString("note", ""),
+                name = requireNonNullString(o, "name"),
+                emoji = optSafeString(o, "emoji", "🌱").ifBlank { "🌱" },
+                note = optSafeString(o, "note", ""),
                 daysMask = o.optInt("daysMask", 127),
                 reminderMinutes = nullableInt(o, "reminderMinutes"),
                 createdEpochDay = o.getLong("createdEpochDay"),
                 archived = o.optBoolean("archived", false),
-                cue = o.optString("cue", ""),
-                identity = o.optString("identity", "")
+                cue = optSafeString(o, "cue", ""),
+                identity = optSafeString(o, "identity", "")
             )
         }
         val parsedEntries = (0 until es.length()).map {
@@ -1113,13 +1185,17 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
         }
         val parsedTasks = (0 until ts.length()).map {
             val o = ts.getJSONObject(it)
+            val createdDay = if (o.isNull("createdEpochDay")) 0L else o.getLong("createdEpochDay")
+            require(createdDay == 0L || createdDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY) {
+                "Backup contains invalid task date."
+            }
             Task(
                 id = o.getLong("id"),
-                title = o.getString("title"),
+                title = requireNonNullString(o, "title"),
                 completed = o.optBoolean("completed", false),
                 dueAt = nullableLong(o, "dueAt"),
                 reminderAt = nullableLong(o, "reminderAt"),
-                createdEpochDay = o.optLong("createdEpochDay", 0L)
+                createdEpochDay = createdDay
             )
         }
         Triple(parsedHabits, parsedEntries, parsedTasks)
@@ -1128,11 +1204,11 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
     }
     val settings = root.optJSONObject("settings")?.let { s ->
         BackupSettings(
-            name = s.optString("name", "").take(50),
-            avatar = s.optString("avatar", ""),
-            bio = s.optString("bio", "").take(100),
-            themeMode = normalizeThemeMode(s.optString("theme", "system")),
-            colorThemeId = GlassColorTheme.fromId(s.optString("color_theme", GlassColorTheme.RED.id)).id,
+            name = optSafeString(s, "name", "").take(50),
+            avatar = optSafeString(s, "avatar", ""),
+            bio = optSafeString(s, "bio", "").take(100),
+            themeMode = normalizeThemeMode(optSafeString(s, "theme", "system")),
+            colorThemeId = GlassColorTheme.fromId(optSafeString(s, "color_theme", GlassColorTheme.RED.id)).id,
             compactMode = s.optBoolean("compact_mode", false),
             notifications = s.optBoolean("notifications", true),
             sound = s.optBoolean("sound", true),
@@ -1152,6 +1228,7 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
         habits.forEach { db.habits().save(it) }
         entries.forEach { db.habits().setEntry(it) }
         tasks.forEach { db.tasks().save(it) }
+        app.getSharedPreferences("achievements_seen", Context.MODE_PRIVATE).edit().clear().apply()
         prevHabits to prevTasks
     }
     if (settings != null) {

@@ -32,6 +32,75 @@ class HabitApp : Application() {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE HabitEntry ADD COLUMN completedAt INTEGER")
                     }
+                },
+                object : Migration(5, 6) {
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `PdfBook` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `title` TEXT NOT NULL,
+                                `fileName` TEXT NOT NULL,
+                                `storagePath` TEXT NOT NULL,
+                                `coverPath` TEXT,
+                                `pageCount` INTEGER NOT NULL,
+                                `currentPage` INTEGER NOT NULL,
+                                `fileSizeBytes` INTEGER NOT NULL,
+                                `addedAt` INTEGER NOT NULL,
+                                `lastReadAt` INTEGER NOT NULL,
+                                `totalReadSeconds` INTEGER NOT NULL,
+                                `bookmarkedPages` TEXT NOT NULL
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `BookAnnotation` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `bookId` INTEGER NOT NULL,
+                                `pageIndex` INTEGER NOT NULL,
+                                `kind` INTEGER NOT NULL,
+                                `shape` INTEGER NOT NULL,
+                                `left` REAL NOT NULL,
+                                `top` REAL NOT NULL,
+                                `right` REAL NOT NULL,
+                                `bottom` REAL NOT NULL,
+                                `colorArgb` INTEGER NOT NULL,
+                                `note` TEXT NOT NULL,
+                                `createdAt` INTEGER NOT NULL,
+                                FOREIGN KEY(`bookId`) REFERENCES `PdfBook`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS `index_BookAnnotation_bookId` ON `BookAnnotation` (`bookId`)"
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS `index_BookAnnotation_bookId_pageIndex` ON `BookAnnotation` (`bookId`, `pageIndex`)"
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `ReadingSession` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `bookId` INTEGER,
+                                `bookTitle` TEXT NOT NULL,
+                                `epochDay` INTEGER NOT NULL,
+                                `durationSeconds` INTEGER NOT NULL,
+                                `targetSeconds` INTEGER,
+                                `completedGoal` INTEGER NOT NULL,
+                                `pagesRead` INTEGER NOT NULL,
+                                `endedAt` INTEGER NOT NULL,
+                                FOREIGN KEY(`bookId`) REFERENCES `PdfBook`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS `index_ReadingSession_bookId` ON `ReadingSession` (`bookId`)"
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS `index_ReadingSession_epochDay` ON `ReadingSession` (`epochDay`)"
+                        )
+                    }
                 }
             )
             .build()

@@ -36,6 +36,7 @@ import kotlin.math.abs
 
 private val taskSheetDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy")
 private val taskSheetDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a")
+private val taskDetailSheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
 
 private fun formatRelativeDue(dueAt: Long, nowMillis: Long): String {
     val diffMs = dueAt - nowMillis
@@ -72,13 +73,13 @@ internal fun TaskDetailSheet(
     val palette = PebbleTheme.palette
     val context = LocalContext.current
     val zone = remember { ZoneId.systemDefault() }
-    val sheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    val sheetShape = taskDetailSheetShape
 
     BackHandler(enabled = backHandlerEnabled, onBack = onDismiss)
 
     val effectiveDate = remember(task, zone) { taskEffectiveDate(task, zone) }
     val overdue = !completed && task.dueAt != null && task.dueAt < nowMillis
-    val displayTitle = task.title.capitalizeFirst()
+    val displayTitle = remember(task.title) { task.title.capitalizeFirst() }
 
     val statusLabel = when {
         completed -> "Completed"
@@ -91,12 +92,14 @@ internal fun TaskDetailSheet(
         else -> palette.accentAmber
     }
 
-    val scheduledText = when (effectiveDate) {
-        null -> "Unscheduled"
-        today -> "Today"
-        today.plusDays(1) -> "Tomorrow"
-        today.minusDays(1) -> "Yesterday"
-        else -> effectiveDate.format(taskSheetDateFormatter)
+    val scheduledText = remember(effectiveDate, today) {
+        when (effectiveDate) {
+            null -> "Unscheduled"
+            today -> "Today"
+            today.plusDays(1) -> "Tomorrow"
+            today.minusDays(1) -> "Yesterday"
+            else -> effectiveDate.format(taskSheetDateFormatter)
+        }
     }
 
     val dueText = remember(task.dueAt, zone) {
@@ -313,6 +316,13 @@ internal fun TaskDetailSheet(
 
                 // Quick move / reschedule pills (only for open tasks)
                 if (!completed) {
+                    val moveTargets = remember(today) {
+                        listOf(
+                            "Today" to today,
+                            "Tomorrow" to today.plusDays(1),
+                            "+1 week" to today.plusDays(7)
+                        )
+                    }
                     LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SectionLabel("Move to", color = palette.textSecondary)
@@ -320,11 +330,7 @@ internal fun TaskDetailSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                listOf(
-                                    "Today" to today,
-                                    "Tomorrow" to today.plusDays(1),
-                                    "+1 week" to today.plusDays(7)
-                                ).forEach { (label, targetDate) ->
+                                moveTargets.forEach { (label, targetDate) ->
                                     val isCurrent = effectiveDate == targetDate
                                     LiquidGlassPill(
                                         selected = isCurrent,

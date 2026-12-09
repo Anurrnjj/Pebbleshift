@@ -57,6 +57,11 @@ class MainActivity : ComponentActivity() {
                         "theme" -> mode = prefs.getString("theme", "system") ?: "system"
                         "color_theme" -> colorThemeId = prefs.getString("color_theme", GlassColorTheme.RED.id) ?: GlassColorTheme.RED.id
                         AppIconManager.PREF_MATCH_APP_ICON -> matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
+                        null -> {
+                            mode = prefs.getString("theme", "system") ?: "system"
+                            colorThemeId = prefs.getString("color_theme", GlassColorTheme.RED.id) ?: GlassColorTheme.RED.id
+                            matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
+                        }
                     }
                 }
                 prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -82,9 +87,9 @@ class MainActivity : ComponentActivity() {
                 }
                 setTaskDescription(taskDesc)
             }
-            val activePalette = pebblePalette(colorTheme, dark)
-            MaterialTheme(
-                colorScheme = if (dark) {
+            val activePalette = remember(colorTheme, dark) { pebblePalette(colorTheme, dark) }
+            val colorScheme = remember(activePalette, dark) {
+                if (dark) {
                     darkColorScheme(
                         primary = activePalette.accentOrange,
                         onPrimary = Color(0xFF0B0B0E),
@@ -128,7 +133,10 @@ class MainActivity : ComponentActivity() {
                         errorContainer = Color(0xFFFFDAD6),
                         onErrorContainer = Color(0xFF5D0C0C)
                     )
-                },
+                }
+            }
+            MaterialTheme(
+                colorScheme = colorScheme,
                 typography = PebbleTypography
             ) {
                 PebbleGlassTheme(colorTheme = colorTheme, darkTheme = dark) {
@@ -140,6 +148,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        AppIconManager.syncLauncherIcon(applicationContext)
+        if (!isChangingConfigurations) {
+            AppIconManager.syncLauncherIcon(applicationContext)
+        }
     }
 }

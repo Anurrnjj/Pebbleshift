@@ -35,30 +35,38 @@ fun validateBackupPayload(payload: BackupPayload) {
     require(payload.format in BACKUP_FORMAT_V1..BACKUP_FORMAT_V2) {
         "Unsupported backup format (${payload.format}). Please update PebbleShift."
     }
-    val habitIds = payload.habits.map { it.id }
-    require(habitIds.distinct().size == habitIds.size) { "Duplicate habit IDs in backup." }
-    require(
-        payload.habits.all {
-            it.id > 0 &&
-                it.name.isNotBlank() &&
-                it.daysMask in 1..127 &&
-                it.createdEpochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY &&
-                (it.reminderMinutes == null || it.reminderMinutes in 0..1439)
-        }
-    ) { "Backup contains invalid habit data." }
+    val habitIdSet = HashSet<Long>(payload.habits.size * 2)
+    for (h in payload.habits) {
+        require(habitIdSet.add(h.id)) { "Duplicate habit IDs in backup." }
+        require(
+            h.id > 0 &&
+                h.name.isNotBlank() &&
+                h.daysMask in 1..127 &&
+                h.createdEpochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY &&
+                (h.reminderMinutes == null || h.reminderMinutes in 0..1439)
+        ) { "Backup contains invalid habit data." }
+    }
 
-    val habitIdSet = habitIds.toSet()
-    require(
-        payload.entries.all { entry ->
+    val entryKeys = HashSet<Pair<Long, Long>>(payload.entries.size * 2)
+    for (entry in payload.entries) {
+        require(
             entry.habitId in habitIdSet &&
                 entry.epochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY &&
-                entry.status in 1..2
+                entry.status in 1..2 &&
+                (entry.completedAt == null || entry.completedAt >= 0L)
+        ) { "Backup contains invalid habit history entries." }
+        require(entryKeys.add(entry.habitId to entry.epochDay)) {
+            "Duplicate habit history entries in backup."
         }
-    ) { "Backup contains invalid habit history entries." }
+    }
 
-    val taskIds = payload.tasks.map { it.id }
-    require(taskIds.distinct().size == taskIds.size) { "Duplicate task IDs in backup." }
-    require(payload.tasks.all { it.id > 0 && it.title.isNotBlank() }) {
-        "Backup contains invalid task data."
+    val taskIdSet = HashSet<Long>(payload.tasks.size * 2)
+    for (t in payload.tasks) {
+        require(taskIdSet.add(t.id)) { "Duplicate task IDs in backup." }
+        require(
+            t.id > 0 &&
+                t.title.isNotBlank() &&
+                t.createdEpochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY
+        ) { "Backup contains invalid task data." }
     }
 }

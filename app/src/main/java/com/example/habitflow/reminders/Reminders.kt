@@ -22,10 +22,13 @@ import com.example.habitflow.data.HabitEntry
 import com.example.habitflow.data.Task
 import com.example.habitflow.ui.AppIconManager
 import com.example.habitflow.ui.GlassColorTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
@@ -40,10 +43,19 @@ private const val ACTION_SNOOZE_FIRE = "com.example.habitflow.SNOOZE_FIRE"
 private const val ACTION_MARK_DONE = "com.example.habitflow.MARK_DONE"
 private const val ACTION_SNOOZE = "com.example.habitflow.SNOOZE"
 private const val SNOOZE_MILLIS = 15 * 60_000L
+private val ALLOWED_BOOT_ACTIONS = setOf(
+    Intent.ACTION_BOOT_COMPLETED,
+    Intent.ACTION_MY_PACKAGE_REPLACED,
+    Intent.ACTION_TIME_CHANGED,
+    Intent.ACTION_TIMEZONE_CHANGED,
+    "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+)
 
 class Reminders(private val context: Context) {
     private val alarm = context.getSystemService(AlarmManager::class.java)
     private val notificationsManager = context.getSystemService(NotificationManager::class.java)
+    private val alarmLock = Any()
+    private val rescheduleMutex = Mutex()
 
     private fun brandColor(): Int {
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -76,22 +88,31 @@ class Reminders(private val context: Context) {
     fun canScheduleExact(): Boolean =
         Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
 
-    private fun pendingBroadcast(action: String, uriPath: String, type: String, id: Long): PendingIntent {
-        val intent = Intent(context, ReminderReceiver::class.java)
+    private fun broadcastIntent(action: String, uriPath: String, type: String, id: Long): Intent =
+        Intent(context, ReminderReceiver::class.java)
             .setAction(action)
             .setData(Uri.parse("habitflow://$uriPath/$type/$id"))
             .putExtra("type", type)
             .putExtra("id", id)
+
+    private fun pendingBroadcast(action: String, uriPath: String, type: String, id: Long): PendingIntent {
         return PendingIntent.getBroadcast(
             context,
             0,
-            intent,
+            broadcastIntent(action, uriPath, type, id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
     private fun cancelAlarm(action: String, uriPath: String, type: String, id: Long) {
-        alarm.cancel(pendingBroadcast(action, uriPath, type, id))
+        val existing = PendingIntent.getBroadcast(
+            context,
+            0,
+            broadcastIntent(action, uriPath, type, id),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+        alarm.cancel(existing)
+        existing.cancel()
     }
 
     private fun scheduleAlarm(action: String, uriPath: String, type: String, id: Long, millis: Long) {
@@ -100,62 +121,90 @@ class Reminders(private val context: Context) {
             if (canScheduleExact()) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
             else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
         } catch (_: SecurityException) {
-            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
+            try {
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
+            } catch (_: SecurityException) {
+            } catch (_: IllegalStateException) {
+            }
+        } catch (_: IllegalStateException) {
         }
     }
 
     fun dismiss(type: String, id: Long) {
-        cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", type, id)
-        notificationsManager.cancel("$type:$id", 0)
+        synchronized(alarmLock) {
+            cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", type, id)
+            notificationsManager.cancel("$type:$id", 0)
+        }
     }
 
     fun cancel(type: String, id: Long) {
-        cancelAlarm(ACTION_REMINDER, "reminder", type, id)
-        dismiss(type, id)
+        synchronized(alarmLock) {
+            cancelAlarm(ACTION_REMINDER, "reminder", type, id)
+            cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", type, id)
+            notificationsManager.cancel("$type:$id", 0)
+        }
     }
 
     fun snooze(type: String, id: Long) {
-        dismiss(type, id)
-        if (!notificationsEnabled()) return
-        scheduleAlarm(ACTION_SNOOZE_FIRE, "snooze", type, id, System.currentTimeMillis() + SNOOZE_MILLIS)
+        synchronized(alarmLock) {
+            cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", type, id)
+            notificationsManager.cancel("$type:$id", 0)
+            if (!notificationsEnabled()) return
+            scheduleAlarm(ACTION_SNOOZE_FIRE, "snooze", type, id, System.currentTimeMillis() + SNOOZE_MILLIS)
+        }
     }
 
-    fun habit(h: Habit) {
-        cancelAlarm(ACTION_REMINDER, "reminder", "habit", h.id)
-        val minutes = h.reminderMinutes
-        if (minutes == null || h.archived || !notificationsEnabled()) {
-            dismiss("habit", h.id)
-            return
-        }
-        val now = ZonedDateTime.now()
-        val startDate = LocalDate.ofEpochDay(h.createdEpochDay)
-        val baseDate = if (startDate.isAfter(now.toLocalDate())) startDate else now.toLocalDate()
-        for (offset in 0..7) {
-            val d = baseDate.plusDays(offset.toLong())
-            if (h.daysMask and (1 shl (d.dayOfWeek.value - 1)) == 0) continue
-            val at = d.atTime(minutes / 60, minutes % 60).atZone(now.zone)
-            if (at.isAfter(now)) {
-                scheduleAlarm(ACTION_REMINDER, "reminder", "habit", h.id, at.toInstant().toEpochMilli())
+    fun habit(h: Habit) = scheduleHabit(h, ZonedDateTime.now())
+
+    internal fun habitAfterFire(h: Habit) = scheduleHabit(h, ZonedDateTime.now().plusMinutes(1))
+
+    private fun scheduleHabit(h: Habit, minTrigger: ZonedDateTime) {
+        if (h.id <= 0L) return
+        synchronized(alarmLock) {
+            cancelAlarm(ACTION_REMINDER, "reminder", "habit", h.id)
+            val minutes = h.reminderMinutes
+            if (minutes == null || minutes !in 0..1439 || h.archived || (h.daysMask and 127) == 0 || !notificationsEnabled()) {
+                cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "habit", h.id)
+                notificationsManager.cancel("habit:${h.id}", 0)
                 return
+            }
+            val startDate = LocalDate.ofEpochDay(h.createdEpochDay)
+            val minDate = minTrigger.toLocalDate()
+            val baseDate = if (startDate.isAfter(minDate)) startDate else minDate
+            for (offset in 0..7) {
+                val d = baseDate.plusDays(offset.toLong())
+                if (h.daysMask and (1 shl (d.dayOfWeek.value - 1)) == 0) continue
+                val at = d.atTime(minutes / 60, minutes % 60).atZone(minTrigger.zone)
+                if (at.isAfter(minTrigger)) {
+                    scheduleAlarm(ACTION_REMINDER, "reminder", "habit", h.id, at.toInstant().toEpochMilli())
+                    return
+                }
             }
         }
     }
 
     fun task(t: Task) {
-        cancelAlarm(ACTION_REMINDER, "reminder", "task", t.id)
-        if (t.completed || !notificationsEnabled()) {
-            dismiss("task", t.id)
-            return
-        }
-        t.reminderAt?.takeIf { it > System.currentTimeMillis() }?.let {
-            scheduleAlarm(ACTION_REMINDER, "reminder", "task", t.id, it)
+        if (t.id <= 0L) return
+        synchronized(alarmLock) {
+            cancelAlarm(ACTION_REMINDER, "reminder", "task", t.id)
+            val reminderAt = t.reminderAt
+            if (t.completed || reminderAt == null || !notificationsEnabled()) {
+                cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", t.id)
+                notificationsManager.cancel("task:${t.id}", 0)
+                return
+            }
+            if (reminderAt > System.currentTimeMillis()) {
+                scheduleAlarm(ACTION_REMINDER, "reminder", "task", t.id, reminderAt)
+            }
         }
     }
 
     suspend fun reschedule() = withContext(Dispatchers.IO) {
-        val db = (context.applicationContext as HabitApp).db
-        db.habits().all().forEach(::habit)
-        db.tasks().active().forEach(::task)
+        rescheduleMutex.withLock {
+            val db = (context.applicationContext as HabitApp).db
+            db.habits().all().forEach(::habit)
+            db.tasks().active().forEach(::task)
+        }
     }
 
     private fun postNotification(
@@ -234,12 +283,12 @@ class ReminderReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         val type = intent.getStringExtra("type") ?: return
         val id = intent.getLongExtra("id", -1L)
-        if (id < 0L) return
+        if (id <= 0L) return
+        val app = context.applicationContext as? HabitApp ?: return
 
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val app = context.applicationContext as HabitApp
                 val enabled = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
                     .getBoolean("notifications", true)
                 when (action) {
@@ -267,11 +316,13 @@ class ReminderReceiver : BroadcastReceiver() {
                         if (type == "habit") {
                             app.db.habits().get(id)?.let { h ->
                                 if (h.reminderMinutes != null && !h.archived) {
-                                    val today = LocalDate.now().toEpochDay()
-                                    if (enabled && today >= h.createdEpochDay && app.db.habits().entry(id, today)?.status != 1) {
+                                    val todayDate = LocalDate.now()
+                                    val today = todayDate.toEpochDay()
+                                    val scheduledToday = (h.daysMask and (1 shl (todayDate.dayOfWeek.value - 1))) != 0
+                                    if (enabled && today >= h.createdEpochDay && (isSnooze || scheduledToday) && app.db.habits().entry(id, today)?.status != 1) {
                                         app.reminders.notifyHabit(h)
                                     }
-                                    if (!isSnooze) app.reminders.habit(h)
+                                    if (!isSnooze) app.reminders.habitAfterFire(h)
                                 }
                             }
                         } else if (type == "task") {
@@ -283,6 +334,9 @@ class ReminderReceiver : BroadcastReceiver() {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             } finally {
                 pending.finish()
             }
@@ -292,10 +346,16 @@ class ReminderReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action !in ALLOWED_BOOT_ACTIONS) return
+        val app = context.applicationContext as? HabitApp ?: return
         val result = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                (context.applicationContext as HabitApp).reminders.reschedule()
+                app.reminders.reschedule()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             } finally {
                 result.finish()
             }

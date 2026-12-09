@@ -1,5 +1,6 @@
 package com.example.habitflow.mindset
 
+import androidx.compose.runtime.Immutable
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -32,6 +33,7 @@ enum class DifficultyLevel(val label: String) {
 }
 
 /** Optional template used to prefill HabitCreatorScreen from a Mindset item. */
+@Immutable
 data class HabitPrefill(
     val name: String,
     val cue: String = "",
@@ -41,6 +43,7 @@ data class HabitPrefill(
 )
 
 /** Attribution metadata keeping source citations accurate and transparent. */
+@Immutable
 data class MindsetSource(
     val origin: SourceOrigin,
     val book: String,
@@ -92,6 +95,7 @@ internal object MindsetSources {
     )
 }
 
+@Immutable
 data class MindsetQuote(
     val id: String,
     val title: String,
@@ -107,6 +111,7 @@ data class MindsetQuote(
     val taskSuggestion: String? = null
 )
 
+@Immutable
 data class MindsetPrinciple(
     val id: String,
     val title: String,
@@ -125,18 +130,21 @@ data class MindsetPrinciple(
     val taskSuggestion: String? = null
 )
 
+@Immutable
 data class LawStrategy(
     val title: String,
     val description: String,
     val sourceRef: String
 )
 
+@Immutable
 data class LawCrossBookRow(
     val book: String,
     val author: String,
     val insight: String
 )
 
+@Immutable
 data class FourLawModule(
     val id: String,
     val number: Int,
@@ -167,6 +175,7 @@ enum class ReminderSituation(val label: String) {
     ANYTIME("Anytime")
 }
 
+@Immutable
 data class MindsetReminder(
     val id: String,
     val title: String,
@@ -182,6 +191,7 @@ data class MindsetReminder(
     val taskSuggestion: String? = null
 )
 
+@Immutable
 data class DailyChallenge(
     val id: String,
     val title: String,
@@ -197,6 +207,7 @@ data class DailyChallenge(
     val habitPrefill: HabitPrefill? = null
 )
 
+@Immutable
 data class RealLifeExample(
     val id: String,
     val title: String,
@@ -223,6 +234,7 @@ enum class ReflectionInteractiveMode {
     RATING_SLIDERS
 }
 
+@Immutable
 data class ReflectionFieldSpec(
     val key: String,
     val label: String,
@@ -233,6 +245,7 @@ data class ReflectionFieldSpec(
     val sliderMaxLabel: String = "5"
 )
 
+@Immutable
 data class ReflectionExercise(
     val id: String,
     val title: String,
@@ -250,6 +263,7 @@ data class ReflectionExercise(
     val supportsTaskExport: Boolean = false
 )
 
+@Immutable
 data class AtomicChapterSummary(
     val id: String,
     val numberLabel: String,
@@ -261,6 +275,7 @@ data class AtomicChapterSummary(
     val takeaway: String
 )
 
+@Immutable
 data class CompanionBookSummary(
     val id: String,
     val rank: Int,
@@ -275,6 +290,7 @@ data class CompanionBookSummary(
 )
 
 /** Unified search hit for global search and saved bookmarks across all Mindset content. */
+@Immutable
 data class MindsetSearchEntry(
     val id: String,
     val tab: MindsetTab,
@@ -291,15 +307,15 @@ object MindsetDailyEngine {
     private const val CHALLENGE_SALT = 0x49D049BB133111EBL
     private const val REMINDER_SALT = 0x6C62272E07BB0142L
 
-    private fun shuffledIndices(size: Int, cycleIndex: Long, salt: Long): List<Int> {
-        val list = (0 until size).toMutableList()
+    private fun shuffledIndices(size: Int, cycleIndex: Long, salt: Long): MutableList<Int> {
+        val list = MutableList(size) { it }
         val seed = cycleIndex * -0x61C8864680B583EBL xor salt
         list.shuffle(Random(seed))
         return list
     }
 
     private fun cycleOrder(size: Int, cycleIndex: Long, salt: Long): List<Int> {
-        val order = shuffledIndices(size, cycleIndex, salt).toMutableList()
+        val order = shuffledIndices(size, cycleIndex, salt)
         if (size >= 3) {
             val prevLast = shuffledIndices(size, cycleIndex - 1, salt).last()
             if (order[0] == prevLast) {
