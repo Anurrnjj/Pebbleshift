@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.example.habitflow.ui.HabitStreakTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-11T08:05:19" hostname="TBLAP2026-024" time="0.013">
+<testsuite name="com.example.habitflow.ui.HabitStreakTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-11T09:34:59" hostname="TBLAP2026-024" time="0.014">
   <properties/>
   <testcase name="respectsCreationDateAndWeekday" classname="com.example.habitflow.ui.HabitStreakTest" time="0.001"/>
-  <testcase name="skipsUnscheduledDays" classname="com.example.habitflow.ui.HabitStreakTest" time="0.004"/>
-  <testcase name="missedScheduledDayBreaksStreak" classname="com.example.habitflow.ui.HabitStreakTest" time="0.004"/>
-  <testcase name="futureCreatedOrEmptyMaskReturnsZeroStreak" classname="com.example.habitflow.ui.HabitStreakTest" time="0.0"/>
-  <testcase name="pendingTodayDoesNotBreakStreak" classname="com.example.habitflow.ui.HabitStreakTest" time="0.001"/>
+  <testcase name="skipsUnscheduledDays" classname="com.example.habitflow.ui.HabitStreakTest" time="0.002"/>
+  <testcase name="missedScheduledDayBreaksStreak" classname="com.example.habitflow.ui.HabitStreakTest" time="0.001"/>
+  <testcase name="futureCreatedOrEmptyMaskReturnsZeroStreak" classname="com.example.habitflow.ui.HabitStreakTest" time="0.001"/>
+  <testcase name="pendingTodayDoesNotBreakStreak" classname="com.example.habitflow.ui.HabitStreakTest" time="0.003"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

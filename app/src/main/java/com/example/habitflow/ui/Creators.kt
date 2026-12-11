@@ -24,8 +24,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -52,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -74,6 +74,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.habitflow.data.Habit
@@ -104,6 +105,8 @@ private data class SegmentRange(
 private fun UnderlinedSentence(
     segments: List<BlankSegment>,
     activeStep: Int,
+    fontSize: TextUnit = 21.sp,
+    lineHeight: TextUnit = 31.sp,
     onStepClick: (Int) -> Unit
 ) {
     val palette = PebbleTheme.palette
@@ -148,8 +151,8 @@ private fun UnderlinedSentence(
     Text(
         text = annotated,
         style = MaterialTheme.typography.headlineSmall.copy(
-            fontSize = 25.sp,
-            lineHeight = 38.sp,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
             fontWeight = FontWeight.Normal
         ),
         onTextLayout = { layoutResult = it },
@@ -160,12 +163,13 @@ private fun UnderlinedSentence(
                 if (layout.layoutInput.text != annotated) return@drawBehind
                 val textLen = layout.layoutInput.text.length
                 if (textLen == 0) return@drawBehind
-                val activeStroke = 2.8.dp.toPx()
-                val inactiveStroke = 1.8.dp.toPx()
+                val activeStroke = 2.4.dp.toPx()
+                val inactiveStroke = 1.5.dp.toPx()
                 val yOffset = 1.dp.toPx()
                 val padH = 4.dp.toPx()
-                val padV = 1.dp.toPx()
-                val corner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                val padTop = 3.dp.toPx()
+                val padBottom = 1.5.dp.toPx()
+                val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                 ranges.forEach { segRange ->
                     val isActive = segRange.stepIndex == activeStep
                     val startOffset = segRange.range.first.coerceIn(0, textLen - 1)
@@ -191,18 +195,18 @@ private fun UnderlinedSentence(
                                 if (isActive) {
                                     val boxLeft = (startX - padH).coerceAtLeast(0f)
                                     val boxWidth = (endX + padH - boxLeft).coerceAtMost(size.width - boxLeft)
-                                    val boxHeight = (lineBottom - lineTop - padV * 2f).coerceAtLeast(0f)
+                                    val boxHeight = (lineBottom - lineTop - padTop - padBottom).coerceAtLeast(0f)
                                     if (boxWidth > 0f && boxHeight > 0f) {
                                         drawRoundRect(
-                                            color = segRange.accent.copy(alpha = 0.16f),
-                                            topLeft = Offset(boxLeft, lineTop + padV),
+                                            color = segRange.accent.copy(alpha = 0.13f),
+                                            topLeft = Offset(boxLeft, lineTop + padTop),
                                             size = Size(boxWidth, boxHeight),
                                             cornerRadius = corner
                                         )
                                     }
                                 }
                                 drawLine(
-                                    color = if (isActive) segRange.accent else segRange.accent.copy(alpha = 0.45f),
+                                    color = if (isActive) segRange.accent else segRange.accent.copy(alpha = 0.42f),
                                     start = Offset(startX, y),
                                     end = Offset(endX, y),
                                     strokeWidth = if (isActive) activeStroke else inactiveStroke,
@@ -232,10 +236,53 @@ private data class CreatorArcOption(
     val tag: String
 )
 
+private fun arcCurveOffsetPx(delta: Float, maxCurvePx: Float): Float {
+    val cosVal = cos((delta * 0.56f).coerceIn(-1.45f, 1.45f))
+    return (cosVal * cosVal) * maxCurvePx
+}
+
+private fun wrappedArcDelta(index: Int, scroll: Float, count: Int): Float {
+    val n = count.toFloat()
+    var d = (index - scroll) % n
+    if (d > n / 2f) d -= n
+    if (d < -n / 2f) d += n
+    return d
+}
+
+private fun positiveMod(value: Int, mod: Int): Int {
+    val r = value % mod
+    return if (r < 0) r + mod else r
+}
+
+@Composable
+private fun CreatorIdeasDivider(label: String = "Ideas · swipe or tap") {
+    val palette = PebbleTheme.palette
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.5.sp,
+                letterSpacing = 0.9.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = palette.textMuted,
+            maxLines = 1
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = Color.White.copy(alpha = 0.14f)
+        )
+    }
+}
+
 /**
- * Interactive curved arc selector inspired by React Bits Pro's Arc List:
- * displays a frosted glass preview medallion on the left while titles curve,
- * scale, and fade along a smooth vertical arc beside it.
+ * Compact infinite-looping curved arc selector inspired by React Bits Pro's Arc List:
+ * wraps seamlessly so upper and lower slots stay balanced even above an open keyboard,
+ * pairing a frosted-glass preview medallion on the left with a parallel fading orbit track.
  */
 @Composable
 private fun CreatorArcList(
@@ -249,13 +296,14 @@ private fun CreatorArcList(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val count = items.size
 
     val initialIndex = remember(items) {
         items.indexOfFirst { selectedLabel.trim().equals(it.label, ignoreCase = true) }.coerceAtLeast(0)
     }
     val scrollIndex = remember(items) { Animatable(initialIndex.toFloat()) }
     val focusedIndex by remember(items) {
-        derivedStateOf { scrollIndex.value.roundToInt().coerceIn(0, items.lastIndex) }
+        derivedStateOf { positiveMod(scrollIndex.value.roundToInt(), count) }
     }
     var lastHapticIndex by remember(items) { mutableIntStateOf(initialIndex) }
     LaunchedEffect(focusedIndex) {
@@ -267,18 +315,32 @@ private fun CreatorArcList(
 
     val focusedOption = items[focusedIndex]
     val focusedApplied = selectedLabel.trim().equals(focusedOption.label, ignoreCase = true)
-    val spacingPx = with(density) { 42.dp.toPx() }
-    val rowHeightDp = 38.dp
+    val containerHeightDp = 176.dp
+    val spacingPx = with(density) { 35.dp.toPx() }
+    val rowHeightDp = 34.dp
     val rowHeightPx = with(density) { rowHeightDp.toPx() }
-    val maxCurvePx = with(density) { 22.dp.toPx() }
-    val defaultHeightPx = with(density) { 206.dp.roundToPx() }
+    val baseLeftPx = with(density) { 7.dp.toPx() }
+    val maxCurvePx = with(density) { 18.dp.toPx() }
+    val guideGapPx = with(density) { 6.dp.toPx() }
+    val defaultHeightPx = with(density) { containerHeightDp.roundToPx() }
     var arcHeightPx by remember { mutableIntStateOf(defaultHeightPx) }
 
     val previewGlow = remember(palette) {
         Brush.radialGradient(
             listOf(
-                palette.accentOrange.copy(alpha = 0.34f),
-                palette.accentAmber.copy(alpha = 0.10f),
+                palette.accentOrange.copy(alpha = 0.28f),
+                palette.accentAmber.copy(alpha = 0.08f),
+                Color.Transparent
+            )
+        )
+    }
+    val orbitBrush = remember {
+        Brush.verticalGradient(
+            listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.14f),
                 Color.Transparent
             )
         )
@@ -287,7 +349,7 @@ private fun CreatorArcList(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(206.dp)
+            .height(containerHeightDp)
             .pointerInput(items, spacingPx) {
                 val velocityTracker = VelocityTracker()
                 detectVerticalDragGestures(
@@ -298,31 +360,30 @@ private fun CreatorArcList(
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
                         velocityTracker.addPosition(change.uptimeMillis, change.position)
-                        val next = (scrollIndex.value - dragAmount / spacingPx)
-                            .coerceIn(-0.35f, items.lastIndex + 0.35f)
+                        val next = scrollIndex.value - dragAmount / spacingPx
                         scope.launch { scrollIndex.snapTo(next) }
                     },
                     onDragEnd = {
                         val velY = velocityTracker.calculateVelocity().y
-                        val projected = scrollIndex.value - (velY / spacingPx) * 0.16f
-                        val target = projected.roundToInt().coerceIn(0, items.lastIndex).toFloat()
+                        val projected = scrollIndex.value - (velY / spacingPx) * 0.14f
+                        val target = projected.roundToInt().toFloat()
                         scope.launch {
                             scrollIndex.animateTo(
                                 targetValue = target,
                                 animationSpec = spring(
-                                    dampingRatio = 0.82f,
+                                    dampingRatio = 0.84f,
                                     stiffness = Spring.StiffnessMediumLow
                                 )
                             )
                         }
                     },
                     onDragCancel = {
-                        val target = scrollIndex.value.roundToInt().coerceIn(0, items.lastIndex).toFloat()
+                        val target = scrollIndex.value.roundToInt().toFloat()
                         scope.launch {
                             scrollIndex.animateTo(
                                 targetValue = target,
                                 animationSpec = spring(
-                                    dampingRatio = 0.82f,
+                                    dampingRatio = 0.84f,
                                     stiffness = Spring.StiffnessMediumLow
                                 )
                             )
@@ -335,24 +396,24 @@ private fun CreatorArcList(
         // Left frosted-glass preview medallion
         Box(
             modifier = Modifier
-                .width(90.dp)
+                .width(82.dp)
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(104.dp)
+                    .size(96.dp)
                     .background(previewGlow, CircleShape)
             )
             Surface(
                 onClick = { onSelect(focusedOption) },
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(23.dp),
                 color = Color.Transparent,
                 border = BorderStroke(
-                    width = if (focusedApplied) 1.6.dp else 1.dp,
+                    width = if (focusedApplied) 1.5.dp else 1.dp,
                     brush = if (focusedApplied) palette.accentRimBorder else palette.glassBorder
                 ),
-                modifier = Modifier.size(84.dp)
+                modifier = Modifier.size(76.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -364,25 +425,25 @@ private fun CreatorArcList(
                     AnimatedContent(
                         targetState = focusedOption,
                         transitionSpec = {
-                            (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.86f))
-                                .togetherWith(fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.90f))
+                            (fadeIn(tween(170)) + scaleIn(tween(170), initialScale = 0.86f))
+                                .togetherWith(fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.90f))
                         },
                         label = "arc preview medallion"
                     ) { current ->
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(5.dp)
                         ) {
                             GlassHabitGlyph(
                                 iconValue = current.icon,
-                                size = 30.dp,
+                                size = 27.dp,
                                 tint = if (focusedApplied) palette.accentAmber else palette.pureWhite
                             )
                             Text(
                                 text = current.tag,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (focusedApplied) palette.accentAmber else palette.textSecondary,
                                 maxLines = 1,
@@ -394,8 +455,8 @@ private fun CreatorArcList(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(18.dp)
+                                .padding(5.dp)
+                                .size(17.dp)
                                 .clip(CircleShape)
                                 .background(palette.accentAmber),
                             contentAlignment = Alignment.Center
@@ -404,7 +465,7 @@ private fun CreatorArcList(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Selected",
                                 tint = palette.obsidian,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(11.dp)
                             )
                         }
                     }
@@ -412,7 +473,7 @@ private fun CreatorArcList(
             }
         }
 
-        // Right curved arc of titles
+        // Right curved looping arc of titles with exact parallel guide line
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -420,31 +481,34 @@ private fun CreatorArcList(
                 .clipToBounds()
                 .onSizeChanged { if (it.height > 0) arcHeightPx = it.height }
                 .drawBehind {
-                    val radius = size.height * 0.56f
-                    val arcLeft = -radius * 1.66f
-                    val arcTop = (size.height - radius * 2f) / 2f
-                    drawArc(
-                        color = Color.White.copy(alpha = 0.10f),
-                        startAngle = -58f,
-                        sweepAngle = 116f,
-                        useCenter = false,
-                        topLeft = Offset(arcLeft, arcTop),
-                        size = Size(radius * 2f, radius * 2f),
+                    val midY = size.height / 2f
+                    val path = Path()
+                    val steps = 28
+                    val maxDelta = 2.35f
+                    for (s in 0..steps) {
+                        val d = -maxDelta + (2f * maxDelta * s / steps)
+                        val x = baseLeftPx + arcCurveOffsetPx(d, maxCurvePx) - guideGapPx
+                        val y = midY + d * spacingPx
+                        if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(
+                        path = path,
+                        brush = orbitBrush,
                         style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
                     )
                 }
         ) {
             val centerYPx = arcHeightPx / 2f
             val currentScroll = scrollIndex.value
+            val maxShiftDp = 28.dp
             items.forEachIndexed { index, option ->
-                val delta = index - currentScroll
+                val delta = wrappedArcDelta(index, currentScroll, count)
                 val absDelta = abs(delta)
-                if (absDelta <= 2.65f) {
-                    val cosVal = cos((delta * 0.54f).coerceIn(-1.45f, 1.45f))
-                    val arcX = (cosVal * cosVal) * maxCurvePx
+                if (absDelta <= 2.45f) {
+                    val arcX = baseLeftPx + arcCurveOffsetPx(delta, maxCurvePx)
                     val itemY = centerYPx + delta * spacingPx
-                    val scale = (1f - absDelta * 0.13f).coerceIn(0.68f, 1f)
-                    val alpha = (1f - absDelta * 0.36f).coerceIn(0f, 1f)
+                    val scale = (1f - absDelta * 0.11f).coerceIn(0.72f, 1f)
+                    val alpha = (1f - absDelta * 0.35f).coerceIn(0f, 1f)
                     val isCentered = absDelta < 0.45f
                     val isApplied = selectedLabel.trim().equals(option.label, ignoreCase = true)
 
@@ -464,39 +528,41 @@ private fun CreatorArcList(
                                 this.alpha = alpha
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                             }
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
+                                val shortest = wrappedArcDelta(index, scrollIndex.value, count)
+                                val target = (scrollIndex.value + shortest).roundToInt().toFloat()
                                 scope.launch {
                                     scrollIndex.animateTo(
-                                        targetValue = index.toFloat(),
+                                        targetValue = target,
                                         animationSpec = spring(
-                                            dampingRatio = 0.82f,
+                                            dampingRatio = 0.84f,
                                             stiffness = Spring.StiffnessMediumLow
                                         )
                                     )
                                 }
                                 onSelect(option)
                             }
-                            .padding(start = 6.dp, end = 24.dp),
+                            .padding(start = 4.dp, end = maxShiftDp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(if (isCentered || isApplied) 7.dp else 5.dp)
+                                .size(if (isCentered || isApplied) 6.5.dp else 4.5.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
                                         isApplied -> palette.accentAmber
                                         isCentered -> palette.pureWhite
-                                        else -> Color.White.copy(alpha = 0.28f)
+                                        else -> Color.White.copy(alpha = 0.30f)
                                     }
                                 )
                         )
                         Text(
                             text = option.label,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = if (isCentered) 16.sp else 15.sp,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = if (isCentered) 15.5.sp else 14.5.sp,
                                 fontWeight = if (isCentered || isApplied) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = if (isApplied) palette.accentAmber else palette.pureWhite,
@@ -638,24 +704,6 @@ private fun CreatorBottomInputBar(
 }
 
 @Composable
-private fun creatorFieldColors(borderless: Boolean = false): TextFieldColors {
-    val palette = PebbleTheme.palette
-    return OutlinedTextFieldDefaults.colors(
-        focusedTextColor = palette.pureWhite,
-        unfocusedTextColor = palette.pureWhite,
-        focusedContainerColor = if (borderless) Color.Transparent else palette.obsidian.copy(alpha = 0.45f),
-        unfocusedContainerColor = if (borderless) Color.Transparent else palette.obsidian.copy(alpha = 0.30f),
-        focusedBorderColor = if (borderless) Color.Transparent else palette.pureWhite,
-        unfocusedBorderColor = if (borderless) Color.Transparent else Color.White.copy(alpha = 0.34f),
-        focusedLabelColor = palette.accentAmber,
-        unfocusedLabelColor = palette.textSecondary,
-        focusedPlaceholderColor = palette.textMuted,
-        unfocusedPlaceholderColor = palette.textMuted,
-        cursorColor = palette.accentAmber
-    )
-}
-
-@Composable
 private fun CompactGlassActionPill(
     label: String,
     selected: Boolean = false,
@@ -665,13 +713,36 @@ private fun CompactGlassActionPill(
     LiquidGlassPill(
         selected = selected,
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
     ) {
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
             fontWeight = FontWeight.SemiBold,
-            color = palette.pureWhite
+            color = palette.pureWhite,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun ScheduleIconBadge(
+    icon: ImageVector,
+    modifier: Modifier = Modifier
+) {
+    val palette = PebbleTheme.palette
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(Color.White.copy(alpha = 0.08f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = palette.accentAmber,
+            modifier = Modifier.size(18.dp)
         )
     }
 }
@@ -682,26 +753,34 @@ private fun ScheduleCardHeader(
     title: String,
     subtitle: String,
     subtitleHighlighted: Boolean,
+    subtitleColor: Color? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val palette = PebbleTheme.palette
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = palette.accentAmber, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ScheduleIconBadge(icon = icon)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 15.sp,
+                    letterSpacing = (-0.1).sp
+                ),
                 fontWeight = FontWeight.SemiBold,
-                color = palette.textPrimary
+                color = palette.textPrimary,
+                maxLines = 1
             )
             Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (subtitleHighlighted) palette.accentAmber else palette.textSecondary
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                fontWeight = if (subtitleHighlighted) FontWeight.Medium else FontWeight.Normal,
+                color = subtitleColor ?: if (subtitleHighlighted) palette.accentAmber else palette.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Row(
@@ -712,12 +791,115 @@ private fun ScheduleCardHeader(
     }
 }
 
+@Composable
+private fun ScheduleInlineFieldCard(
+    icon: ImageVector,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    label: String? = null,
+    singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else 4
+) {
+    val palette = PebbleTheme.palette
+    val focusRequester = remember { FocusRequester() }
+    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { runCatching { focusRequester.requestFocus() } }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ScheduleIconBadge(icon = icon)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (label != null) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textMuted
+                    )
+                }
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            color = palette.textMuted
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        singleLine = singleLine,
+                        maxLines = maxLines,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.pureWhite
+                        ),
+                        cursorBrush = SolidColor(palette.accentOrange),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreatorPrimaryCta(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = PebbleTheme.palette
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = if (enabled) palette.pureWhite else Color.White.copy(alpha = 0.14f),
+        contentColor = if (enabled) palette.obsidian else palette.pureWhite.copy(alpha = 0.45f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+        }
+    }
+}
+
+private fun formatRepeatSummary(mask: Int): String = when (mask) {
+    0 -> "Select at least one day"
+    127 -> "Every day"
+    31 -> "Mon – Fri"
+    96 -> "Weekends"
+    else -> {
+        val count = Integer.bitCount(mask and 127)
+        if (count == 1) "1 day a week" else "$count days a week"
+    }
+}
+
 private val creatorTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
 private val creatorDateShortFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
 private val creatorDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy")
 private val creatorDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d · h:mm a")
 private val creatorDayInitials = listOf("M", "T", "W", "T", "F", "S", "S")
-private val habitReminderPresets = listOf(420 to "7:00 AM", 540 to "9:00 AM", 750 to "12:30 PM", 1080 to "6:00 PM", 1260 to "9:00 PM")
+private val habitReminderPresets = listOf(420 to "7 AM", 540 to "9 AM", 1080 to "6 PM", 1260 to "9 PM")
 
 private val habitCreatorHints = listOf(
     CreatorArcOption(glassIconToken("run"), "put on my running shoes", "Movement"),
@@ -819,7 +1001,7 @@ fun HabitCreatorScreen(
                     center = Offset(size.width * 0.25f, size.height * 0.08f),
                     radius = (size.width * 0.90f).coerceAtLeast(1f)
                 )
-                onDrawBehind { drawCircle(brush = glowBrush) }
+                onDrawBehind { drawRect(brush = glowBrush) }
             }
     ) {
         Column(
@@ -831,11 +1013,15 @@ fun HabitCreatorScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     if (step > 0) {
                         LiquidGlassIconCircle(
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -847,15 +1033,24 @@ fun HabitCreatorScreen(
                     }
                     SectionLabel(
                         text = when {
-                            step < 3 && existing == null -> "Define your habit"
-                            step < 3 -> "Edit your habit"
+                            step < 3 && existing == null -> "New habit"
+                            step < 3 -> "Edit habit"
                             else -> "Schedule & reminders"
                         }
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (step < 3 && name.isNotBlank()) {
                         CompactGlassActionPill(label = "Schedule") { step = 3 }
+                    }
+                    if (step < 3) {
+                        LiquidGlassIconCircle(
+                            icon = Icons.Default.QuestionMark,
+                            contentDescription = "Habit tip",
+                            size = 36.dp,
+                            iconSize = 16.dp,
+                            onClick = { showHelp = true }
+                        )
                     }
                     LiquidGlassIconCircle(
                         icon = Icons.Default.KeyboardArrowDown,
@@ -883,98 +1078,85 @@ fun HabitCreatorScreen(
                         val segments = listOf(
                             BlankSegment("I will ", name, "habit", palette.accentAmber, 0),
                             BlankSegment(", ", cue, "time/location", palette.pureWhite, 1),
-                            BlankSegment(" so that I can become ", identity, "type of person I want to be", palette.accentOrange, 2)
+                            BlankSegment(" so I become ", identity, "who I want to be", palette.accentOrange, 2)
                         )
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            Column(
-                                Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 22.dp)
-                                    .padding(bottom = 84.dp),
-                                verticalArrangement = Arrangement.spacedBy(18.dp)
-                            ) {
-                                UnderlinedSentence(
-                                    segments = segments,
-                                    activeStep = step,
-                                    onStepClick = { target ->
-                                        if (target == 0 || name.isNotBlank()) {
-                                            step = target
-                                        }
-                                        runCatching { inputFocusRequester.requestFocus() }
-                                        keyboard?.show()
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp)
+                                .padding(top = 2.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            UnderlinedSentence(
+                                segments = segments,
+                                activeStep = step,
+                                fontSize = 21.sp,
+                                lineHeight = 31.sp,
+                                onStepClick = { target ->
+                                    if (target == 0 || name.isNotBlank()) {
+                                        step = target
                                     }
-                                )
+                                    runCatching { inputFocusRequester.requestFocus() }
+                                    keyboard?.show()
+                                }
+                            )
 
-                                AnimatedContent(
-                                    targetState = step,
-                                    transitionSpec = {
-                                        val forward = targetState > initialState
-                                        (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(200)))
-                                            .togetherWith(slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(150)))
-                                            .using(SizeTransform(clip = false))
-                                    },
-                                    label = "habit step"
-                                ) { currentStep ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                        Text(
-                                            when (currentStep) {
-                                                0 -> "What's the two-minute version of what you want to do?"
-                                                1 -> "When and where will you do it?"
-                                                else -> "Who is the type of person you want to become?"
-                                            },
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.textPrimary
-                                        )
-                                        HorizontalDivider(color = Color.White.copy(alpha = 0.20f))
-                                        Text(
-                                            "Or swipe & tap an idea",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = palette.textSecondary
-                                        )
+                            AnimatedContent(
+                                targetState = step,
+                                transitionSpec = {
+                                    val forward = targetState > initialState
+                                    (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(200)))
+                                        .togetherWith(slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(150)))
+                                        .using(SizeTransform(clip = false))
+                                },
+                                label = "habit step"
+                            ) { currentStep ->
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
                                         when (currentStep) {
-                                            0 -> CreatorArcList(
-                                                items = habitCreatorHints,
-                                                selectedLabel = name,
-                                                onSelect = { hint ->
-                                                    if (name.trim().equals(hint.label, ignoreCase = true)) {
-                                                        name = ""
-                                                    } else {
-                                                        name = hint.label
-                                                        if (emoji in habitCreatorHintEmojis) emoji = hint.icon
-                                                    }
+                                            0 -> "Start with a 2-minute version of your habit"
+                                            1 -> "When and where will you do it?"
+                                            else -> "Who do you want to become?"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = palette.textSecondary
+                                    )
+                                    CreatorIdeasDivider()
+                                    when (currentStep) {
+                                        0 -> CreatorArcList(
+                                            items = habitCreatorHints,
+                                            selectedLabel = name,
+                                            onSelect = { hint ->
+                                                if (name.trim().equals(hint.label, ignoreCase = true)) {
+                                                    name = ""
+                                                } else {
+                                                    name = hint.label
+                                                    if (emoji in habitCreatorHintEmojis) emoji = hint.icon
                                                 }
-                                            )
-                                            1 -> CreatorArcList(
-                                                items = cueCreatorHints,
-                                                selectedLabel = cue,
-                                                onSelect = { option ->
-                                                    cue = if (cue.trim().equals(option.label, ignoreCase = true)) "" else option.label
-                                                }
-                                            )
-                                            else -> CreatorArcList(
-                                                items = identityCreatorHints,
-                                                selectedLabel = identity,
-                                                onSelect = { option ->
-                                                    identity = if (identity.trim().equals(option.label, ignoreCase = true)) "" else option.label
-                                                }
-                                            )
-                                        }
+                                            }
+                                        )
+                                        1 -> CreatorArcList(
+                                            items = cueCreatorHints,
+                                            selectedLabel = cue,
+                                            onSelect = { option ->
+                                                cue = if (cue.trim().equals(option.label, ignoreCase = true)) "" else option.label
+                                            }
+                                        )
+                                        else -> CreatorArcList(
+                                            items = identityCreatorHints,
+                                            selectedLabel = identity,
+                                            onSelect = { option ->
+                                                identity = if (identity.trim().equals(option.label, ignoreCase = true)) "" else option.label
+                                            }
+                                        )
                                     }
                                 }
                             }
-
-                            LiquidGlassIconCircle(
-                                icon = Icons.Default.QuestionMark,
-                                contentDescription = "Habit tip",
-                                size = 40.dp,
-                                iconSize = 18.dp,
-                                onClick = { showHelp = true },
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 18.dp, bottom = 14.dp)
-                            )
                         }
 
                         CreatorBottomInputBar(
@@ -1006,149 +1188,203 @@ fun HabitCreatorScreen(
                             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 18.dp)
-                            .padding(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(top = 2.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                GlassHabitIconCircle(
-                                    iconValue = emoji,
-                                    size = 50.dp,
-                                    iconSize = 23.dp,
-                                    highlighted = pickEmoji,
-                                    accentIconTint = pickEmoji,
-                                    contentDescription = "Choose habit icon",
-                                    onClick = { pickEmoji = !pickEmoji }
-                                )
-                                Text(
-                                    text = if (pickEmoji) "Close" else "Icon",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.accentAmber
-                                )
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                val summary = buildString {
-                                    append("I will ")
-                                    append(name.trim())
-                                    if (cue.isNotBlank()) append(", ${cue.trim()}")
-                                    if (identity.isNotBlank()) append(" so that I can become ${identity.trim()}")
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    GlassHabitIconCircle(
+                                        iconValue = emoji,
+                                        size = 48.dp,
+                                        iconSize = 22.dp,
+                                        highlighted = pickEmoji,
+                                        accentIconTint = pickEmoji,
+                                        contentDescription = "Choose habit icon",
+                                        onClick = { pickEmoji = !pickEmoji }
+                                    )
+                                    Text(
+                                        text = if (pickEmoji) "Close" else "Icon",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.accentAmber
+                                    )
                                 }
-                                Text(summary, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                                Text("Tap Back above to edit sentence", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { step = 0 }
+                                        .padding(vertical = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    val summary = buildString {
+                                        append("I will ")
+                                        append(name.trim())
+                                        if (cue.isNotBlank()) append(", ${cue.trim()}")
+                                        if (identity.isNotBlank()) append(" so I become ${identity.trim()}")
+                                    }
+                                    Text(
+                                        text = summary,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = 15.sp,
+                                            lineHeight = 21.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = palette.textPrimary
+                                    )
+                                    Text(
+                                        text = "Tap to edit sentence",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                        color = palette.textMuted
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    AnimatedVisibility(
-                        visible = pickEmoji,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
-                    ) {
-                        GlassHabitIconPicker(
-                            selectedValue = emoji,
-                            onSelect = {
-                                emoji = it
-                                pickEmoji = false
-                            }
-                        )
-                    }
+                        AnimatedVisibility(
+                            visible = pickEmoji,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            GlassHabitIconPicker(
+                                selectedValue = emoji,
+                                onSelect = {
+                                    emoji = it
+                                    pickEmoji = false
+                                }
+                            )
+                        }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text("Repeat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ScheduleCardHeader(
+                                    icon = Icons.Default.Repeat,
+                                    title = "Repeat",
+                                    subtitle = formatRepeatSummary(mask),
+                                    subtitleHighlighted = mask != 0,
+                                    subtitleColor = if (mask == 0) Color(0xFFFFB2B8) else null
+                                ) {
                                     CompactGlassActionPill(label = "Daily", selected = mask == 127) { mask = 127 }
                                     CompactGlassActionPill(label = "Weekdays", selected = mask == 31) { mask = 31 }
                                 }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                creatorDayInitials.forEachIndexed { i, day ->
-                                    val selected = mask and (1 shl i) != 0
-                                    LiquidGlassPill(
-                                        selected = selected,
-                                        onClick = { mask = mask xor (1 shl i) },
-                                        contentPadding = PaddingValues(0.dp),
-                                        modifier = Modifier.weight(1f).height(38.dp)
-                                    ) {
-                                        Text(day, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = palette.pureWhite)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    creatorDayInitials.forEachIndexed { i, day ->
+                                        val selected = mask and (1 shl i) != 0
+                                        LiquidGlassPill(
+                                            selected = selected,
+                                            onClick = { mask = mask xor (1 shl i) },
+                                            contentPadding = PaddingValues(0.dp),
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Text(
+                                                text = day,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) palette.pureWhite else palette.textSecondary
+                                            )
+                                        }
                                     }
                                 }
                             }
-                            Text(
-                                when (mask) { 0 -> "Select at least one day"; 127 -> "Every day"; 31 -> "Monday – Friday"; else -> "Selected days" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (mask == 0) Color(0xFFFFD6DA) else palette.textSecondary
-                            )
                         }
-                    }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
-                        val todayDate = LocalDate.now()
-                        val tomorrowDate = todayDate.plusDays(1)
-                        val customStart = startDate != todayDate && startDate != tomorrowDate
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ScheduleCardHeader(
-                                icon = Icons.Default.Event,
-                                title = "Start date",
-                                subtitle = startDate.format(creatorDateFormatter),
-                                subtitleHighlighted = true
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                            val todayDate = LocalDate.now()
+                            val tomorrowDate = todayDate.plusDays(1)
+                            val customStart = startDate != todayDate && startDate != tomorrowDate
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                LiquidGlassPill(
-                                    selected = startDate == todayDate,
-                                    onClick = { startDate = todayDate },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f)
+                                ScheduleCardHeader(
+                                    icon = Icons.Default.Event,
+                                    title = "Start date",
+                                    subtitle = startDate.format(creatorDateFormatter),
+                                    subtitleHighlighted = true
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
-                                }
-                                LiquidGlassPill(
-                                    selected = startDate == tomorrowDate,
-                                    onClick = { startDate = tomorrowDate },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
-                                }
-                                LiquidGlassPill(
-                                    selected = customStart,
-                                    onClick = { pickDate = true },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Pick date", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                    LiquidGlassPill(
+                                        selected = startDate == todayDate,
+                                        onClick = { startDate = todayDate },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(1f).height(38.dp)
+                                    ) {
+                                        Text(
+                                            text = "Today",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                            fontWeight = if (startDate == todayDate) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = palette.pureWhite,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    LiquidGlassPill(
+                                        selected = startDate == tomorrowDate,
+                                        onClick = { startDate = tomorrowDate },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(1f).height(38.dp)
+                                    ) {
+                                        Text(
+                                            text = "Tomorrow",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                            fontWeight = if (startDate == tomorrowDate) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = palette.pureWhite,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    LiquidGlassPill(
+                                        selected = customStart,
+                                        onClick = { pickDate = true },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(1f).height(38.dp)
+                                    ) {
+                                        Text(
+                                            text = if (customStart) startDate.format(creatorDateShortFormatter) else "Pick date",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                            fontWeight = if (customStart) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = palette.pureWhite,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
-                        Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.padding(horizontal = 16.dp)) {
+                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                            val isCustomTime = minutes != null && habitReminderPresets.none { it.first == minutes }
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
                                 ScheduleCardHeader(
                                     icon = Icons.Default.Notifications,
                                     title = "Reminder",
-                                    subtitle = minutes?.coerceIn(0, 1439)?.let { LocalTime.of(it / 60, it % 60).format(creatorTimeFormatter) } ?: "No reminder",
+                                    subtitle = minutes?.coerceIn(0, 1439)?.let { LocalTime.of(it / 60, it % 60).format(creatorTimeFormatter) } ?: "Off",
                                     subtitleHighlighted = minutes != null
                                 ) {
                                     CompactGlassActionPill(
-                                        label = if (minutes != null) "Change" else "Pick time",
-                                        selected = minutes != null && habitReminderPresets.none { it.first == minutes }
+                                        label = if (isCustomTime) "Custom" else "Pick time",
+                                        selected = isCustomTime
                                     ) {
                                         pickTime = true
                                     }
@@ -1156,75 +1392,70 @@ fun HabitCreatorScreen(
                                         CompactGlassActionPill(label = "Clear") { minutes = null }
                                     }
                                 }
-                            }
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(habitReminderPresets, key = { it.first }) { (mins, label) ->
-                                    LiquidGlassPill(
-                                        selected = minutes == mins,
-                                        onClick = { minutes = if (minutes == mins) null else mins }
-                                    ) {
-                                        Text(label, style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    habitReminderPresets.forEach { (mins, label) ->
+                                        val selected = minutes == mins
+                                        LiquidGlassPill(
+                                            selected = selected,
+                                            onClick = { minutes = if (selected) null else mins },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                            modifier = Modifier.weight(1f).height(38.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = palette.pureWhite,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
-                        OutlinedTextField(
+                        ScheduleInlineFieldCard(
+                            icon = Icons.AutoMirrored.Filled.Article,
                             value = note,
                             onValueChange = { note = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            label = { Text("Extra note (optional)") },
-                            placeholder = { Text("Any helpful cue or detail") },
-                            minLines = 1,
-                            maxLines = 4,
-                            shape = RoundedCornerShape(24.dp),
-                            colors = creatorFieldColors(borderless = true)
+                            placeholder = "Extra note (optional)",
+                            singleLine = false,
+                            maxLines = 4
                         )
-                    }
 
-                    BlackActionPill(
-                        onClick = {
-                            if (!submitted) {
-                                submitted = true
-                                focusManager.clearFocus()
-                                keyboard?.hide()
-                                onSave(
-                                    (existing ?: Habit(name = "")).copy(
-                                        name = name.capitalizeFirst(),
-                                        cue = cue.trim(),
-                                        identity = identity.trim(),
-                                        note = note.trim(),
-                                        emoji = emoji.trim().ifBlank { "🌱" },
-                                        daysMask = mask,
-                                        reminderMinutes = minutes,
-                                        createdEpochDay = startDate.toEpochDay()
+                        Spacer(Modifier.height(2.dp))
+                        CreatorPrimaryCta(
+                            label = if (existing == null) "Create habit" else "Save changes",
+                            enabled = name.isNotBlank() && mask != 0 && !submitted,
+                            onClick = {
+                                if (!submitted) {
+                                    submitted = true
+                                    focusManager.clearFocus()
+                                    keyboard?.hide()
+                                    onSave(
+                                        (existing ?: Habit(name = "")).copy(
+                                            name = name.capitalizeFirst(),
+                                            cue = cue.trim(),
+                                            identity = identity.trim(),
+                                            note = note.trim(),
+                                            emoji = emoji.trim().ifBlank { "🌱" },
+                                            daysMask = mask,
+                                            reminderMinutes = minutes,
+                                            createdEpochDay = startDate.toEpochDay()
+                                        )
                                     )
-                                )
+                                }
                             }
-                        },
-                        enabled = name.isNotBlank() && mask != 0 && !submitted,
-                        modifier = Modifier.fillMaxWidth().height(54.dp)
-                    ) {
-                        Text(
-                            if (existing == null) "Create habit" else "Save changes",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
                         )
-                    }
 
-                    if (existing != null) {
-                        TextButton(onClick = { onDelete(existing) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                            Text("Delete habit", color = Color(0xFFFFD6DA), fontWeight = FontWeight.SemiBold)
+                        if (existing != null) {
+                            TextButton(onClick = { onDelete(existing) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                                Text("Delete habit", color = Color(0xFFFFB2B8), fontWeight = FontWeight.SemiBold)
+                            }
                         }
-                    }
                     }
                 }
             }
@@ -1431,7 +1662,7 @@ fun TaskCreatorScreen(
                     center = Offset(size.width * 0.25f, size.height * 0.08f),
                     radius = (size.width * 0.90f).coerceAtLeast(1f)
                 )
-                onDrawBehind { drawCircle(brush = glowBrush) }
+                onDrawBehind { drawRect(brush = glowBrush) }
             }
     ) {
         Column(
@@ -1443,11 +1674,15 @@ fun TaskCreatorScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     if (step > 0) {
                         LiquidGlassIconCircle(
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -1465,9 +1700,18 @@ fun TaskCreatorScreen(
                         }
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (step == 0 && title.isNotBlank()) {
                         CompactGlassActionPill(label = "Schedule") { step = 1 }
+                    }
+                    if (step == 0) {
+                        LiquidGlassIconCircle(
+                            icon = Icons.Default.QuestionMark,
+                            contentDescription = "Task tip",
+                            size = 36.dp,
+                            iconSize = 16.dp,
+                            onClick = { showHelp = true }
+                        )
                     }
                     LiquidGlassIconCircle(
                         icon = Icons.Default.KeyboardArrowDown,
@@ -1495,53 +1739,40 @@ fun TaskCreatorScreen(
                         val segments = listOf(
                             BlankSegment("I need to ", title, "do something…", palette.accentAmber, 0)
                         )
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            Column(
-                                Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 22.dp)
-                                    .padding(bottom = 84.dp),
-                                verticalArrangement = Arrangement.spacedBy(18.dp)
-                            ) {
-                                UnderlinedSentence(
-                                    segments = segments,
-                                    activeStep = 0,
-                                    onStepClick = {
-                                        runCatching { inputFocusRequester.requestFocus() }
-                                        keyboard?.show()
-                                    }
-                                )
-                                Text(
-                                    "What's one clear next action you want to get done?",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textPrimary
-                                )
-                                HorizontalDivider(color = Color.White.copy(alpha = 0.20f))
-                                Text(
-                                    "Or swipe & tap an idea",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = palette.textSecondary
-                                )
-                                CreatorArcList(
-                                    items = taskCreatorHints,
-                                    selectedLabel = title,
-                                    onSelect = { hint ->
-                                        title = if (title.trim().equals(hint.label, ignoreCase = true)) "" else hint.label
-                                    }
-                                )
-                            }
-
-                            LiquidGlassIconCircle(
-                                icon = Icons.Default.QuestionMark,
-                                contentDescription = "Task tip",
-                                size = 40.dp,
-                                iconSize = 18.dp,
-                                onClick = { showHelp = true },
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 18.dp, bottom = 14.dp)
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp)
+                                .padding(top = 2.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            UnderlinedSentence(
+                                segments = segments,
+                                activeStep = 0,
+                                fontSize = 24.sp,
+                                lineHeight = 34.sp,
+                                onStepClick = {
+                                    runCatching { inputFocusRequester.requestFocus() }
+                                    keyboard?.show()
+                                }
+                            )
+                            Text(
+                                "What's one clear next action to get done?",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = palette.textSecondary
+                            )
+                            CreatorIdeasDivider()
+                            CreatorArcList(
+                                items = taskCreatorHints,
+                                selectedLabel = title,
+                                onSelect = { hint ->
+                                    title = if (title.trim().equals(hint.label, ignoreCase = true)) "" else hint.label
+                                }
                             )
                         }
 
@@ -1562,35 +1793,20 @@ fun TaskCreatorScreen(
                             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 18.dp)
-                            .padding(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(top = 2.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Inline editable task title card — no need to go back just to tweak wording
-                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
-                            OutlinedTextField(
-                                value = title,
-                                onValueChange = { title = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                label = { Text("Task") },
-                                placeholder = { Text("What needs to get done?") },
-                                singleLine = true,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        tint = palette.accentAmber,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                shape = RoundedCornerShape(22.dp),
-                                colors = creatorFieldColors(borderless = true)
-                            )
-                        }
+                        ScheduleInlineFieldCard(
+                            icon = Icons.Default.Edit,
+                            value = title,
+                            onValueChange = { title = it },
+                            placeholder = "What needs to get done?",
+                            label = "Task",
+                            singleLine = true
+                        )
 
                         // Simplified Due Date & Time card — all quick options visible at once, zero horizontal scrolling
-                        LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
+                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
                             val dueDate = due?.let { zoned(it).toLocalDate() }
                             val dueTime = due?.let { zoned(it).toLocalTime() }
                             val todayDate = LocalDate.now()
@@ -1605,7 +1821,7 @@ fun TaskCreatorScreen(
                             val isCustomDueTime = dueTime != null && !isPresetDueTime
 
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 ScheduleCardHeader(
@@ -1624,36 +1840,55 @@ fun TaskCreatorScreen(
                                     LiquidGlassPill(
                                         selected = dueDate == todayDate,
                                         onClick = { due = withDate(due, todayDate, 18, ensureFutureIfToday = true) },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
-                                        modifier = Modifier.weight(1f)
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(0.95f).height(38.dp)
                                     ) {
-                                        Text("Today", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite, maxLines = 1)
+                                        Text(
+                                            text = "Today",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                            fontWeight = if (dueDate == todayDate) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = palette.pureWhite,
+                                            maxLines = 1
+                                        )
                                     }
                                     LiquidGlassPill(
                                         selected = dueDate == tomorrowDate,
                                         onClick = { due = withDate(due, tomorrowDate, 9) },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
-                                        modifier = Modifier.weight(1f)
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(1.22f).height(38.dp)
                                     ) {
-                                        Text("Tomorrow", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite, maxLines = 1)
+                                        Text(
+                                            text = "Tomorrow",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                            fontWeight = if (dueDate == tomorrowDate) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = palette.pureWhite,
+                                            maxLines = 1
+                                        )
                                     }
                                     LiquidGlassPill(
                                         selected = dueDate == nextWeekDate,
                                         onClick = { due = withDate(due, nextWeekDate, 9) },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
-                                        modifier = Modifier.weight(1f)
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(1.03f).height(38.dp)
                                     ) {
-                                        Text("+1 week", style = MaterialTheme.typography.labelMedium, color = palette.pureWhite, maxLines = 1)
+                                        Text(
+                                            text = "+1 week",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                            fontWeight = if (dueDate == nextWeekDate) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = palette.pureWhite,
+                                            maxLines = 1
+                                        )
                                     }
                                     LiquidGlassPill(
                                         selected = isCustomDueDate,
                                         onClick = { pickDueDate = true },
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 9.dp),
-                                        modifier = Modifier.weight(1f)
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(0.85f).height(38.dp)
                                     ) {
                                         Text(
                                             text = if (isCustomDueDate) dueDate.format(creatorDateShortFormatter) else "Pick",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                            fontWeight = if (isCustomDueDate) FontWeight.SemiBold else FontWeight.Medium,
                                             color = palette.pureWhite,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -1666,7 +1901,7 @@ fun TaskCreatorScreen(
                                     enter = expandVertically() + fadeIn(),
                                     exit = shrinkVertically() + fadeOut()
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -1678,23 +1913,30 @@ fun TaskCreatorScreen(
                                                 LiquidGlassPill(
                                                     selected = selected,
                                                     onClick = { due = withTime(due, hour, 0) },
-                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                                                    modifier = Modifier.weight(1f)
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                                    modifier = Modifier.weight(1f).height(38.dp)
                                                 ) {
-                                                    Text(label, style = MaterialTheme.typography.labelMedium, color = palette.pureWhite, maxLines = 1)
+                                                    Text(
+                                                        text = label,
+                                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                        color = palette.pureWhite,
+                                                        maxLines = 1
+                                                    )
                                                 }
                                             }
                                             LiquidGlassPill(
                                                 selected = isCustomDueTime,
                                                 onClick = { pickDueTime = true },
-                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                                                modifier = Modifier.weight(1.25f)
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                                modifier = Modifier.weight(1.25f).height(38.dp)
                                             ) {
                                                 Icon(Icons.Default.Schedule, null, tint = palette.pureWhite, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
                                                 Text(
                                                     text = if (isCustomDueTime) dueTime.format(creatorTimeFormatter) else "Time",
-                                                    style = MaterialTheme.typography.labelMedium,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                    fontWeight = if (isCustomDueTime) FontWeight.SemiBold else FontWeight.Medium,
                                                     color = palette.pureWhite,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -1707,10 +1949,10 @@ fun TaskCreatorScreen(
                         }
 
                         // Simplified Reminder card — clean toggle that expands only when enabled
-                        LiquidGlassCard(shape = RoundedCornerShape(28.dp), smoked = true) {
+                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
                             val reminderEnabled = reminder != null
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 ScheduleCardHeader(
@@ -1754,7 +1996,7 @@ fun TaskCreatorScreen(
                                         else listOf(
                                             "In 30m" to (now + 1_800_000L),
                                             "In 2h" to (now + 7_200_000L),
-                                            "Tomorrow 9 AM" to tomorrowAt(9)
+                                            "Tmrw 9 AM" to tomorrowAt(9)
                                         )
                                     }
                                     val remZoned = reminder?.let { zoned(it) }
@@ -1765,18 +2007,20 @@ fun TaskCreatorScreen(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             remPresets.forEach { (label, target) ->
+                                                val selected = reminder == target
                                                 LiquidGlassPill(
-                                                    selected = reminder == target,
+                                                    selected = selected,
                                                     onClick = {
                                                         reminder = target
                                                         now = System.currentTimeMillis()
                                                     },
-                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                                                    modifier = Modifier.weight(1f)
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                                    modifier = Modifier.weight(1f).height(38.dp)
                                                 ) {
                                                     Text(
                                                         text = label,
-                                                        style = MaterialTheme.typography.labelMedium,
+                                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                         color = palette.pureWhite,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
@@ -1791,14 +2035,15 @@ fun TaskCreatorScreen(
                                             LiquidGlassPill(
                                                 selected = false,
                                                 onClick = { pickRemDate = true },
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
-                                                modifier = Modifier.weight(1f)
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                                modifier = Modifier.weight(1f).height(38.dp)
                                             ) {
                                                 Icon(Icons.Default.Event, null, tint = palette.pureWhite, modifier = Modifier.size(15.dp))
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
                                                     text = remZoned?.toLocalDate()?.format(creatorDateShortFormatter) ?: "Pick date",
-                                                    style = MaterialTheme.typography.labelMedium,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                    fontWeight = FontWeight.Medium,
                                                     color = palette.pureWhite,
                                                     maxLines = 1
                                                 )
@@ -1806,14 +2051,15 @@ fun TaskCreatorScreen(
                                             LiquidGlassPill(
                                                 selected = false,
                                                 onClick = { pickRemTime = true },
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
-                                                modifier = Modifier.weight(1f)
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                                modifier = Modifier.weight(1f).height(38.dp)
                                             ) {
                                                 Icon(Icons.Default.Schedule, null, tint = palette.pureWhite, modifier = Modifier.size(15.dp))
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
                                                     text = remZoned?.toLocalTime()?.format(creatorTimeFormatter) ?: "Pick time",
-                                                    style = MaterialTheme.typography.labelMedium,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                    fontWeight = FontWeight.Medium,
                                                     color = palette.pureWhite,
                                                     maxLines = 1
                                                 )
@@ -1837,21 +2083,16 @@ fun TaskCreatorScreen(
                             }
                         }
 
-                        BlackActionPill(
-                            onClick = { submitTask() },
+                        Spacer(Modifier.height(2.dp))
+                        CreatorPrimaryCta(
+                            label = if (existing == null) "Add task" else "Save changes",
                             enabled = title.isNotBlank() && !submitted && !hasInvalidPastReminder,
-                            modifier = Modifier.fillMaxWidth().height(54.dp)
-                        ) {
-                            Text(
-                                if (existing == null) "Add task" else "Save changes",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            onClick = { submitTask() }
+                        )
 
                         if (existing != null && onDelete != null) {
                             TextButton(onClick = { onDelete(existing) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                                Text("Delete task", color = Color(0xFFFFD6DA), fontWeight = FontWeight.SemiBold)
+                                Text("Delete task", color = Color(0xFFFFB2B8), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
