@@ -696,7 +696,7 @@ private fun PrincipleDetailContent(
     PaperHeadline(item.title)
 
     PaperParagraph(item.summary)
-    PaperLeadParagraph("Why it works:", item.whyItWorks)
+    PaperLeadParagraph("How it works:", item.whyItWorks)
     PaperLeadParagraph("Example:", item.example)
 
     PaperSectionBox("Steps", accentInk = accentInk) {
@@ -873,7 +873,7 @@ private fun ReminderDetailContent(
         }
     }
 
-    PaperLeadParagraph("Why it helps:", item.explanation)
+    PaperLeadParagraph("How it helps:", item.explanation)
     PaperLeadParagraph("Try now:", item.practicalAction)
 
     PaperImplementActions(
@@ -910,9 +910,9 @@ private fun ChallengeDetailContent(
     PaperHeadline(item.title)
 
     PaperLeadParagraph("Goal:", item.objective)
-    PaperLeadParagraph("How:", item.instructions)
+    PaperLeadParagraph("What to do:", item.instructions)
     PaperLeadParagraph("Done when:", item.completionCondition)
-    PaperLeadParagraph("Why it works:", item.principle)
+    PaperLeadParagraph("How it works:", item.principle)
 
     MindsetTimerWidget(
         initialSeconds = if (item.hasTwoMinTimer) 120 else (item.estimatedMinutes.coerceIn(2, 45) * 60),

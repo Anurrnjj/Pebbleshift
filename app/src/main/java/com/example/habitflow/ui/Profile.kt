@@ -28,8 +28,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -44,8 +46,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -81,7 +88,13 @@ import java.util.Locale
 private const val MAX_BACKUP_BYTES = 10 * 1024 * 1024 // 10 MB
 private val profileSheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
 private val themeModeOptions = listOf("system" to "System", "dark" to "Dark", "light" to "Light")
-private val avatarChoices = listOf("", "🌱", "🦊", "🦉", "🐼", "🚀", "🌟", "🎯", "🧘", "🌊", "🔥")
+private val avatarChoices = listOf("", "🌱", "🦊", "🦉", "🐼", "🚀", "🌟", "🎯", "🧘", "🌊", "🔥", "⚡")
+private val profileMottoSuggestions = listOf(
+    "1% better every day",
+    "Never miss twice",
+    "Small votes, big change",
+    "Show up, even for 2 mins"
+)
 
 internal fun profileInitials(name: String): String =
     name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
@@ -241,21 +254,109 @@ private fun SettingsRow(
 }
 
 @Composable
-private fun glassOutlinedFieldColors(): TextFieldColors {
+private fun ProfileGlassInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    icon: ImageVector,
+    maxLength: Int
+) {
     val palette = PebbleTheme.palette
-    return OutlinedTextFieldDefaults.colors(
-        focusedTextColor = palette.pureWhite,
-        unfocusedTextColor = palette.pureWhite,
-        focusedContainerColor = Color.White.copy(alpha = 0.06f),
-        unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
-        focusedBorderColor = palette.accentOrange,
-        unfocusedBorderColor = Color.White.copy(alpha = 0.28f),
-        focusedLabelColor = palette.accentAmber,
-        unfocusedLabelColor = palette.textSecondary,
-        focusedPlaceholderColor = palette.textMuted,
-        unfocusedPlaceholderColor = palette.textMuted,
-        cursorColor = palette.accentOrange
-    )
+    val focusRequester = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    letterSpacing = 0.8.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = if (focused) palette.accentAmber else palette.textMuted
+            )
+            if (focused || value.length >= maxLength - 10) {
+                Text(
+                    text = "${value.length}/$maxLength",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                    color = palette.textMuted
+                )
+            }
+        }
+        Surface(
+            onClick = { runCatching { focusRequester.requestFocus() } },
+            shape = RoundedCornerShape(16.dp),
+            color = Color.White.copy(alpha = if (focused) 0.11f else 0.06f),
+            border = BorderStroke(
+                width = if (focused) 1.2.dp else 1.dp,
+                brush = if (focused) palette.accentRimBorder else palette.glassSubtleBorder
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (focused) palette.accentAmber else palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = { onValueChange(it.take(maxLength)) },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.Medium,
+                            color = palette.pureWhite
+                        ),
+                        cursorBrush = SolidColor(palette.accentOrange),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { focused = it.isFocused }
+                    )
+                }
+                if (value.isNotEmpty()) {
+                    Surface(
+                        onClick = { onValueChange("") },
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.12f),
+                        modifier = Modifier.size(22.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear $label",
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun hasNotificationPermission(context: Context): Boolean =
@@ -517,89 +618,220 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
                     ) {
-                        SettingsGroupCard {
+                        LiquidGlassCard(
+                            shape = RoundedCornerShape(24.dp),
+                            smoked = true,
+                            borderBrush = palette.accentRimBorder
+                        ) {
                             Column(
-                                modifier = Modifier.padding(vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
+                                // Header with live avatar preview & Done pill
                                 Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Text(
-                                        text = "Edit profile",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textPrimary
+                                    ProfileAvatar(
+                                        name = name,
+                                        avatar = avatar,
+                                        size = 48.dp,
+                                        glassStyle = false
                                     )
-                                    TextButton(
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "Edit profile",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = "Saved automatically",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.textMuted
+                                        )
+                                    }
+                                    Surface(
                                         onClick = { editingProfile = false },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        shape = RoundedCornerShape(50),
+                                        color = palette.obsidian,
+                                        border = BorderStroke(1.dp, palette.accentRimBorder)
                                     ) {
-                                        Text("Done", color = palette.accentAmber)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = palette.accentAmber,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "Done",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.pureWhite
+                                            )
+                                        }
                                     }
                                 }
-                                LazyRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+
+                                // 2-row balanced 6x2 avatar grid (zero horizontal scrolling)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    items(avatarChoices, key = { it.ifEmpty { "initials" } }) { choice ->
-                                        val selected = avatar == choice
-                                        Surface(
-                                            onClick = { avatar = choice; prefs.edit().putString("avatar", choice).apply() },
-                                            shape = CircleShape,
-                                            color = if (selected) palette.obsidian else Color.White.copy(alpha = 0.12f),
-                                            border = BorderStroke(
-                                                if (selected) 2.dp else 1.dp,
-                                                if (selected) palette.accentRimBorder else palette.glassSubtleBorder
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "AVATAR",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.5.sp,
+                                                letterSpacing = 0.8.sp,
+                                                fontWeight = FontWeight.SemiBold
                                             ),
-                                            modifier = Modifier.size(42.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                if (choice.isBlank()) {
-                                                    val init = remember(name) { profileInitials(name) }
-                                                    if (init.isNotEmpty()) {
-                                                        Text(init, fontWeight = FontWeight.Bold, color = palette.pureWhite, maxLines = 1)
-                                                    } else {
-                                                        Icon(Icons.Default.Person, "Default icon", tint = palette.pureWhite, modifier = Modifier.size(19.dp))
+                                            color = palette.textMuted
+                                        )
+                                        Text(
+                                            text = if (avatar.isBlank()) "Initials" else "Custom badge",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                            color = palette.accentAmber
+                                        )
+                                    }
+                                    val avatarRows = remember { avatarChoices.chunked(6) }
+                                    val initials = remember(name) { profileInitials(name) }
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        avatarRows.forEach { rowChoices ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                rowChoices.forEach { choice ->
+                                                    val selected = avatar == choice
+                                                    val tileBg by animateColorAsState(
+                                                        targetValue = if (selected) palette.obsidian else Color.White.copy(alpha = 0.08f),
+                                                        animationSpec = tween(160),
+                                                        label = "avatar choice bg"
+                                                    )
+                                                    Surface(
+                                                        onClick = {
+                                                            avatar = choice
+                                                            prefs.edit().putString("avatar", choice).apply()
+                                                        },
+                                                        shape = CircleShape,
+                                                        color = tileBg,
+                                                        border = BorderStroke(
+                                                            width = if (selected) 1.8.dp else 1.dp,
+                                                            brush = if (selected) palette.accentRimBorder else palette.glassSubtleBorder
+                                                        ),
+                                                        modifier = Modifier.size(44.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            if (choice.isBlank()) {
+                                                                if (initials.isNotEmpty()) {
+                                                                    Text(
+                                                                        text = initials,
+                                                                        style = MaterialTheme.typography.labelLarge,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = if (selected) palette.accentAmber else palette.pureWhite,
+                                                                        maxLines = 1
+                                                                    )
+                                                                } else {
+                                                                    Icon(
+                                                                        imageVector = Icons.Default.Person,
+                                                                        contentDescription = "Initials avatar",
+                                                                        tint = if (selected) palette.accentAmber else palette.pureWhite,
+                                                                        modifier = Modifier.size(19.dp)
+                                                                    )
+                                                                }
+                                                            } else {
+                                                                Text(choice, fontSize = 20.sp)
+                                                            }
+                                                        }
                                                     }
-                                                } else {
-                                                    Text(choice, fontSize = 19.sp)
                                                 }
                                             }
                                         }
                                     }
                                 }
-                                OutlinedTextField(
-                                    value = name,
-                                    onValueChange = {
-                                        val capped = it.take(50)
-                                        name = capped
-                                        prefs.edit().putString("name", capped).apply()
-                                    },
-                                    label = { Text("Display name") },
-                                    placeholder = { Text("Your name") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = glassOutlinedFieldColors(),
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                                )
-                                OutlinedTextField(
-                                    value = bio,
-                                    onValueChange = {
-                                        val capped = it.take(100)
-                                        bio = capped
-                                        prefs.edit().putString("bio", capped).apply()
-                                    },
-                                    label = { Text("Personal motto (optional)") },
-                                    placeholder = { Text("e.g. Steady steps every day") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = glassOutlinedFieldColors(),
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                                )
+
+                                SettingsDivider()
+
+                                // Frosted glass inline fields
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    ProfileGlassInputField(
+                                        label = "Display name",
+                                        value = name,
+                                        onValueChange = {
+                                            name = it
+                                            prefs.edit().putString("name", it).apply()
+                                        },
+                                        placeholder = "Your name",
+                                        icon = Icons.Default.Person,
+                                        maxLength = 50
+                                    )
+                                    ProfileGlassInputField(
+                                        label = "Identity motto",
+                                        value = bio,
+                                        onValueChange = {
+                                            bio = it
+                                            prefs.edit().putString("bio", it).apply()
+                                        },
+                                        placeholder = "e.g. 1% better every day",
+                                        icon = Icons.Default.AutoAwesome,
+                                        maxLength = 100
+                                    )
+                                }
+
+                                // Quick motto inspiration chips
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(profileMottoSuggestions, key = { it }) { suggestion ->
+                                        val active = bio.trim().equals(suggestion, ignoreCase = true)
+                                        Surface(
+                                            onClick = {
+                                                val next = if (active) "" else suggestion
+                                                bio = next
+                                                prefs.edit().putString("bio", next).apply()
+                                            },
+                                            shape = RoundedCornerShape(50),
+                                            color = if (active) palette.obsidian else Color.White.copy(alpha = 0.08f),
+                                            border = BorderStroke(
+                                                width = 1.dp,
+                                                brush = if (active) palette.accentRimBorder else palette.glassSubtleBorder
+                                            )
+                                        ) {
+                                            Text(
+                                                text = suggestion,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (active) palette.accentAmber else palette.textSecondary,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

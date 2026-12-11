@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -703,6 +704,81 @@ private fun CreatorBottomInputBar(
     }
 }
 
+private val CreatorGlassTopSheenBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.09f), Color.Transparent)
+)
+
+/**
+ * Matches the liquid-glass card recipe used on the Habits & To-Do tabs:
+ * smoked translucent glass + soft top sheen + subtle frosted rim border.
+ */
+@Composable
+private fun CreatorGlassCard(
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val palette = PebbleTheme.palette
+    val cardShape = RoundedCornerShape(24.dp)
+    Surface(
+        shape = cardShape,
+        color = Color.Transparent,
+        contentColor = palette.textPrimary,
+        border = BorderStroke(
+            width = if (highlighted) 1.2.dp else 1.dp,
+            brush = if (highlighted) palette.accentRimBorder else palette.glassSubtleBorder
+        ),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(palette.glassSmokedFill, cardShape)
+                .background(CreatorGlassTopSheenBrush, cardShape),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun CreatorGlassPill(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    val palette = PebbleTheme.palette
+    val pillShape = RoundedCornerShape(50)
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) palette.obsidian else Color.Transparent,
+        animationSpec = tween(160),
+        label = "creator glass pill bg"
+    )
+    Surface(
+        onClick = onClick,
+        shape = pillShape,
+        color = bgColor,
+        contentColor = palette.pureWhite,
+        border = BorderStroke(
+            width = 1.dp,
+            brush = if (selected) palette.accentRimBorder else palette.glassSubtleBorder
+        ),
+        shadowElevation = if (selected) 3.dp else 0.dp,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .then(if (selected) Modifier else Modifier.background(palette.glassFill, pillShape))
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            content = content
+        )
+    }
+}
+
 @Composable
 private fun CompactGlassActionPill(
     label: String,
@@ -710,16 +786,16 @@ private fun CompactGlassActionPill(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
-    LiquidGlassPill(
+    CreatorGlassPill(
         selected = selected,
         onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(
-            label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = palette.pureWhite,
+            color = if (selected) palette.pureWhite else palette.textSecondary,
             maxLines = 1
         )
     }
@@ -731,19 +807,25 @@ private fun ScheduleIconBadge(
     modifier: Modifier = Modifier
 ) {
     val palette = PebbleTheme.palette
-    Box(
-        modifier = modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(Color.White.copy(alpha = 0.08f)),
-        contentAlignment = Alignment.Center
+    Surface(
+        shape = CircleShape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, palette.glassSubtleBorder),
+        modifier = modifier.size(38.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = palette.accentAmber,
-            modifier = Modifier.size(18.dp)
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.glassFill, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = palette.accentAmber,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
@@ -763,20 +845,17 @@ private fun ScheduleCardHeader(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ScheduleIconBadge(icon = icon)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 15.sp,
-                    letterSpacing = (-0.1).sp
-                ),
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = palette.textPrimary,
                 maxLines = 1
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (subtitleHighlighted) FontWeight.Medium else FontWeight.Normal,
                 color = subtitleColor ?: if (subtitleHighlighted) palette.accentAmber else palette.textMuted,
                 maxLines = 1,
@@ -803,7 +882,8 @@ private fun ScheduleInlineFieldCard(
 ) {
     val palette = PebbleTheme.palette
     val focusRequester = remember { FocusRequester() }
-    LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+    var focused by remember { mutableStateOf(false) }
+    CreatorGlassCard(highlighted = focused) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -820,16 +900,16 @@ private fun ScheduleInlineFieldCard(
                 if (label != null) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        fontWeight = FontWeight.Medium,
-                        color = palette.textMuted
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (focused) palette.accentAmber else palette.textMuted
                     )
                 }
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
                         Text(
                             text = placeholder,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            style = MaterialTheme.typography.bodyLarge,
                             color = palette.textMuted
                         )
                     }
@@ -838,8 +918,7 @@ private fun ScheduleInlineFieldCard(
                         onValueChange = onValueChange,
                         singleLine = singleLine,
                         maxLines = maxLines,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 14.5.sp,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.Medium,
                             color = palette.pureWhite
                         ),
@@ -847,6 +926,7 @@ private fun ScheduleInlineFieldCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
+                            .onFocusChanged { focused = it.isFocused }
                     )
                 }
             }
@@ -861,23 +941,35 @@ private fun CreatorPrimaryCta(
     onClick: () -> Unit
 ) {
     val palette = PebbleTheme.palette
+    val ctaShape = RoundedCornerShape(50)
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(50),
-        color = if (enabled) palette.pureWhite else Color.White.copy(alpha = 0.14f),
-        contentColor = if (enabled) palette.obsidian else palette.pureWhite.copy(alpha = 0.45f),
+        shape = ctaShape,
+        color = if (enabled) palette.obsidian else Color.Transparent,
+        contentColor = if (enabled) palette.pureWhite else palette.pureWhite.copy(alpha = 0.45f),
+        border = BorderStroke(
+            width = if (enabled) 1.2.dp else 1.dp,
+            brush = if (enabled) palette.accentRimBorder else palette.glassSubtleBorder
+        ),
+        shadowElevation = if (enabled) 6.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(54.dp)
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (enabled) Modifier.background(CreatorGlassTopSheenBrush, ctaShape)
+                    else Modifier.background(palette.glassFill, ctaShape)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -1191,7 +1283,7 @@ fun HabitCreatorScreen(
                             .padding(top = 2.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        CreatorGlassCard {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1214,7 +1306,7 @@ fun HabitCreatorScreen(
                                     )
                                     Text(
                                         text = if (pickEmoji) "Close" else "Icon",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Medium,
                                         color = palette.accentAmber
                                     )
@@ -1235,16 +1327,13 @@ fun HabitCreatorScreen(
                                     }
                                     Text(
                                         text = summary,
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontSize = 15.sp,
-                                            lineHeight = 21.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
                                         color = palette.textPrimary
                                     )
                                     Text(
                                         text = "Tap to edit sentence",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = palette.textMuted
                                     )
                                 }
@@ -1265,9 +1354,9 @@ fun HabitCreatorScreen(
                             )
                         }
 
-                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        CreatorGlassCard {
                             Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 ScheduleCardHeader(
@@ -1287,7 +1376,7 @@ fun HabitCreatorScreen(
                                 ) {
                                     creatorDayInitials.forEachIndexed { i, day ->
                                         val selected = mask and (1 shl i) != 0
-                                        LiquidGlassPill(
+                                        CreatorGlassPill(
                                             selected = selected,
                                             onClick = { mask = mask xor (1 shl i) },
                                             contentPadding = PaddingValues(0.dp),
@@ -1295,7 +1384,7 @@ fun HabitCreatorScreen(
                                         ) {
                                             Text(
                                                 text = day,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                 color = if (selected) palette.pureWhite else palette.textSecondary
                                             )
@@ -1305,12 +1394,12 @@ fun HabitCreatorScreen(
                             }
                         }
 
-                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        CreatorGlassCard {
                             val todayDate = LocalDate.now()
                             val tomorrowDate = todayDate.plusDays(1)
                             val customStart = startDate != todayDate && startDate != tomorrowDate
                             Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 ScheduleCardHeader(
@@ -1323,7 +1412,7 @@ fun HabitCreatorScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    LiquidGlassPill(
+                                    CreatorGlassPill(
                                         selected = startDate == todayDate,
                                         onClick = { startDate = todayDate },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -1331,13 +1420,13 @@ fun HabitCreatorScreen(
                                     ) {
                                         Text(
                                             text = "Today",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                            fontWeight = if (startDate == todayDate) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = palette.pureWhite,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (startDate == todayDate) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (startDate == todayDate) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1
                                         )
                                     }
-                                    LiquidGlassPill(
+                                    CreatorGlassPill(
                                         selected = startDate == tomorrowDate,
                                         onClick = { startDate = tomorrowDate },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -1345,13 +1434,13 @@ fun HabitCreatorScreen(
                                     ) {
                                         Text(
                                             text = "Tomorrow",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                            fontWeight = if (startDate == tomorrowDate) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = palette.pureWhite,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (startDate == tomorrowDate) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (startDate == tomorrowDate) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1
                                         )
                                     }
-                                    LiquidGlassPill(
+                                    CreatorGlassPill(
                                         selected = customStart,
                                         onClick = { pickDate = true },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -1359,9 +1448,9 @@ fun HabitCreatorScreen(
                                     ) {
                                         Text(
                                             text = if (customStart) startDate.format(creatorDateShortFormatter) else "Pick date",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                            fontWeight = if (customStart) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = palette.pureWhite,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (customStart) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (customStart) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1370,10 +1459,10 @@ fun HabitCreatorScreen(
                             }
                         }
 
-                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        CreatorGlassCard {
                             val isCustomTime = minutes != null && habitReminderPresets.none { it.first == minutes }
                             Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 ScheduleCardHeader(
@@ -1398,7 +1487,7 @@ fun HabitCreatorScreen(
                                 ) {
                                     habitReminderPresets.forEach { (mins, label) ->
                                         val selected = minutes == mins
-                                        LiquidGlassPill(
+                                        CreatorGlassPill(
                                             selected = selected,
                                             onClick = { minutes = if (selected) null else mins },
                                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
@@ -1406,9 +1495,9 @@ fun HabitCreatorScreen(
                                         ) {
                                             Text(
                                                 text = label,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                color = palette.pureWhite,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) palette.pureWhite else palette.textSecondary,
                                                 maxLines = 1
                                             )
                                         }
@@ -1806,7 +1895,7 @@ fun TaskCreatorScreen(
                         )
 
                         // Simplified Due Date & Time card — all quick options visible at once, zero horizontal scrolling
-                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        CreatorGlassCard {
                             val dueDate = due?.let { zoned(it).toLocalDate() }
                             val dueTime = due?.let { zoned(it).toLocalTime() }
                             val todayDate = LocalDate.now()
@@ -1821,7 +1910,7 @@ fun TaskCreatorScreen(
                             val isCustomDueTime = dueTime != null && !isPresetDueTime
 
                             Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 ScheduleCardHeader(
@@ -1837,7 +1926,7 @@ fun TaskCreatorScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    LiquidGlassPill(
+                                    CreatorGlassPill(
                                         selected = dueDate == todayDate,
                                         onClick = { due = withDate(due, todayDate, 18, ensureFutureIfToday = true) },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
@@ -1845,13 +1934,13 @@ fun TaskCreatorScreen(
                                     ) {
                                         Text(
                                             text = "Today",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                            fontWeight = if (dueDate == todayDate) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = palette.pureWhite,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (dueDate == todayDate) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (dueDate == todayDate) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1
                                         )
                                     }
-                                    LiquidGlassPill(
+                                    CreatorGlassPill(
                                         selected = dueDate == tomorrowDate,
                                         onClick = { due = withDate(due, tomorrowDate, 9) },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
@@ -1859,13 +1948,13 @@ fun TaskCreatorScreen(
                                     ) {
                                         Text(
                                             text = "Tomorrow",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                            fontWeight = if (dueDate == tomorrowDate) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = palette.pureWhite,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (dueDate == tomorrowDate) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (dueDate == tomorrowDate) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1
                                         )
                                     }
-                                    LiquidGlassPill(
+                                    CreatorGlassPill(
                                         selected = dueDate == nextWeekDate,
                                         onClick = { due = withDate(due, nextWeekDate, 9) },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
@@ -1873,13 +1962,13 @@ fun TaskCreatorScreen(
                                     ) {
                                         Text(
                                             text = "+1 week",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                            fontWeight = if (dueDate == nextWeekDate) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = palette.pureWhite,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (dueDate == nextWeekDate) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (dueDate == nextWeekDate) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1
                                         )
                                     }
-                                    LiquidGlassPill(
+                                    CreatorGlassPill(
                                         selected = isCustomDueDate,
                                         onClick = { pickDueDate = true },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
@@ -1887,9 +1976,9 @@ fun TaskCreatorScreen(
                                     ) {
                                         Text(
                                             text = if (isCustomDueDate) dueDate.format(creatorDateShortFormatter) else "Pick",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                            fontWeight = if (isCustomDueDate) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = palette.pureWhite,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isCustomDueDate) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isCustomDueDate) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1910,7 +1999,7 @@ fun TaskCreatorScreen(
                                         ) {
                                             presetHours.forEach { (hour, label) ->
                                                 val selected = dueTime?.hour == hour && dueTime.minute == 0
-                                                LiquidGlassPill(
+                                                CreatorGlassPill(
                                                     selected = selected,
                                                     onClick = { due = withTime(due, hour, 0) },
                                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
@@ -1918,26 +2007,31 @@ fun TaskCreatorScreen(
                                                 ) {
                                                     Text(
                                                         text = label,
-                                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                        color = palette.pureWhite,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) palette.pureWhite else palette.textSecondary,
                                                         maxLines = 1
                                                     )
                                                 }
                                             }
-                                            LiquidGlassPill(
+                                            CreatorGlassPill(
                                                 selected = isCustomDueTime,
                                                 onClick = { pickDueTime = true },
                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                                 modifier = Modifier.weight(1.25f).height(38.dp)
                                             ) {
-                                                Icon(Icons.Default.Schedule, null, tint = palette.pureWhite, modifier = Modifier.size(14.dp))
+                                                Icon(
+                                                    Icons.Default.Schedule,
+                                                    null,
+                                                    tint = if (isCustomDueTime) palette.pureWhite else palette.textSecondary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
                                                 Spacer(Modifier.width(4.dp))
                                                 Text(
                                                     text = if (isCustomDueTime) dueTime.format(creatorTimeFormatter) else "Time",
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                                    fontWeight = if (isCustomDueTime) FontWeight.SemiBold else FontWeight.Medium,
-                                                    color = palette.pureWhite,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (isCustomDueTime) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (isCustomDueTime) palette.pureWhite else palette.textSecondary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -1949,10 +2043,10 @@ fun TaskCreatorScreen(
                         }
 
                         // Simplified Reminder card — clean toggle that expands only when enabled
-                        LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                        CreatorGlassCard {
                             val reminderEnabled = reminder != null
                             Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 ScheduleCardHeader(
@@ -2008,7 +2102,7 @@ fun TaskCreatorScreen(
                                         ) {
                                             remPresets.forEach { (label, target) ->
                                                 val selected = reminder == target
-                                                LiquidGlassPill(
+                                                CreatorGlassPill(
                                                     selected = selected,
                                                     onClick = {
                                                         reminder = target
@@ -2019,9 +2113,9 @@ fun TaskCreatorScreen(
                                                 ) {
                                                     Text(
                                                         text = label,
-                                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                        color = palette.pureWhite,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) palette.pureWhite else palette.textSecondary,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -2032,35 +2126,35 @@ fun TaskCreatorScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            LiquidGlassPill(
+                                            CreatorGlassPill(
                                                 selected = false,
                                                 onClick = { pickRemDate = true },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                                 modifier = Modifier.weight(1f).height(38.dp)
                                             ) {
-                                                Icon(Icons.Default.Event, null, tint = palette.pureWhite, modifier = Modifier.size(15.dp))
+                                                Icon(Icons.Default.Event, null, tint = palette.textSecondary, modifier = Modifier.size(15.dp))
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
                                                     text = remZoned?.toLocalDate()?.format(creatorDateShortFormatter) ?: "Pick date",
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = palette.pureWhite,
+                                                    color = palette.textSecondary,
                                                     maxLines = 1
                                                 )
                                             }
-                                            LiquidGlassPill(
+                                            CreatorGlassPill(
                                                 selected = false,
                                                 onClick = { pickRemTime = true },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                                 modifier = Modifier.weight(1f).height(38.dp)
                                             ) {
-                                                Icon(Icons.Default.Schedule, null, tint = palette.pureWhite, modifier = Modifier.size(15.dp))
+                                                Icon(Icons.Default.Schedule, null, tint = palette.textSecondary, modifier = Modifier.size(15.dp))
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
                                                     text = remZoned?.toLocalTime()?.format(creatorTimeFormatter) ?: "Pick time",
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = palette.pureWhite,
+                                                    color = palette.textSecondary,
                                                     maxLines = 1
                                                 )
                                             }

@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.example.habitflow.mindset.MindsetCatalogTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-11T10:57:06" hostname="TBLAP2026-024" time="0.275">
+<testsuite name="com.example.habitflow.mindset.MindsetCatalogTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-11T12:18:15" hostname="TBLAP2026-024" time="0.312">
   <properties/>
-  <testcase name="bookmarkedEntriesHandlesEmptyAndResolvesSavedItems" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.214"/>
-  <testcase name="quoteOfTheDayIsDeterministicPerDateAndVariesWithoutAdjacentRepeats" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.021"/>
-  <testcase name="quickToolsAndReflectionExportFieldKeysAreValid" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.023"/>
-  <testcase name="searchMatchesMultiWordQueriesAcrossCategories" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.007"/>
-  <testcase name="randomOtherQuoteSkipsCurrentQuote" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.001"/>
-  <testcase name="contextualReminderAdaptsToHabitsStreakAndTime" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.002"/>
+  <testcase name="bookmarkedEntriesHandlesEmptyAndResolvesSavedItems" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.237"/>
+  <testcase name="quoteOfTheDayIsDeterministicPerDateAndVariesWithoutAdjacentRepeats" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.032"/>
+  <testcase name="quickToolsAndReflectionExportFieldKeysAreValid" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.014"/>
+  <testcase name="searchMatchesMultiWordQueriesAcrossCategories" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.012"/>
+  <testcase name="randomOtherQuoteSkipsCurrentQuote" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.003"/>
+  <testcase name="contextualReminderAdaptsToHabitsStreakAndTime" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.004"/>
   <testcase name="challengeOfTheDayAndSingleItemFallbackWorkSafely" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.0"/>
-  <testcase name="catalogHasExpectedCountsAndUniqueIds" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.003"/>
-  <testcase name="originalRemindersAreMarkedDistinctlyFromBookExcerpts" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.0"/>
+  <testcase name="catalogHasExpectedCountsAndUniqueIds" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.004"/>
+  <testcase name="originalRemindersAreMarkedDistinctlyFromBookExcerpts" classname="com.example.habitflow.mindset.MindsetCatalogTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
