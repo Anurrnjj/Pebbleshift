@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.habitflow.ui.AnalyticsTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:34:16" hostname="TBLAP2026-024" time="0.08">
+  <properties/>
+  <testcase name="taskStatsComputeTodayUpcomingAndWeeklyCompletionSeparately" classname="com.example.habitflow.ui.AnalyticsTest" time="0.054"/>
+  <testcase name="habitStatsTrackTodayCompletedAndTotal" classname="com.example.habitflow.ui.AnalyticsTest" time="0.002"/>
+  <testcase name="streakOverviewUsesBestIndividualHabit" classname="com.example.habitflow.ui.AnalyticsTest" time="0.003"/>
+  <testcase name="perfectWeekRequiresFullSevenDaysOfHistory" classname="com.example.habitflow.ui.AnalyticsTest" time="0.002"/>
+  <testcase name="archivedHabitsDoNotContributeToOverviewOrBadges" classname="com.example.habitflow.ui.AnalyticsTest" time="0.001"/>
+  <testcase name="habitAchievementsShowcaseProgressesWithRepetitionsAndStreaks" classname="com.example.habitflow.ui.AnalyticsTest" time="0.008"/>
+  <testcase name="completeSevenDayHistoryUnlocksPerfectWeek" classname="com.example.habitflow.ui.AnalyticsTest" time="0.0"/>
+  <testcase name="statsComputeWeeklyMonthlyBucketsAndPerHabitRatesAccurately" classname="com.example.habitflow.ui.AnalyticsTest" time="0.0"/>
+  <testcase name="collectNewlyUnlockedCelebrationsReturnsOnlyUnseenUnlockedItems" classname="com.example.habitflow.ui.AnalyticsTest" time="0.005"/>
+  <testcase name="archivedHabitsExcludedFromHabitAchievements" classname="com.example.habitflow.ui.AnalyticsTest" time="0.0"/>
+  <testcase name="neverMissTwiceCanRecoverAfterACompletedDay" classname="com.example.habitflow.ui.AnalyticsTest" time="0.001"/>
+  <testcase name="statsComputeCompletionTimeDistributionAndWeekdayRates" classname="com.example.habitflow.ui.AnalyticsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

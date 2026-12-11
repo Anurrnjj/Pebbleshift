@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_habits_desc">Check off today\'s scheduled habits and track your daily progress ring right from your home screen.</string>
+    <string name="widget_habits_label">Today\'s Habits</string>
+    <string name="widget_mindset_desc">Daily habit wisdom from PebbleShift Mindset with one-tap shuffle.</string>
+    <string name="widget_mindset_label">Daily Mindset Quote</string>
+    <string name="widget_tasks_desc">View and complete today\'s tasks directly from your home screen.</string>
+    <string name="widget_tasks_label">Today\'s To-Do</string>
+    <style name="Theme.HabitFlow" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:windowLightStatusBar">false</item><item name="android:windowActionModeOverlay">true</item></style>
+</resources>

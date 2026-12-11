@@ -91,7 +91,7 @@ internal fun HabitDetailSheet(
         habitEntries.associate { (it.habitId to it.epochDay) to it.status }
     }
     val selectedEntry = remember(habitEntries, selectedDate) {
-        habitEntries.firstOrNull { it.epochDay == selectedDate.toEpochDay() && it.status == 1 }
+        habitEntries.firstOrNull { it.epochDay == selectedDate.toEpochDay() && (it.status == 1 || it.completedAt != null) }
     }
     val selectedFinishedTime = remember(selectedEntry, doneOnSelected, zone) {
         if (!doneOnSelected) null

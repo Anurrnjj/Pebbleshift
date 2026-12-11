@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.Flow
 data class HabitEntry(
     val habitId: Long,
     val epochDay: Long,
-    val status: Int, // 1 DONE, 2 FAILED; absence is NONE
+    val status: Int, // 0 NONE (unchecked, preserving first completedAt), 1 DONE, 2 FAILED
     val completedAt: Long? = null
 )
 @Entity data class Task(
@@ -29,7 +29,8 @@ data class HabitEntry(
     val completed: Boolean = false,
     val dueAt: Long? = null,
     val reminderAt: Long? = null,
-    @ColumnInfo(defaultValue = "0") val createdEpochDay: Long = java.time.LocalDate.now().toEpochDay()
+    @ColumnInfo(defaultValue = "0") val createdEpochDay: Long = java.time.LocalDate.now().toEpochDay(),
+    val completedAt: Long? = null
 )
 
 object AnnotationKind {
@@ -168,7 +169,7 @@ data class BookAnnotationCount(
 }
 @Database(
     entities = [Habit::class, HabitEntry::class, Task::class, PdfBook::class, BookAnnotation::class, ReadingSession::class],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

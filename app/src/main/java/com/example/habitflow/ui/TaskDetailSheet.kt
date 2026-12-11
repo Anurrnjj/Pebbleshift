@@ -35,6 +35,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 private val taskSheetDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy")
+private val taskSheetTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
 private val taskSheetDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a")
 private val taskDetailSheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
 
@@ -127,6 +128,17 @@ internal fun TaskDetailSheet(
                 today -> "Today"
                 today.minusDays(1) -> "Yesterday"
                 else -> d.format(taskSheetDateFormatter)
+            }
+        }
+    }
+    val completedAtText = remember(completed, task.completedAt, today, zone) {
+        if (!completed) null
+        else task.completedAt?.takeIf { it > 0L }?.let { millis ->
+            val zdt = Instant.ofEpochMilli(millis).atZone(zone)
+            if (zdt.toLocalDate() == today) {
+                "Today · ${zdt.toLocalTime().format(taskSheetTimeFormatter)}"
+            } else {
+                zdt.format(taskSheetDateTimeFormatter)
             }
         }
     }
@@ -302,6 +314,15 @@ internal fun TaskDetailSheet(
                             hint = reminderStatus,
                             valueColor = if (task.reminderAt != null && task.reminderAt > nowMillis && !completed) palette.accentAmber else palette.textMuted
                         )
+                        if (completedAtText != null) {
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+                            TaskDetailInfoRow(
+                                icon = Icons.Default.CheckCircle,
+                                label = "Completed",
+                                value = completedAtText,
+                                valueColor = Color(0xFF52D17A)
+                            )
+                        }
                         if (createdText != null) {
                             HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
                             TaskDetailInfoRow(

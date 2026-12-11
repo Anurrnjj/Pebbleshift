@@ -35,16 +35,35 @@ class Repository(
         refreshWidgets: Boolean = true
     ) = withContext(Dispatchers.IO) {
         db.withTransaction {
-            if (done) {
-                if (db.habits().get(id) != null) db.habits().setEntry(HabitEntry(id, day, 1, System.currentTimeMillis()))
-            } else db.habits().clearEntry(id, day)
+            if (done && db.habits().get(id) == null) return@withTransaction
+            val existing = db.habits().entry(id, day)
+            val next = nextHabitEntryOnToggle(
+                existing = existing,
+                habitId = id,
+                epochDay = day,
+                done = done,
+                nowMillis = System.currentTimeMillis()
+            )
+            if (next != null) {
+                db.habits().setEntry(next)
+            } else {
+                db.habits().clearEntry(id, day)
+            }
         }
         if (refreshWidgets) {
             appContext?.let(WidgetUpdater::refreshHabits)
         }
     }
     suspend fun saveTask(t: Task, refreshWidgets: Boolean = true): Long = withContext(Dispatchers.IO) {
-        val id = db.tasks().save(t)
+        val id = db.withTransaction {
+            val existing = if (t.id != 0L) db.tasks().get(t.id) else null
+            val resolved = reconcileTaskCompletion(
+                incoming = t,
+                existing = existing,
+                nowMillis = System.currentTimeMillis()
+            )
+            db.tasks().save(resolved)
+        }
         if (refreshWidgets) {
             appContext?.let(WidgetUpdater::refreshTasks)
         }

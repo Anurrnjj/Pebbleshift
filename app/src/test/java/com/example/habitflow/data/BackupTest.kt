@@ -42,7 +42,8 @@ class BackupTest {
                 bio = "consistent builder",
                 themeMode = "dark",
                 colorThemeId = "blue",
-                compactMode = true,
+                compactHabits = true,
+                compactTasks = false,
                 notifications = true,
                 sound = false,
                 haptics = true
@@ -145,5 +146,113 @@ class BackupTest {
         assertEquals("system", normalizeThemeMode("system"))
         assertEquals("system", normalizeThemeMode("unknown"))
         assertEquals("system", normalizeThemeMode(null))
+    }
+
+    @Test
+    fun resolvesSeparateCompactModeWithLegacyFallback() {
+        assertEquals(true, resolveCompactMode(explicitValue = null, legacyValue = true))
+        assertEquals(false, resolveCompactMode(explicitValue = null, legacyValue = false))
+        assertEquals(false, resolveCompactMode(explicitValue = false, legacyValue = true))
+        assertEquals(true, resolveCompactMode(explicitValue = true, legacyValue = false))
+    }
+
+    @Test
+    fun habitPreservesFirstCompletedAtAcrossUncheckAndRecheck() {
+        val firstTime = 1_700_000_000_000L
+        val secondTime = 1_700_003_600_000L
+
+        val firstDone = nextHabitEntryOnToggle(
+            existing = null,
+            habitId = 1L,
+            epochDay = 20428L,
+            done = true,
+            nowMillis = firstTime
+        )
+        assertEquals(HabitEntry(1L, 20428L, 1, firstTime), firstDone)
+
+        val unchecked = nextHabitEntryOnToggle(
+            existing = firstDone,
+            habitId = 1L,
+            epochDay = 20428L,
+            done = false,
+            nowMillis = secondTime
+        )
+        assertEquals(HabitEntry(1L, 20428L, 0, firstTime), unchecked)
+
+        val rechecked = nextHabitEntryOnToggle(
+            existing = unchecked,
+            habitId = 1L,
+            epochDay = 20428L,
+            done = true,
+            nowMillis = secondTime
+        )
+        assertEquals(HabitEntry(1L, 20428L, 1, firstTime), rechecked)
+    }
+
+    @Test
+    fun habitWithoutTimestampClearsOnUncheck() {
+        val cleared = nextHabitEntryOnToggle(
+            existing = HabitEntry(1L, 20428L, 1, completedAt = null),
+            habitId = 1L,
+            epochDay = 20428L,
+            done = false,
+            nowMillis = 1_700_000_000_000L
+        )
+        assertEquals(null, cleared)
+    }
+
+    @Test
+    fun taskPreservesFirstCompletedAtAcrossUncheckAndRecheck() {
+        val firstTime = 1_700_000_000_000L
+        val secondTime = 1_700_007_200_000L
+        val openTask = Task(id = 10L, title = "Write report", completed = false)
+
+        val firstCompleted = reconcileTaskCompletion(
+            incoming = openTask.copy(completed = true),
+            existing = openTask,
+            nowMillis = firstTime
+        )
+        assertEquals(true, firstCompleted.completed)
+        assertEquals(firstTime, firstCompleted.completedAt)
+
+        val unchecked = reconcileTaskCompletion(
+            incoming = firstCompleted.copy(completed = false),
+            existing = firstCompleted,
+            nowMillis = secondTime
+        )
+        assertEquals(false, unchecked.completed)
+        assertEquals(firstTime, unchecked.completedAt)
+
+        val rechecked = reconcileTaskCompletion(
+            incoming = unchecked.copy(completed = true),
+            existing = unchecked,
+            nowMillis = secondTime
+        )
+        assertEquals(true, rechecked.completed)
+        assertEquals(firstTime, rechecked.completedAt)
+    }
+
+    @Test
+    fun acceptsPreservedUncheckedHabitEntryInBackup() {
+        validateBackupPayload(
+            BackupPayload(
+                format = BACKUP_FORMAT_V2,
+                habits = listOf(sampleHabit),
+                entries = listOf(HabitEntry(habitId = 1L, epochDay = 20428L, status = 0, completedAt = 1_700_000_000_000L)),
+                tasks = listOf(Task(1L, "Done task", completed = true, completedAt = 1_700_000_000_000L))
+            )
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNegativeTaskCompletedAt() {
+        validateBackupPayload(
+            BackupPayload(
+                format = BACKUP_FORMAT_V2,
+                habits = emptyList(),
+                entries = emptyList(),
+                tasks = listOf(Task(1L, "Invalid", completed = true, completedAt = -1L))
+            )
+        )
     }
 }

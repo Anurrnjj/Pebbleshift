@@ -1,0 +1,182 @@
+[
+    {
+        "merged": "com.example.habitflow.app-debug-51:/layout_widget_habit_row.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/layout/widget_habit_row.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_check_unchecked.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_check_unchecked.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/layout_widget_tasks_preview.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/layout/widget_tasks_preview.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_pebble_foreground.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_pebble_foreground.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/xml_widget_mindset_info.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/xml/widget_mindset_info.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_pebble_bg_violet.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_pebble_bg_violet.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/mipmap-anydpi-v26_ic_pebble_violet.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/mipmap-anydpi-v26/ic_pebble_violet.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/mipmap-anydpi-v26_ic_pebble_mono.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/mipmap-anydpi-v26/ic_pebble_mono.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/layout_widget_mindset.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/layout/widget_mindset.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_pill_bg.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_pill_bg.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/mipmap-anydpi-v26_ic_pebble_emerald.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/mipmap-anydpi-v26/ic_pebble_emerald.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/layout_widget_mindset_preview.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/layout/widget_mindset_preview.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_card_blue.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_card_blue.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_card_emerald.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_card_emerald.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/layout_widget_tasks.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/layout/widget_tasks.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_row_bg.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_row_bg.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_pebble_bg_red.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_pebble_bg_red.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_pebble_bg_orange.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_pebble_bg_orange.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_card_violet.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_card_violet.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_card_mono.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_card_mono.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_pebble.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_pebble.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/raw_task_complete.wav.flat",
+        "source": "com.example.habitflow.app-main-53:/raw/task_complete.wav"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/layout_widget_habits_preview.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/layout/widget_habits_preview.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/mipmap-anydpi-v26_ic_pebble_blue.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/mipmap-anydpi-v26/ic_pebble_blue.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/mipmap-anydpi-v26_ic_pebble_red.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/mipmap-anydpi-v26/ic_pebble_red.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/font_plus_jakarta_sans_bold.ttf.flat",
+        "source": "com.example.habitflow.app-main-53:/font/plus_jakarta_sans_bold.ttf"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_card_orange.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_card_orange.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_widget_add.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_widget_add.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_widget_check.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_widget_check.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/xml_widget_tasks_info.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/xml/widget_tasks_info.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_widget_shuffle.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_widget_shuffle.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_check_checked.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_check_checked.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_pebble_bg_blue.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_pebble_bg_blue.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/layout_widget_habits.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/layout/widget_habits.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_button_bg.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_button_bg.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_pebble_bg_emerald.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_pebble_bg_emerald.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_widget_card_red.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/widget_card_red.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/layout_widget_task_row.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/layout/widget_task_row.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_pebble_notif.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_pebble_notif.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/mipmap-anydpi-v26_ic_pebble_orange.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/mipmap-anydpi-v26/ic_pebble_orange.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/font_plus_jakarta_sans_regular.ttf.flat",
+        "source": "com.example.habitflow.app-main-53:/font/plus_jakarta_sans_regular.ttf"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/font_plus_jakarta_sans_medium.ttf.flat",
+        "source": "com.example.habitflow.app-main-53:/font/plus_jakarta_sans_medium.ttf"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/drawable_ic_pebble_bg_mono.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/drawable/ic_pebble_bg_mono.xml"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/font_plus_jakarta_sans_semibold.ttf.flat",
+        "source": "com.example.habitflow.app-main-53:/font/plus_jakarta_sans_semibold.ttf"
+    },
+    {
+        "merged": "com.example.habitflow.app-debug-51:/xml_widget_habits_info.xml.flat",
+        "source": "com.example.habitflow.app-main-53:/xml/widget_habits_info.xml"
+    }
+]

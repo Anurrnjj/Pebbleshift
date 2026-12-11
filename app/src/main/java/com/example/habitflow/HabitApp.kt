@@ -101,6 +101,11 @@ class HabitApp : Application() {
                             "CREATE INDEX IF NOT EXISTS `index_ReadingSession_epochDay` ON `ReadingSession` (`epochDay`)"
                         )
                     }
+                },
+                object : Migration(6, 7) {
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE Task ADD COLUMN completedAt INTEGER")
+                    }
                 }
             )
             .build()

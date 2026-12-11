@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -29,11 +30,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,6 +48,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -270,11 +277,12 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     var colorTheme by remember { mutableStateOf(GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id))) }
     var matchAppIcon by remember { mutableStateOf(prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
-    var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
+    var compactHabits by remember { mutableStateOf(prefs.isHabitsCompact()) }
+    var compactTasks by remember { mutableStateOf(prefs.isTasksCompact()) }
     var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
     var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
 
-    // Keep state synced if changed externally (e.g. compact toggle on Habits/To-Do, motto from Mindset, backup restore).
+    // Keep state synced if changed externally (e.g. compact toggles on Habits/To-Do, motto from Mindset, backup restore).
     DisposableEffect(prefs) {
         fun syncAll() {
             name = prefs.getString("name", "") ?: ""
@@ -284,7 +292,8 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
             colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id))
             matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
             notifications = prefs.getBoolean("notifications", true)
-            compactMode = prefs.getBoolean("compact_mode", false)
+            compactHabits = prefs.isHabitsCompact()
+            compactTasks = prefs.isTasksCompact()
             haptics = prefs.getBoolean("haptics", true)
             sound = prefs.getBoolean("sound", true)
         }
@@ -298,7 +307,12 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 "color_theme" -> colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id))
                 AppIconManager.PREF_MATCH_APP_ICON -> matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
                 "notifications" -> notifications = prefs.getBoolean("notifications", true)
-                "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
+                PREF_COMPACT_HABITS -> compactHabits = prefs.isHabitsCompact()
+                PREF_COMPACT_TASKS -> compactTasks = prefs.isTasksCompact()
+                PREF_COMPACT_MODE_LEGACY -> {
+                    compactHabits = prefs.isHabitsCompact()
+                    compactTasks = prefs.isTasksCompact()
+                }
                 "haptics" -> haptics = prefs.getBoolean("haptics", true)
                 "sound" -> sound = prefs.getBoolean("sound", true)
             }
@@ -594,119 +608,63 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                     Spacer(Modifier.height(2.dp))
                     SectionLabel("Appearance", color = palette.textSecondary)
                     SettingsGroupCard {
-                        Column(
-                            modifier = Modifier.padding(top = 14.dp, bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        // Mode segmented selector (System / Dark / Light)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.07f))
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Color theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                                val previewTheme = AppIconManager.resolveTargetTheme(matchAppIcon, colorTheme.id)
-                                val previewBrush = remember(previewTheme) {
-                                    Brush.linearGradient(listOf(previewTheme.swatchStart, previewTheme.swatchEnd))
+                            themeModeOptions.forEach { (value, label) ->
+                                val isSelected = mode == value
+                                val bg by animateColorAsState(
+                                    targetValue = if (isSelected) palette.obsidian else Color.Transparent,
+                                    animationSpec = tween(160),
+                                    label = "theme mode pill"
+                                )
+                                val contentColor by animateColorAsState(
+                                    targetValue = if (isSelected) palette.pureWhite else palette.textSecondary,
+                                    animationSpec = tween(160),
+                                    label = "theme mode content"
+                                )
+                                val modeIcon = when (value) {
+                                    "dark" -> Icons.Default.DarkMode
+                                    "light" -> Icons.Default.LightMode
+                                    else -> Icons.Default.BrightnessAuto
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    onClick = {
+                                        mode = value
+                                        prefs.edit().putString("theme", value).apply()
+                                        WidgetUpdater.refreshAll(app)
+                                    },
+                                    shape = RoundedCornerShape(13.dp),
+                                    color = bg,
+                                    border = if (isSelected) BorderStroke(1.dp, palette.accentRimBorder) else null,
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Box(
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(RoundedCornerShape(7.dp))
-                                            .background(previewBrush),
+                                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_pebble_notif),
-                                            contentDescription = "App icon preview",
-                                            tint = palette.pureWhite,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Text(colorTheme.label, style = MaterialTheme.typography.labelMedium, color = palette.accentAmber)
-                                }
-                            }
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(GlassColorTheme.entries, key = { it.id }) { option ->
-                                    val selected = colorTheme == option
-                                    val swatchBrush = remember(option) {
-                                        Brush.linearGradient(listOf(option.swatchStart, option.swatchEnd))
-                                    }
-                                    LiquidGlassPill(
-                                        selected = selected,
-                                        onClick = {
-                                            colorTheme = option
-                                            prefs.edit().putString("color_theme", option.id).apply()
-                                            WidgetUpdater.refreshAll(app)
-                                        },
-                                        contentPadding = PaddingValues(start = 7.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(swatchBrush),
-                                            contentAlignment = Alignment.Center
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
-                                            if (selected) {
-                                                Icon(
-                                                    Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    tint = palette.pureWhite,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                            }
-                                        }
-                                        Spacer(Modifier.width(7.dp))
-                                        Text(option.label, style = MaterialTheme.typography.labelMedium, color = palette.pureWhite)
-                                    }
-                                }
-                            }
-                        }
-
-                        SettingsDivider()
-
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text("Mode", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .padding(3.dp),
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                themeModeOptions.forEach { (value, label) ->
-                                    val selected = mode == value
-                                    val bg by animateColorAsState(
-                                        targetValue = if (selected) palette.obsidian else Color.Transparent,
-                                        animationSpec = tween(160),
-                                        label = "theme mode pill"
-                                    )
-                                    Surface(
-                                        onClick = {
-                                            mode = value
-                                            prefs.edit().putString("theme", value).apply()
-                                            WidgetUpdater.refreshAll(app)
-                                        },
-                                        shape = RoundedCornerShape(50),
-                                        color = bg,
-                                        border = if (selected) BorderStroke(1.dp, palette.accentRimBorder) else null,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = modeIcon,
+                                                contentDescription = null,
+                                                tint = contentColor,
+                                                modifier = Modifier.size(15.dp)
+                                            )
                                             Text(
                                                 text = label,
                                                 style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) palette.pureWhite else palette.textSecondary,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = contentColor,
                                                 maxLines = 1
                                             )
                                         }
@@ -717,6 +675,94 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
 
                         SettingsDivider()
 
+                        // Color swatches — all 6 visible at once without scrolling
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Color",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = colorTheme.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.accentAmber
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                GlassColorTheme.entries.forEach { option ->
+                                    val isSelected = colorTheme == option
+                                    val swatchBrush = remember(option) {
+                                        Brush.linearGradient(listOf(option.swatchStart, option.swatchEnd))
+                                    }
+                                    val ringColor by animateColorAsState(
+                                        targetValue = if (isSelected) palette.pureWhite else Color.Transparent,
+                                        animationSpec = tween(160),
+                                        label = "color swatch ring"
+                                    )
+                                    Surface(
+                                        onClick = {
+                                            colorTheme = option
+                                            prefs.edit().putString("color_theme", option.id).apply()
+                                            WidgetUpdater.refreshAll(app)
+                                        },
+                                        shape = CircleShape,
+                                        color = Color.Transparent,
+                                        border = BorderStroke(1.5.dp, ringColor),
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .semantics {
+                                                contentDescription = option.label
+                                                selected = isSelected
+                                            }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(3.dp)
+                                                .clip(CircleShape)
+                                                .background(swatchBrush)
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = Color.White.copy(alpha = if (isSelected) 0.25f else 0.16f),
+                                                    shape = CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = palette.pureWhite,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingsDivider()
+
+                        val previewTheme = AppIconManager.resolveTargetTheme(matchAppIcon, colorTheme.id)
+                        val previewBrush = remember(previewTheme) {
+                            Brush.linearGradient(listOf(previewTheme.swatchStart, previewTheme.swatchEnd))
+                        }
                         val toggleMatchIcon = {
                             val next = !matchAppIcon
                             matchAppIcon = next
@@ -726,6 +772,22 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                             title = "Themed app icon",
                             subtitle = "Updates when you leave the app",
                             onClick = toggleMatchIcon,
+                            leading = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(previewBrush),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_pebble_notif),
+                                        contentDescription = "App icon preview",
+                                        tint = palette.pureWhite,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            },
                             trailing = {
                                 Switch(
                                     checked = matchAppIcon,
@@ -797,19 +859,39 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                     SectionLabel("Preferences", color = palette.textSecondary)
                     SettingsGroupCard {
                         SettingsRow(
-                            title = "Compact view",
-                            subtitle = "Denser rows for habits and to-do items",
+                            title = "Compact habits",
+                            subtitle = "Denser rows on the Habits page",
                             onClick = {
-                                val next = !compactMode
-                                compactMode = next
-                                prefs.edit().putBoolean("compact_mode", next).apply()
+                                val next = !compactHabits
+                                compactHabits = next
+                                prefs.edit().putBoolean(PREF_COMPACT_HABITS, next).apply()
                             },
                             trailing = {
                                 Switch(
-                                    checked = compactMode,
+                                    checked = compactHabits,
                                     onCheckedChange = {
-                                        compactMode = it
-                                        prefs.edit().putBoolean("compact_mode", it).apply()
+                                        compactHabits = it
+                                        prefs.edit().putBoolean(PREF_COMPACT_HABITS, it).apply()
+                                    },
+                                    colors = pebbleSwitchColors()
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Compact to-do",
+                            subtitle = "Denser rows on the To-Do page",
+                            onClick = {
+                                val next = !compactTasks
+                                compactTasks = next
+                                prefs.edit().putBoolean(PREF_COMPACT_TASKS, next).apply()
+                            },
+                            trailing = {
+                                Switch(
+                                    checked = compactTasks,
+                                    onCheckedChange = {
+                                        compactTasks = it
+                                        prefs.edit().putBoolean(PREF_COMPACT_TASKS, it).apply()
                                     },
                                     colors = pebbleSwitchColors()
                                 )
@@ -1048,6 +1130,16 @@ private fun readBoundedUtf8Text(app: HabitApp, uri: Uri): String {
     }
 }
 
+internal fun SharedPreferences.isHabitsCompact(): Boolean = resolveCompactMode(
+    explicitValue = if (contains(PREF_COMPACT_HABITS)) getBoolean(PREF_COMPACT_HABITS, false) else null,
+    legacyValue = getBoolean(PREF_COMPACT_MODE_LEGACY, false)
+)
+
+internal fun SharedPreferences.isTasksCompact(): Boolean = resolveCompactMode(
+    explicitValue = if (contains(PREF_COMPACT_TASKS)) getBoolean(PREF_COMPACT_TASKS, false) else null,
+    legacyValue = getBoolean(PREF_COMPACT_MODE_LEGACY, false)
+)
+
 private fun readCurrentSettings(app: HabitApp): BackupSettings {
     val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     return BackupSettings(
@@ -1056,7 +1148,8 @@ private fun readCurrentSettings(app: HabitApp): BackupSettings {
         bio = prefs.getString("bio", "") ?: "",
         themeMode = normalizeThemeMode(prefs.getString("theme", "dark")),
         colorThemeId = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id)).id,
-        compactMode = prefs.getBoolean("compact_mode", false),
+        compactHabits = prefs.isHabitsCompact(),
+        compactTasks = prefs.isTasksCompact(),
         notifications = prefs.getBoolean("notifications", true),
         sound = prefs.getBoolean("sound", true),
         haptics = prefs.getBoolean("haptics", true),
@@ -1071,7 +1164,9 @@ private fun applyRestoredSettings(app: HabitApp, settings: BackupSettings) {
         .putString("bio", settings.bio)
         .putString("theme", normalizeThemeMode(settings.themeMode))
         .putString("color_theme", GlassColorTheme.fromId(settings.colorThemeId).id)
-        .putBoolean("compact_mode", settings.compactMode)
+        .putBoolean(PREF_COMPACT_HABITS, settings.compactHabits)
+        .putBoolean(PREF_COMPACT_TASKS, settings.compactTasks)
+        .remove(PREF_COMPACT_MODE_LEGACY)
         .putBoolean("notifications", settings.notifications)
         .putBoolean("sound", settings.sound)
         .putBoolean("haptics", settings.haptics)
@@ -1124,6 +1219,7 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
                         .put("dueAt", t.dueAt ?: JSONObject.NULL)
                         .put("reminderAt", t.reminderAt ?: JSONObject.NULL)
                         .put("createdEpochDay", t.createdEpochDay)
+                        .put("completedAt", t.completedAt ?: JSONObject.NULL)
                 )
             }
         }
@@ -1133,7 +1229,9 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             .put("bio", settings.bio)
             .put("theme", settings.themeMode)
             .put("color_theme", settings.colorThemeId)
-            .put("compact_mode", settings.compactMode)
+            .put(PREF_COMPACT_HABITS, settings.compactHabits)
+            .put(PREF_COMPACT_TASKS, settings.compactTasks)
+            .put(PREF_COMPACT_MODE_LEGACY, settings.compactHabits && settings.compactTasks)
             .put("notifications", settings.notifications)
             .put("sound", settings.sound)
             .put("haptics", settings.haptics)
@@ -1207,7 +1305,8 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
                 completed = o.optBoolean("completed", false),
                 dueAt = nullableLong(o, "dueAt"),
                 reminderAt = nullableLong(o, "reminderAt"),
-                createdEpochDay = createdDay
+                createdEpochDay = createdDay,
+                completedAt = nullableLong(o, "completedAt")
             )
         }
         Triple(parsedHabits, parsedEntries, parsedTasks)
@@ -1215,13 +1314,21 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
         error("Backup file is corrupted or missing required fields.")
     }
     val settings = root.optJSONObject("settings")?.let { s ->
+        val legacyCompact = s.optBoolean(PREF_COMPACT_MODE_LEGACY, false)
         BackupSettings(
             name = optSafeString(s, "name", "").take(50),
             avatar = optSafeString(s, "avatar", ""),
             bio = optSafeString(s, "bio", "").take(100),
             themeMode = normalizeThemeMode(optSafeString(s, "theme", "dark")),
             colorThemeId = GlassColorTheme.fromId(optSafeString(s, "color_theme", GlassColorTheme.VIOLET.id)).id,
-            compactMode = s.optBoolean("compact_mode", false),
+            compactHabits = resolveCompactMode(
+                explicitValue = if (s.has(PREF_COMPACT_HABITS) && !s.isNull(PREF_COMPACT_HABITS)) s.optBoolean(PREF_COMPACT_HABITS, legacyCompact) else null,
+                legacyValue = legacyCompact
+            ),
+            compactTasks = resolveCompactMode(
+                explicitValue = if (s.has(PREF_COMPACT_TASKS) && !s.isNull(PREF_COMPACT_TASKS)) s.optBoolean(PREF_COMPACT_TASKS, legacyCompact) else null,
+                legacyValue = legacyCompact
+            ),
             notifications = s.optBoolean("notifications", true),
             sound = s.optBoolean("sound", true),
             haptics = s.optBoolean("haptics", true),

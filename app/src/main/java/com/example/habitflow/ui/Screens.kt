@@ -667,19 +667,19 @@ fun HabitsScreen(
     val prefs = remember(context) { context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
     var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
-    var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
+    var compactMode by remember { mutableStateOf(prefs.isHabitsCompact()) }
     DisposableEffect(prefs) {
         fun syncPrefs() {
             hapticsEnabled = prefs.getBoolean("haptics", true)
             soundEnabled = prefs.getBoolean("sound", true)
-            compactMode = prefs.getBoolean("compact_mode", false)
+            compactMode = prefs.isHabitsCompact()
         }
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 null -> syncPrefs()
                 "haptics" -> hapticsEnabled = prefs.getBoolean("haptics", true)
                 "sound" -> soundEnabled = prefs.getBoolean("sound", true)
-                "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
+                PREF_COMPACT_HABITS, PREF_COMPACT_MODE_LEGACY -> compactMode = prefs.isHabitsCompact()
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -745,7 +745,7 @@ fun HabitsScreen(
     val lookup = remember(entries) { entries.associate { (it.habitId to it.epochDay) to it.status } }
     val completedAtLookup = remember(entries) {
         entries.mapNotNull { e ->
-            if (e.status == 1 && e.completedAt != null && e.completedAt > 0L) (e.habitId to e.epochDay) to e.completedAt else null
+            if (e.completedAt != null && e.completedAt > 0L) (e.habitId to e.epochDay) to e.completedAt else null
         }.toMap()
     }
     val habitAchievements by vm.habitAchievements.collectAsStateWithLifecycle()
@@ -987,7 +987,7 @@ fun HabitsScreen(
                             checked = compactMode,
                             onCheckedChange = {
                                 compactMode = it
-                                prefs.edit().putBoolean("compact_mode", it).apply()
+                                prefs.edit().putBoolean(PREF_COMPACT_HABITS, it).apply()
                             },
                             colors = pebbleSwitchColors()
                         )
@@ -2013,19 +2013,19 @@ fun TasksScreen(
     val prefs = remember(context) { context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
-    var compactMode by remember { mutableStateOf(prefs.getBoolean("compact_mode", false)) }
+    var compactMode by remember { mutableStateOf(prefs.isTasksCompact()) }
     DisposableEffect(prefs) {
         fun syncPrefs() {
             soundEnabled = prefs.getBoolean("sound", true)
             hapticsEnabled = prefs.getBoolean("haptics", true)
-            compactMode = prefs.getBoolean("compact_mode", false)
+            compactMode = prefs.isTasksCompact()
         }
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 null -> syncPrefs()
                 "sound" -> soundEnabled = prefs.getBoolean("sound", true)
                 "haptics" -> hapticsEnabled = prefs.getBoolean("haptics", true)
-                "compact_mode" -> compactMode = prefs.getBoolean("compact_mode", false)
+                PREF_COMPACT_TASKS, PREF_COMPACT_MODE_LEGACY -> compactMode = prefs.isTasksCompact()
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -2356,7 +2356,7 @@ fun TasksScreen(
                             Text("Compact", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
                             Switch(
                                 checked = compactMode,
-                                onCheckedChange = { compactMode = it; prefs.edit().putBoolean("compact_mode", it).apply() },
+                                onCheckedChange = { compactMode = it; prefs.edit().putBoolean(PREF_COMPACT_TASKS, it).apply() },
                                 colors = pebbleSwitchColors()
                             )
                         }
@@ -2795,6 +2795,12 @@ fun TaskRow(
             zdt.format(fmt)
         }
     }
+    val finishedAtLabel = remember(task.completed, task.completedAt, zone) {
+        if (!task.completed) null
+        else task.completedAt?.takeIf { it > 0L }?.let { millis ->
+            "Done at ${Instant.ofEpochMilli(millis).atZone(zone).toLocalTime().format(habitTimeFormatter)}"
+        }
+    }
 
     SwipeToDismissBox(
         state = dismiss,
@@ -2916,6 +2922,16 @@ fun TaskRow(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.pureWhite,
                                 maxLines = 1
+                            )
+                        } else if (finishedAtLabel != null) {
+                            if (!compact) Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = finishedAtLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = if (compact) 10.sp else MaterialTheme.typography.labelSmall.fontSize,
+                                color = palette.accentAmber.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         } else if (!compact && (dueLabel != null || remLabel != null)) {
                             Spacer(Modifier.height(3.dp))

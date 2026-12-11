@@ -13,12 +13,10 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.room.withTransaction
 import com.example.habitflow.HabitApp
 import com.example.habitflow.MainActivity
 import com.example.habitflow.R
 import com.example.habitflow.data.Habit
-import com.example.habitflow.data.HabitEntry
 import com.example.habitflow.data.Task
 import com.example.habitflow.ui.AppIconManager
 import com.example.habitflow.ui.GlassColorTheme
@@ -299,17 +297,13 @@ class ReminderReceiver : BroadcastReceiver() {
                     ACTION_MARK_DONE -> {
                         if (type == "habit") {
                             val today = LocalDate.now().toEpochDay()
-                            app.db.withTransaction {
-                                if (app.db.habits().get(id) != null) {
-                                    app.db.habits().setEntry(HabitEntry(id, today, 1, System.currentTimeMillis()))
-                                }
-                            }
+                            app.repository.setDone(id, today, done = true, refreshWidgets = false)
                             app.reminders.dismiss("habit", id)
                             WidgetUpdater.refreshHabitsNow(app)
                         } else if (type == "task") {
-                            app.db.withTransaction {
-                                app.db.tasks().get(id)?.let { t ->
-                                    if (!t.completed) app.db.tasks().save(t.copy(completed = true))
+                            app.db.tasks().get(id)?.let { t ->
+                                if (!t.completed) {
+                                    app.repository.saveTask(t.copy(completed = true), refreshWidgets = false)
                                 }
                             }
                             app.reminders.cancel("task", id)

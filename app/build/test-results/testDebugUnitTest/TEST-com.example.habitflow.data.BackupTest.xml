@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.habitflow.data.BackupTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:34:16" hostname="TBLAP2026-024" time="0.089">
+  <properties/>
+  <testcase name="habitPreservesFirstCompletedAtAcrossUncheckAndRecheck" classname="com.example.habitflow.data.BackupTest" time="0.005"/>
+  <testcase name="acceptsPreservedUncheckedHabitEntryInBackup" classname="com.example.habitflow.data.BackupTest" time="0.049"/>
+  <testcase name="taskPreservesFirstCompletedAtAcrossUncheckAndRecheck" classname="com.example.habitflow.data.BackupTest" time="0.0"/>
+  <testcase name="rejectsNegativeEntryCompletedAt" classname="com.example.habitflow.data.BackupTest" time="0.001"/>
+  <testcase name="acceptsLegacyFormatV1WithoutSettings" classname="com.example.habitflow.data.BackupTest" time="0.0"/>
+  <testcase name="acceptsFormatV2WithSettings" classname="com.example.habitflow.data.BackupTest" time="0.002"/>
+  <testcase name="rejectsOutOfRangeTaskCreatedEpochDay" classname="com.example.habitflow.data.BackupTest" time="0.002"/>
+  <testcase name="rejectsOrphanHabitEntries" classname="com.example.habitflow.data.BackupTest" time="0.001"/>
+  <testcase name="habitWithoutTimestampClearsOnUncheck" classname="com.example.habitflow.data.BackupTest" time="0.0"/>
+  <testcase name="rejectsNegativeTaskCompletedAt" classname="com.example.habitflow.data.BackupTest" time="0.0"/>
+  <testcase name="normalizesUnknownThemeModeToSystem" classname="com.example.habitflow.data.BackupTest" time="0.0"/>
+  <testcase name="rejectsDuplicateHabitEntries" classname="com.example.habitflow.data.BackupTest" time="0.018"/>
+  <testcase name="rejectsUnsupportedFutureFormat" classname="com.example.habitflow.data.BackupTest" time="0.005"/>
+  <testcase name="acceptsLegacyTaskWithZeroCreatedEpochDay" classname="com.example.habitflow.data.BackupTest" time="0.0"/>
+  <testcase name="resolvesSeparateCompactModeWithLegacyFallback" classname="com.example.habitflow.data.BackupTest" time="0.0"/>
+  <testcase name="rejectsDuplicateTaskIds" classname="com.example.habitflow.data.BackupTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
