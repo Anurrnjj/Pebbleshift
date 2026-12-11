@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.example.habitflow.ui.HabitIconCatalogTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-11T09:34:59" hostname="TBLAP2026-024" time="0.048">
+<testsuite name="com.example.habitflow.ui.HabitIconCatalogTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-11T10:57:07" hostname="TBLAP2026-024" time="0.009">
   <properties/>
-  <testcase name="searchFiltersByCategoryAndKeywordsCaseInsensitively" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.017"/>
-  <testcase name="resolvesTokensLegacyEmojisAndDefaultsSafely" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.004"/>
-  <testcase name="defaultEntryExists" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.001"/>
-  <testcase name="fallbackEmojiNeverLeaksRawIconTokens" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.012"/>
-  <testcase name="catalogEntriesHaveUniqueIdsAndValidCategories" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.011"/>
+  <testcase name="searchFiltersByCategoryAndKeywordsCaseInsensitively" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.004"/>
+  <testcase name="resolvesTokensLegacyEmojisAndDefaultsSafely" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.001"/>
+  <testcase name="defaultEntryExists" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.0"/>
+  <testcase name="fallbackEmojiNeverLeaksRawIconTokens" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.001"/>
+  <testcase name="catalogEntriesHaveUniqueIdsAndValidCategories" classname="com.example.habitflow.ui.HabitIconCatalogTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

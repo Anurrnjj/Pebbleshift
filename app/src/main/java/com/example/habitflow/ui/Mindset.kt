@@ -312,7 +312,8 @@ fun MindsetScreen(
                     }
                 } else {
                     item(key = "search-count", contentType = "heading") {
-                        SectionLabel("${searchResults.size} matches", color = palette.textMuted)
+                        val countLabel = if (searchResults.size == 1) "1 match" else "${searchResults.size} matches"
+                        SectionLabel(countLabel, color = palette.textMuted)
                     }
                     items(searchResults, key = { "search-${it.id}" }, contentType = { "search-hit" }) { hit ->
                         SearchEntryCard(entry = hit, onClick = { selectedId = hit.id })
@@ -643,7 +644,8 @@ fun MindsetScreen(
                             onCreateTask(title)
                         },
                         onUpdateIdentityMotto = { motto ->
-                            prefs.edit().putString("bio", motto).apply()
+                            val cleanMotto = motto.replace(Regex("\\s+"), " ").trim().take(100)
+                            prefs.edit().putString("bio", cleanMotto).apply()
                         },
                         onMessage = { showNotice(it) }
                     )

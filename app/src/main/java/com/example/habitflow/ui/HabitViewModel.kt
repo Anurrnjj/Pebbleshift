@@ -14,11 +14,58 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+data class IdentityVoteSummary(
+    val key: String,
+    val label: String,
+    val emoji: String,
+    val todayVotes: Int,
+    val weekVotes: Int,
+    val totalVotes: Int,
+    val scheduledTotal: Int,
+    val majorityPercent: Int,
+    val nextMilestone: Int,
+    val habitCount: Int
+)
+
+private val identityLeadingPrefixRegex = Regex(
+    "^(?:i\\s+am\\s+becoming|i['’]m\\s+becoming|becoming|to\\s+become|become|i\\s+am|i['’]m)\\s+",
+    RegexOption.IGNORE_CASE
+)
+private val multiSpaceRegex = Regex("\\s+")
+private val voteMilestoneLadder = intArrayOf(5, 10, 21, 30, 50, 66, 100, 150, 200, 365)
+
+internal fun normalizeIdentityLabel(raw: String): String {
+    val collapsed = raw.trim().replace(multiSpaceRegex, " ").trimEnd('.', '!')
+    if (collapsed.isEmpty()) return ""
+    val stripped = collapsed.replaceFirst(identityLeadingPrefixRegex, "").trim()
+    return stripped.ifEmpty { collapsed }
+}
+
+internal fun nextVoteMilestone(totalVotes: Int): Int {
+    for (milestone in voteMilestoneLadder) {
+        if (milestone > totalVotes) return milestone
+    }
+    return ((totalVotes / 100) + 1) * 100
+}
+
+/**
+ * Coarse repetition stages informed by Lally et al. (2009), where habit automaticity
+ * plateaued at a median of 66 days (range 18–254 depending on complexity).
+ */
+internal fun habitStageLabel(totalVotes: Int): String? = when {
+    totalVotes <= 0 -> null
+    totalVotes < 18 -> "Seeding"
+    totalVotes < 45 -> "Growing"
+    totalVotes < 66 -> "Rooting"
+    else -> "Anchored"
+}
 
 data class Stats(
     val completed: Int = 0,
@@ -36,7 +83,19 @@ data class Stats(
     val peakHour: Int? = null,
     val avgCompletionMinute: Int? = null,
     val weekdayRates: List<Float> = List(7) { 0f },
-    val bestWeekday: Int? = null
+    val bestWeekday: Int? = null,
+    val lowestWeekday: Int? = null,
+    val weekVotes: Int = 0,
+    val prevWeekVotes: Int = 0,
+    val recentBallotDone: Int = 0,
+    val recentBallotTotal: Int = 0,
+    val activeDays: Int = 0,
+    val majorityDays: Int = 0,
+    val bounceBacks: Int = 0,
+    val resolvedMisses: Int = 0,
+    val comebackHabitIds: Set<Long> = emptySet(),
+    val identityVotes: List<IdentityVoteSummary> = emptyList(),
+    val unlinkedIdentityHabitCount: Int = 0
 )
 
 data class TaskStats(
@@ -232,8 +291,12 @@ fun calculateStats(
     val activeDoneSets = Array(activeCount) { i -> doneByHabit[active[i].id] }
     val perDone = IntArray(activeCount)
     val perTotal = IntArray(activeCount)
+    val perTodayDone = IntArray(activeCount)
+    val perWeekDone = IntArray(activeCount)
     val curStreak = IntArray(activeCount)
     val bestStreak = IntArray(activeCount)
+    val consecutiveMisses = IntArray(activeCount)
+    val comebackHabitIds = HashSet<Long>()
     val weekdayDone = IntArray(7)
     val weekdayTotal = IntArray(7)
     val last30Done = IntArray(30)
@@ -247,10 +310,15 @@ fun calculateStats(
     var misses = 0
     var todayDone = 0
     var todayScheduled = 0
+    var activeDays = 0
+    var majorityDays = 0
+    var bounceBacks = 0
+    var resolvedMisses = 0
     var dow = dayOfWeekIndex(startEpoch)
 
     for (epochDay in startEpoch..todayEpoch) {
         val dayBit = 1 shl dow
+        val daysAgo = todayEpoch - epochDay
         var dayDone = 0
         var dayTotal = 0
         for (i in 0 until activeCount) {
@@ -259,19 +327,36 @@ fun calculateStats(
                 dayTotal++
                 perTotal[i]++
                 val doneSet = activeDoneSets[i]
-                if (doneSet != null && doneSet.contains(epochDay)) {
+                val isDone = doneSet != null && doneSet.contains(epochDay)
+                if (consecutiveMisses[i] == 1) {
+                    if (isDone) {
+                        bounceBacks++
+                        resolvedMisses++
+                    } else if (epochDay < todayEpoch) {
+                        resolvedMisses++
+                    } else {
+                        comebackHabitIds.add(h.id)
+                    }
+                }
+                if (isDone) {
                     dayDone++
                     perDone[i]++
+                    if (daysAgo in 0L..6L) perWeekDone[i]++
+                    if (epochDay == todayEpoch) perTodayDone[i] = 1
+                    consecutiveMisses[i] = 0
                     val nextCur = curStreak[i] + 1
                     curStreak[i] = nextCur
                     if (nextCur > bestStreak[i]) bestStreak[i] = nextCur
                 } else if (epochDay != todayEpoch) {
                     curStreak[i] = 0
+                    consecutiveMisses[i]++
                 }
             }
         }
         done += dayDone
         total += dayTotal
+        if (dayDone > 0) activeDays++
+        if (dayTotal > 0 && dayDone * 2 >= dayTotal) majorityDays++
         weekdayDone[dow] += dayDone
         weekdayTotal[dow] += dayTotal
         if (dayTotal > 0) {
@@ -281,7 +366,6 @@ fun calculateStats(
                 misses++
             }
         }
-        val daysAgo = todayEpoch - epochDay
         if (daysAgo < 30L) {
             val idx = daysAgo.toInt()
             last30Done[idx] = dayDone
@@ -332,6 +416,75 @@ fun calculateStats(
     val bestWeekday = (0..6)
         .filter { weekdayTotal[it] > 0 && weekdayDone[it] > 0 }
         .maxByOrNull { weekdayRates[it] }
+    val lowestWeekday = (0..6)
+        .filter { it != bestWeekday && weekdayTotal[it] >= 2 && weekdayRates[it] < 0.60f }
+        .minByOrNull { weekdayRates[it] }
+
+    var weekVotes = 0
+    var prevWeekVotes = 0
+    var recentBallotDone = 0
+    var recentBallotTotal = 0
+    for (ago in 0..13) {
+        if (ago <= 6) weekVotes += last30Done[ago] else prevWeekVotes += last30Done[ago]
+        recentBallotDone += last30Done[ago]
+        recentBallotTotal += last30Total[ago]
+    }
+
+    class IdentityBucket(
+        val key: String,
+        val label: String,
+        var emoji: String,
+        var topHabitVotes: Int,
+        var todayVotes: Int = 0,
+        var weekVotes: Int = 0,
+        var totalVotes: Int = 0,
+        var scheduledTotal: Int = 0,
+        var habitCount: Int = 0
+    )
+    val identityBuckets = LinkedHashMap<String, IdentityBucket>()
+    var unlinkedIdentityHabitCount = 0
+    for (i in 0 until activeCount) {
+        val h = active[i]
+        val cleanLabel = normalizeIdentityLabel(h.identity)
+        if (cleanLabel.isEmpty()) {
+            unlinkedIdentityHabitCount++
+            continue
+        }
+        val key = cleanLabel.lowercase(Locale.ROOT)
+        val habitVotes = perDone[i]
+        val bucket = identityBuckets.getOrPut(key) {
+            IdentityBucket(key = key, label = cleanLabel, emoji = h.emoji, topHabitVotes = habitVotes)
+        }
+        if (habitVotes > bucket.topHabitVotes) {
+            bucket.topHabitVotes = habitVotes
+            bucket.emoji = h.emoji
+        }
+        bucket.todayVotes += perTodayDone[i]
+        bucket.weekVotes += perWeekDone[i]
+        bucket.totalVotes += habitVotes
+        bucket.scheduledTotal += perTotal[i]
+        bucket.habitCount++
+    }
+    val identityVotes = identityBuckets.values
+        .map { b ->
+            IdentityVoteSummary(
+                key = b.key,
+                label = b.label,
+                emoji = b.emoji,
+                todayVotes = b.todayVotes,
+                weekVotes = b.weekVotes,
+                totalVotes = b.totalVotes,
+                scheduledTotal = b.scheduledTotal,
+                majorityPercent = if (b.scheduledTotal == 0) 0 else b.totalVotes * 100 / b.scheduledTotal,
+                nextMilestone = nextVoteMilestone(b.totalVotes),
+                habitCount = b.habitCount
+            )
+        }
+        .sortedWith(
+            compareByDescending<IdentityVoteSummary> { it.todayVotes }
+                .thenByDescending { it.totalVotes }
+                .thenBy { it.key }
+        )
 
     return Stats(
         completed = done,
@@ -349,7 +502,19 @@ fun calculateStats(
         peakHour = peakHour,
         avgCompletionMinute = avgMinute,
         weekdayRates = weekdayRates,
-        bestWeekday = bestWeekday
+        bestWeekday = bestWeekday,
+        lowestWeekday = lowestWeekday,
+        weekVotes = weekVotes,
+        prevWeekVotes = prevWeekVotes,
+        recentBallotDone = recentBallotDone,
+        recentBallotTotal = recentBallotTotal,
+        activeDays = activeDays,
+        majorityDays = majorityDays,
+        bounceBacks = bounceBacks,
+        resolvedMisses = resolvedMisses,
+        comebackHabitIds = comebackHabitIds,
+        identityVotes = identityVotes,
+        unlinkedIdentityHabitCount = unlinkedIdentityHabitCount
     )
 }
 

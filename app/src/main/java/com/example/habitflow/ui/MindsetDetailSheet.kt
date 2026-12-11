@@ -143,7 +143,7 @@ internal fun MindsetDetailSheet(
                             radius = radius
                         )
                         onDrawBehind {
-                            drawCircle(brush = glowBrush)
+                            drawRect(brush = glowBrush)
                         }
                     }
             ) {
@@ -292,8 +292,8 @@ internal fun MindsetDetailSheet(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (isBookmarked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = if (isBookmarked) "Remove favorite" else "Save favorite",
+                                imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = if (isBookmarked) "Remove bookmark" else "Save bookmark",
                                 tint = if (isBookmarked) accentInk else PaperInk,
                                 modifier = Modifier.size(21.dp)
                             )
@@ -384,12 +384,13 @@ private fun HabitPrefill.toHabit() = Habit(
     emoji = emoji
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PaperTagRow(vararg tags: String, accentInk: Color? = null) {
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         tags.filter { it.isNotBlank() }.forEachIndexed { idx, label ->
             Surface(
@@ -723,6 +724,9 @@ private fun PrincipleDetailContent(
         accentInk = accentInk,
         onClick = onTogglePracticed
     )
+    item.source.quietCredit()?.let { credit ->
+        PaperQuietAttribution("From $credit")
+    }
 }
 
 @Composable
@@ -887,6 +891,9 @@ private fun ReminderDetailContent(
         accentInk = accentInk,
         onClick = onTogglePracticed
     )
+    item.source.quietCredit()?.let { credit ->
+        PaperQuietAttribution("From $credit")
+    }
 }
 
 @Composable
@@ -908,7 +915,7 @@ private fun ChallengeDetailContent(
     PaperLeadParagraph("Why it works:", item.principle)
 
     MindsetTimerWidget(
-        initialSeconds = if (item.hasTwoMinTimer) 120 else (item.estimatedMinutes.coerceIn(2, 15) * 60),
+        initialSeconds = if (item.hasTwoMinTimer) 120 else (item.estimatedMinutes.coerceIn(2, 45) * 60),
         title = if (item.hasTwoMinTimer) "2-Minute Timer" else "Focus Timer",
         hapticsEnabled = hapticsEnabled,
         onWhitePaper = true
@@ -944,6 +951,9 @@ private fun ChallengeDetailContent(
         onCreateTask = { onCreateTask("${item.title}: ${item.objective}") },
         accentInk = accentInk
     )
+    item.source.quietCredit()?.let { credit ->
+        PaperQuietAttribution("From $credit")
+    }
 }
 
 @Composable
@@ -954,12 +964,27 @@ private fun ExampleDetailContent(
     onCreateTask: (String) -> Unit
 ) {
     val cleanPrinciple = remember(item.principle) { item.principle.cleanPrincipleLabel() }
-    PaperTagRow(cleanPrinciple, accentInk = accentInk)
+    val topicTag = remember(item.tags) {
+        item.tags.firstOrNull { !it.equals("pebbleshift", ignoreCase = true) }
+            ?.replaceFirstChar { it.uppercase() }
+            ?: "Story"
+    }
+    if (item.source.origin == SourceOrigin.PEBBLESHIFT_ORIGINAL) {
+        PaperTagRow(topicTag, "Illustrative story", accentInk = accentInk)
+    } else {
+        PaperTagRow(topicTag, accentInk = accentInk)
+    }
     PaperHeadline(item.title)
 
+    if (cleanPrinciple.isNotBlank()) {
+        PaperLeadParagraph("Key idea:", cleanPrinciple)
+    }
     PaperLeadParagraph("Context:", item.situation)
-    PaperLeadParagraph("Challenge:", item.problem)
-    PaperLeadParagraph("Shift:", item.whatChanged)
+    PaperLeadParagraph(
+        lead = if (item.problem.trimEnd().endsWith("?")) "Question:" else "Challenge:",
+        body = item.problem
+    )
+    PaperLeadParagraph("What happened:", item.whatChanged)
     PaperLeadParagraph("Takeaway:", item.lesson)
     PaperLeadParagraph("Apply it:", item.practicalApplication)
 
@@ -970,6 +995,8 @@ private fun ExampleDetailContent(
         onCreateTask = { onCreateTask(item.practicalApplication) },
         accentInk = accentInk
     )
+    val attribution = item.source.quietCredit()?.let { "From $it" } ?: "Illustrative PebbleShift story"
+    PaperQuietAttribution(attribution)
 }
 
 @Composable
@@ -1019,25 +1046,26 @@ private fun ReflectionDetailContent(
         ScorecardInteractiveSection(store = store, items = userState.scorecardItems, accentInk = accentInk)
     }
 
-    if (exercise.interactiveMode == ReflectionInteractiveMode.TWO_MIN_SHRINKER) {
-        MindsetTimerWidget(
-            initialSeconds = 120,
-            title = "2-Minute Timer",
-            hapticsEnabled = hapticsEnabled,
-            onWhitePaper = true
-        )
-    }
-
     if (exercise.fields.isNotEmpty()) {
         PaperSectionBox("Workspace (auto-saved)", accentInk = accentInk) {
             exercise.fields.forEach { spec ->
                 val value = userState.fieldValue(exercise.id, spec.key, if (spec.isSlider) "3" else "")
                 if (spec.isSlider) {
                     val numeric = value.toFloatOrNull()?.coerceIn(1f, 5f) ?: 3f
+                    val stepInt = numeric.roundToInt()
+                    val readout = when {
+                        exercise.id == "re_10" -> when (stepInt) {
+                            1 -> "1 step"
+                            5 -> "5+ steps"
+                            else -> "$stepInt steps"
+                        }
+                        exercise.id == "re_14" && stepInt == 3 -> "3/5 · Sweet spot"
+                        else -> "$stepInt/5"
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(spec.label, style = MaterialTheme.typography.labelLarge, color = PaperInk, modifier = Modifier.weight(1f))
-                            Text("${numeric.roundToInt()}/5", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accentInk)
+                            Text(readout, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accentInk)
                         }
                         Slider(
                             value = numeric,
@@ -1088,6 +1116,15 @@ private fun ReflectionDetailContent(
 
             LiveBuilderPreview(exercise = exercise, userState = userState, accentInk = accentInk)
         }
+    }
+
+    if (exercise.interactiveMode == ReflectionInteractiveMode.TWO_MIN_SHRINKER) {
+        MindsetTimerWidget(
+            initialSeconds = 120,
+            title = "2-Minute Timer",
+            hapticsEnabled = hapticsEnabled,
+            onWhitePaper = true
+        )
     }
 
     ReflectionExportActions(
@@ -1267,36 +1304,113 @@ private fun LiveBuilderPreview(
     val preview = when (exercise.interactiveMode) {
         ReflectionInteractiveMode.INTENTION_BUILDER -> {
             val behavior = userState.fieldValue(exercise.id, "behavior").trim().ifEmpty { "[behavior]" }
-            val time = userState.fieldValue(exercise.id, "time").trim().ifEmpty { "[time]" }
-            val loc = userState.fieldValue(exercise.id, "location").trim().ifEmpty { "[location]" }
-            "Preview: I will $behavior at $time in $loc."
+            val rawTime = userState.fieldValue(exercise.id, "time").trim()
+            val timePhrase = when {
+                rawTime.isEmpty() -> "at [time]"
+                rawTime.startsWith("at ", ignoreCase = true) -> rawTime
+                else -> "at $rawTime"
+            }
+            val rawLoc = userState.fieldValue(exercise.id, "location").trim()
+            val locPhrase = when {
+                rawLoc.isEmpty() -> "in [location]"
+                rawLoc.startsWith("in ", ignoreCase = true) ||
+                    rawLoc.startsWith("at ", ignoreCase = true) ||
+                    rawLoc.startsWith("on ", ignoreCase = true) -> rawLoc
+                else -> "in $rawLoc"
+            }
+            "Preview: I will $behavior $timePhrase $locPhrase."
         }
         ReflectionInteractiveMode.HABIT_STACK_BUILDER -> {
-            val current = userState.fieldValue(exercise.id, "current").trim().ifEmpty { "[current habit]" }
-            val next = userState.fieldValue(exercise.id, "new_habit").trim().ifEmpty { "[new habit]" }
+            val rawCurrent = userState.fieldValue(exercise.id, "current").trim()
+                .replace(Regex("^(after\\s+)?i\\s+", RegexOption.IGNORE_CASE), "")
+            val rawNext = userState.fieldValue(exercise.id, "new_habit").trim()
+                .replace(Regex("^i\\s+will\\s+", RegexOption.IGNORE_CASE), "")
+            val current = rawCurrent.ifEmpty { "[current habit]" }
+            val next = rawNext.ifEmpty { "[new habit]" }
             "Preview: After I $current, I will $next."
+        }
+        ReflectionInteractiveMode.IDENTITY_BUILDER -> {
+            val rawId = userState.fieldValue(exercise.id, "identity").trim()
+            if (rawId.isEmpty()) {
+                ""
+            } else {
+                val formatted = if (rawId.startsWith("I am", ignoreCase = true) || rawId.startsWith("I'm", ignoreCase = true)) {
+                    rawId
+                } else {
+                    "I am $rawId"
+                }
+                "Preview: ${formatted.trimEnd('.')}."
+            }
         }
         ReflectionInteractiveMode.REFRAME_LAB -> {
             val before = userState.fieldValue(exercise.id, "before_res", "3").toIntOrNull() ?: 3
             val after = userState.fieldValue(exercise.id, "after_res", "3").toIntOrNull() ?: 3
             val diff = before - after
-            if (diff > 0) "Shift: Resistance dropped by $diff points!" else "Shift resistance after rewriting with 'I get to...'."
+            if (diff > 0) {
+                val unit = if (diff == 1) "point" else "points"
+                "Shift: Resistance dropped by $diff $unit!"
+            } else if (diff < 0) {
+                "Resistance rose slightly — try naming a benefit that genuinely matters to you after “because…”."
+            } else {
+                "Rewrite using “I get to… because…” above, then slide the after score to compare."
+            }
         }
         ReflectionInteractiveMode.FRICTION_AUDIT -> {
             val good = userState.fieldValue(exercise.id, "good_steps", "3").toIntOrNull() ?: 3
             val bad = userState.fieldValue(exercise.id, "bad_steps", "3").toIntOrNull() ?: 3
-            "Friction check: Good steps = $good (target <= 3) · Bad steps = $bad (target >= 5)."
+            val goodLabel = if (good >= 5) "5+" else "$good"
+            val badLabel = if (bad >= 5) "5+" else "$bad"
+            "Friction check: Good steps = $goodLabel (aim ≤ 3) · Bad steps = $badLabel (aim ≥ 5)."
         }
         ReflectionInteractiveMode.RATING_SLIDERS -> {
-            if (exercise.id == "re_duck_01") {
-                val p = userState.fieldValue(exercise.id, "passion_score", "3").toIntOrNull() ?: 3
-                val s = userState.fieldValue(exercise.id, "perseverance_score", "3").toIntOrNull() ?: 3
-                "Grit average: ${"%.1f".format((p + s) / 2.0)} / 5.0"
+            when (exercise.id) {
+                "re_duck_01" -> {
+                    val p = userState.fieldValue(exercise.id, "passion_score", "3").toIntOrNull() ?: 3
+                    val s = userState.fieldValue(exercise.id, "perseverance_score", "3").toIntOrNull() ?: 3
+                    "Grit average: ${"%.1f".format((p + s) / 2.0)} / 5.0"
+                }
+                "re_14" -> {
+                    when (userState.fieldValue(exercise.id, "difficulty_feel", "3").toIntOrNull() ?: 3) {
+                        1, 2 -> "A bit too easy — try nudging difficulty up ~4–5% to prevent boredom."
+                        3 -> "Right in the Goldilocks sweet spot — keep clear feedback so progress stays visible."
+                        else -> "A bit too steep — scale back slightly so showing up stays steady."
+                    }
+                }
+                "re_pink_01" -> {
+                    val scores = listOf(
+                        "Autonomy" to (userState.fieldValue(exercise.id, "autonomy", "3").toIntOrNull() ?: 3),
+                        "Mastery" to (userState.fieldValue(exercise.id, "mastery", "3").toIntOrNull() ?: 3),
+                        "Purpose" to (userState.fieldValue(exercise.id, "purpose", "3").toIntOrNull() ?: 3)
+                    )
+                    val lowest = scores.minBy { it.second }
+                    "Lowest lever: ${lowest.first} (${lowest.second}/5) — aim today's tweak there."
+                }
+                "re_bro_01" -> {
+                    val scores = listOf(
+                        "Boundaries" to (userState.fieldValue(exercise.id, "boundaries", "3").toIntOrNull() ?: 3),
+                        "Reliability" to (userState.fieldValue(exercise.id, "reliability", "3").toIntOrNull() ?: 3),
+                        "Accountability" to (userState.fieldValue(exercise.id, "accountability", "3").toIntOrNull() ?: 3)
+                    )
+                    val lowest = scores.minBy { it.second }
+                    "Focus pillar: ${lowest.first} (${lowest.second}/5) — pick one small promise there."
+                }
+                else -> ""
+            }
+        }
+        else -> {
+            if (exercise.id == "re_12") {
+                val habit = userState.fieldValue(exercise.id, "contract_habit").trim()
+                val witness = userState.fieldValue(exercise.id, "witness").trim()
+                val penalty = userState.fieldValue(exercise.id, "penalty").trim()
+                if (habit.isNotEmpty() || witness.isNotEmpty() || penalty.isNotEmpty()) {
+                    "Contract: I will ${habit.ifEmpty { "[habit]" }}, witnessed by ${witness.ifEmpty { "[witness]" }}. If I miss: ${penalty.ifEmpty { "[consequence]" }}."
+                } else {
+                    ""
+                }
             } else {
                 ""
             }
         }
-        else -> ""
     }
     if (preview.isNotBlank()) {
         Surface(
@@ -1332,9 +1446,18 @@ private fun ReflectionExportActions(
         Surface(
             onClick = {
                 if (identityVal.isBlank()) {
-                    onMessage("Enter your identity statement above first.")
+                    onMessage("Fill in your statement above first.")
                 } else {
-                    onUpdateIdentityMotto(identityVal)
+                    val formattedMotto = if (
+                        exercise.id == "re_07" &&
+                        !identityVal.startsWith("I am", ignoreCase = true) &&
+                        !identityVal.startsWith("I'm", ignoreCase = true)
+                    ) {
+                        "I am $identityVal"
+                    } else {
+                        identityVal
+                    }
+                    onUpdateIdentityMotto(formattedMotto)
                     onMessage("Updated your Profile Identity Motto!")
                 }
             },
@@ -1362,14 +1485,19 @@ private fun ReflectionExportActions(
                 val t = userState.fieldValue(exercise.id, "time").trim()
                 val l = userState.fieldValue(exercise.id, "location").trim()
                 val cue = listOfNotNull(
-                    t.takeIf { it.isNotEmpty() }?.let { "at $it" },
-                    l.takeIf { it.isNotEmpty() }?.let { "in $it" }
+                    t.takeIf { it.isNotEmpty() }?.let { if (it.startsWith("at ", ignoreCase = true)) it else "at $it" },
+                    l.takeIf { it.isNotEmpty() }?.let {
+                        if (it.startsWith("in ", ignoreCase = true) || it.startsWith("at ", ignoreCase = true) || it.startsWith("on ", ignoreCase = true)) it else "in $it"
+                    }
                 ).joinToString(" ")
                 Habit(name = b, cue = cue, note = "Implementation Intention", emoji = "⏰")
             }
             ReflectionInteractiveMode.HABIT_STACK_BUILDER -> {
                 val c = userState.fieldValue(exercise.id, "current").trim()
-                val n = userState.fieldValue(exercise.id, "new_habit").trim().ifEmpty { "do my stacked habit" }
+                    .replace(Regex("^(after\\s+)?i\\s+", RegexOption.IGNORE_CASE), "")
+                val n = userState.fieldValue(exercise.id, "new_habit").trim()
+                    .replace(Regex("^i\\s+will\\s+", RegexOption.IGNORE_CASE), "")
+                    .ifEmpty { "do my stacked habit" }
                 Habit(name = n, cue = if (c.isNotEmpty()) "after I $c" else "", note = "Habit Stack", emoji = "🔗")
             }
             ReflectionInteractiveMode.TWO_MIN_SHRINKER -> {
@@ -1379,13 +1507,28 @@ private fun ReflectionExportActions(
             }
             ReflectionInteractiveMode.IDENTITY_BUILDER -> {
                 val id = userState.fieldValue(exercise.id, "identity").trim()
-                Habit(name = "cast a daily vote", identity = id, note = "Identity-based habit", emoji = "✦")
+                val firstProof = userState.fieldValue(exercise.id, "proofs")
+                    .lineSequence()
+                    .map { it.trim().replace(Regex("^(\\d+[.)]|[-•*])\\s*"), "") }
+                    .firstOrNull { it.isNotEmpty() }
+                    ?: "cast a daily vote"
+                Habit(name = firstProof, identity = id, note = "Identity-based habit", emoji = "✦")
             }
             else -> {
-                val name = userState.fieldValue(exercise.id, "keystone_choice").trim()
-                    .ifEmpty { userState.fieldValue(exercise.id, "location_time").trim() }
-                    .ifEmpty { exercise.title }
-                Habit(name = name, note = exercise.purpose, emoji = "🌱")
+                if (exercise.id == "re_new_01") {
+                    val slot = userState.fieldValue(exercise.id, "location_time").trim()
+                    val rules = userState.fieldValue(exercise.id, "rules").trim()
+                    Habit(
+                        name = "deep work session",
+                        cue = slot,
+                        note = rules.ifEmpty { exercise.purpose },
+                        emoji = "🧠"
+                    )
+                } else {
+                    val name = userState.fieldValue(exercise.id, "keystone_choice").trim()
+                        .ifEmpty { exercise.title }
+                    Habit(name = name, note = exercise.purpose, emoji = "🌱")
+                }
             }
         }
         PaperImplementActions(
@@ -1407,7 +1550,16 @@ private fun ReflectionExportActions(
                 .ifEmpty { userState.fieldValue(exercise.id, "need_task").trim() }
             "re_10" -> userState.fieldValue(exercise.id, "friction_fix").trim()
             "re_11" -> userState.fieldValue(exercise.id, "activation").trim()
-            "re_12" -> userState.fieldValue(exercise.id, "contract_habit").trim()
+            "re_12" -> {
+                val habit = userState.fieldValue(exercise.id, "contract_habit").trim()
+                val witness = userState.fieldValue(exercise.id, "witness").trim()
+                val penalty = userState.fieldValue(exercise.id, "penalty").trim()
+                listOfNotNull(
+                    habit.takeIf { it.isNotEmpty() },
+                    witness.takeIf { it.isNotEmpty() }?.let { "witness: $it" },
+                    penalty.takeIf { it.isNotEmpty() }?.let { "if missed: $it" }
+                ).joinToString(" · ")
+            }
             "re_15" -> userState.fieldValue(exercise.id, "outreach").trim()
             "re_new_02" -> userState.fieldValue(exercise.id, "cut_plan").trim()
             "re_covey_02" -> userState.fieldValue(exercise.id, "q2_blocks").trim()
@@ -1419,7 +1571,7 @@ private fun ReflectionExportActions(
         }.ifEmpty { exercise.title }
 
         PaperImplementActions(
-            taskLabel = "Add Next Action to To-Do",
+            taskLabel = if (exercise.id == "re_01") "Save Note to To-Do" else "Add Next Action to To-Do",
             onCreateTask = { onCreateTask(suggestedTask) },
             accentInk = accentInk
         )
@@ -1431,7 +1583,7 @@ private fun ChapterDetailContent(chapter: AtomicChapterSummary, accentInk: Color
     PaperTagRow(chapter.numberLabel, chapter.lawTag, accentInk = accentInk)
     PaperHeadline(chapter.title)
 
-    PaperLeadParagraph("Story:", chapter.narrativeHook)
+    PaperLeadParagraph("Overview:", chapter.narrativeHook)
 
     PaperSectionBox("Key ideas", accentInk = accentInk) {
         chapter.keyFrameworks.forEach { fw ->
@@ -1451,7 +1603,7 @@ private fun BookDetailContent(book: CompanionBookSummary, accentInk: Color) {
 
     PaperLeadParagraph("Core idea:", book.coreFramework)
 
-    PaperSectionBox("Key tools", accentInk = accentInk) {
+    PaperSectionBox("Key chapters & ideas", accentInk = accentInk) {
         book.keyChapters.forEach { ch ->
             Text("• $ch", fontFamily = FontFamily.Serif, fontSize = 15.5.sp, lineHeight = 23.sp, color = PaperBody)
         }

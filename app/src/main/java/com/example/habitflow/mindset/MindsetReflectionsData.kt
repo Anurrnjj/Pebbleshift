@@ -14,10 +14,10 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Awareness",
         estimatedMinutes = 10,
         tags = listOf("scorecard", "awareness", "obvious"),
-        source = MindsetSources.atomicHabits("Ch 4", "PDF p. 54-57"),
+        source = MindsetSources.atomicHabits("Ch 4"),
         interactiveMode = ReflectionInteractiveMode.SCORECARD_BUILDER,
         fields = listOf(
-            ReflectionFieldSpec("top_insight", "Which + habits serve your identity, and which - habits drain it?", "Write one key pattern you noticed...", isMultiline = true)
+            ReflectionFieldSpec("top_insight", "Key pattern or next fix", "Which + habits help and which - habits drain you?", isMultiline = true)
         ),
         supportsTaskExport = true
     ),
@@ -34,13 +34,13 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Law 1 · Inversion",
         estimatedMinutes = 8,
         tags = listOf("cues", "invisible", "self-control"),
-        source = MindsetSources.atomicHabits("Ch 7", "PDF p. 77-82"),
+        source = MindsetSources.atomicHabits("Ch 7"),
         fields = listOf(
             ReflectionFieldSpec("habit_name", "Unwanted habit", "e.g. Late-night phone scrolling"),
-            ReflectionFieldSpec("when_where", "Where & when does it strike?", "e.g. 10:30 PM in bed"),
-            ReflectionFieldSpec("emotion_cue", "Preceding mood & cue object", "e.g. Bored/tired + phone beside pillow"),
-            ReflectionFieldSpec("obviousness", "How obvious is the cue right now?", isSlider = true, sliderMinLabel = "Hidden (1)", sliderMaxLabel = "In face (5)"),
-            ReflectionFieldSpec("invisibility_fix", "How will you make this cue invisible tomorrow?", "e.g. Charge phone in the kitchen", isMultiline = true)
+            ReflectionFieldSpec("when_where", "Where, when & who is around?", "e.g. 10:30 PM in bed, alone"),
+            ReflectionFieldSpec("emotion_cue", "Mood & trigger object", "e.g. Bored/tired + phone beside pillow"),
+            ReflectionFieldSpec("obviousness", "How visible is this cue?", isSlider = true, sliderMinLabel = "Hidden (1)", sliderMaxLabel = "Right there (5)"),
+            ReflectionFieldSpec("invisibility_fix", "How to hide it tomorrow", "e.g. Charge phone in the kitchen", isMultiline = true)
         ),
         supportsTaskExport = true
     ),
@@ -57,12 +57,12 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Law 1 · Obvious",
         estimatedMinutes = 5,
         tags = listOf("implementation intention", "cue", "obvious"),
-        source = MindsetSources.atomicHabits("Ch 5", "PDF p. 60"),
+        source = MindsetSources.atomicHabits("Ch 5"),
         interactiveMode = ReflectionInteractiveMode.INTENTION_BUILDER,
         fields = listOf(
             ReflectionFieldSpec("behavior", "I will...", "e.g. read 2 pages"),
             ReflectionFieldSpec("time", "At what exact time?", "e.g. 7:30 AM"),
-            ReflectionFieldSpec("location", "In what exact location?", "e.g. my kitchen table"),
+            ReflectionFieldSpec("location", "In what exact location?", "e.g. the kitchen"),
             ReflectionFieldSpec("confidence", "How realistic does this feel?", isSlider = true, sliderMinLabel = "Low (1)", sliderMaxLabel = "Sure (5)")
         ),
         supportsHabitExport = true
@@ -74,18 +74,18 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         instructions = listOf(
             "Choose a daily habit you already never skip (brushing teeth, pouring coffee, closing laptop).",
             "Pair a tiny <30-second or 2-minute new habit immediately afterward.",
-            "Tap Create Habit below to install your stack right into PebbleShift."
+            "Tap “Create Habit from This Reflection” below to save your stack right into PebbleShift."
         ),
         completionCondition = "Define your stack and export or test it today.",
         category = "Law 1 · Obvious",
         estimatedMinutes = 8,
         tags = listOf("habit stacking", "cue", "easy"),
-        source = MindsetSources.atomicHabits("Ch 5", "PDF p. 63-67"),
+        source = MindsetSources.atomicHabits("Ch 5"),
         interactiveMode = ReflectionInteractiveMode.HABIT_STACK_BUILDER,
         fields = listOf(
-            ReflectionFieldSpec("current", "After I [current daily habit]...", "e.g. pour my morning coffee"),
-            ReflectionFieldSpec("new_habit", "I will [new tiny habit]...", "e.g. write 1 gratitude line"),
-            ReflectionFieldSpec("backup_stack", "Optional second stack for evening", "e.g. After dinner dishes, I will lay out gym clothes", isMultiline = true)
+            ReflectionFieldSpec("current", "After I...", "e.g. pour my morning coffee"),
+            ReflectionFieldSpec("new_habit", "I will...", "e.g. write 1 gratitude line"),
+            ReflectionFieldSpec("backup_stack", "Optional evening stack", "e.g. After dinner dishes, lay out workout clothes", isMultiline = true)
         ),
         supportsHabitExport = true
     ),
@@ -102,10 +102,10 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Law 1 · Obvious",
         estimatedMinutes = 15,
         tags = listOf("environment", "design", "sacred space"),
-        source = MindsetSources.atomicHabits("Ch 6-7", "PDF p. 68-82"),
+        source = MindsetSources.atomicHabits("Ch 6-7"),
         fields = listOf(
-            ReflectionFieldSpec("desk_change", "Desk upgrade (add good cue / hide bad)", "e.g. Water bottle in center; dock phone across room", isMultiline = true),
-            ReflectionFieldSpec("kitchen_change", "Kitchen upgrade", "e.g. Fruit bowl eye-level; snacks in high cabinet", isMultiline = true),
+            ReflectionFieldSpec("desk_change", "Desk upgrade", "e.g. Water bottle front and center; phone across room", isMultiline = true),
+            ReflectionFieldSpec("kitchen_change", "Kitchen upgrade", "e.g. Fruit bowl at eye level; snacks in high cabinet", isMultiline = true),
             ReflectionFieldSpec("bedroom_change", "Bedroom / phone upgrade", "e.g. Paperback on pillow; charger outside bedroom", isMultiline = true)
         ),
         supportsTaskExport = true
@@ -123,12 +123,12 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Law 3 · Easy",
         estimatedMinutes = 5,
         tags = listOf("two-minute rule", "gateway", "easy"),
-        source = MindsetSources.atomicHabits("Ch 13", "PDF p. 134-142"),
+        source = MindsetSources.atomicHabits("Ch 13"),
         interactiveMode = ReflectionInteractiveMode.TWO_MIN_SHRINKER,
         fields = listOf(
-            ReflectionFieldSpec("big_habit", "Big habit you've been delaying", "e.g. Write 1,000 words or run 5 km"),
-            ReflectionFieldSpec("gateway", "Your <2-minute gateway version", "e.g. Write 1 sentence / lace up shoes"),
-            ReflectionFieldSpec("after_note", "How did it feel once the 2 minutes started?", "Often momentum kicks in...", isMultiline = true)
+            ReflectionFieldSpec("big_habit", "Big habit you're delaying", "e.g. Write 1,000 words or run 5 km"),
+            ReflectionFieldSpec("gateway", "Under-2-minute starter step", "e.g. Write 1 sentence / lace up shoes"),
+            ReflectionFieldSpec("after_note", "How did starting feel?", "Often momentum kicks in once you begin...", isMultiline = true)
         ),
         supportsHabitExport = true
     ),
@@ -145,12 +145,12 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Identity",
         estimatedMinutes = 8,
         tags = listOf("identity", "votes", "mindset"),
-        source = MindsetSources.atomicHabits("Ch 2", "PDF p. 31-36"),
+        source = MindsetSources.atomicHabits("Ch 2"),
         interactiveMode = ReflectionInteractiveMode.IDENTITY_BUILDER,
         fields = listOf(
             ReflectionFieldSpec("identity", "I am...", "e.g. a calm, consistent reader"),
-            ReflectionFieldSpec("proofs", "3 tiny proofs ('votes') this week", "1. Read 1 page nightly\n2. Carry book in bag\n3. Share 1 takeaway", isMultiline = true),
-            ReflectionFieldSpec("old_story", "Old self-limiting story you are releasing", "e.g. I'm terrible at sticking with routines")
+            ReflectionFieldSpec("proofs", "3 tiny proofs this week", "1. Read 1 page nightly\n2. Carry book in bag\n3. Share 1 takeaway", isMultiline = true),
+            ReflectionFieldSpec("old_story", "Old story you're letting go", "e.g. I'm terrible at sticking with routines")
         ),
         supportsHabitExport = true,
         supportsIdentityMottoExport = true
@@ -165,15 +165,15 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
             "Keep reviews calm, curious, and guilt-free."
         ),
         completionCondition = "Rate your consistency and write one practical adjustment for next week.",
-        category = "Review · Ch 20",
+        category = "Weekly Review",
         estimatedMinutes = 10,
         tags = listOf("review", "reflection", "mastery"),
-        source = MindsetSources.atomicHabits("Ch 16 & 20", "PDF p. 160-175, 204-210"),
+        source = MindsetSources.atomicHabits("Ch 16 & 20"),
         fields = listOf(
-            ReflectionFieldSpec("wins", "Which habits stayed smooth & automatic?", "List 2-3 smooth habits...", isMultiline = true),
-            ReflectionFieldSpec("drift", "Where did automation hide an error or slip?", "e.g. Skipped warm-up / rushed evening wind-down", isMultiline = true),
-            ReflectionFieldSpec("consistency_score", "Weekly consistency satisfaction", isSlider = true, sliderMinLabel = "Rocky (1)", sliderMaxLabel = "Solid (5)"),
-            ReflectionFieldSpec("tweak", "One 1% adjustment for next week", "e.g. Move yoga mat near bed", isMultiline = true)
+            ReflectionFieldSpec("wins", "Smooth habits this week", "List 2–3 routines that felt automatic...", isMultiline = true),
+            ReflectionFieldSpec("drift", "Where quality drifted", "e.g. Skipped warm-up / rushed wind-down", isMultiline = true),
+            ReflectionFieldSpec("consistency_score", "Weekly consistency feel", isSlider = true, sliderMinLabel = "Rocky (1)", sliderMaxLabel = "Solid (5)"),
+            ReflectionFieldSpec("tweak", "One 1% fix for next week", "e.g. Move yoga mat near bed", isMultiline = true)
         ),
         supportsTaskExport = true
     ),
@@ -184,13 +184,13 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         instructions = listOf(
             "Name a habit you NEED to do regularly.",
             "Pick an enjoyable activity you genuinely WANT.",
-            "Write a strict contingency rule: 'I will ONLY enjoy [want] while [need].'"
+            "Write an only-while rule: 'I will ONLY enjoy [want] while [need].'"
         ),
-        completionCondition = "Define a clear contingent bundle and schedule when to test it.",
+        completionCondition = "Define one clear only-while bundle (and export it to To-Do to try today).",
         category = "Law 2 · Attractive",
         estimatedMinutes = 8,
         tags = listOf("temptation bundling", "attractive", "motivation"),
-        source = MindsetSources.atomicHabits("Ch 8", "PDF p. 88-90"),
+        source = MindsetSources.atomicHabits("Ch 8"),
         fields = listOf(
             ReflectionFieldSpec("need_task", "Habit I NEED to do", "e.g. 25-min brisk walk / folding laundry"),
             ReflectionFieldSpec("want_treat", "Treat I WANT to enjoy", "e.g. Favorite audiobook or mystery podcast"),
@@ -200,32 +200,32 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
     ),
     ReflectionExercise(
         id = "re_10",
-        title = "Friction Audit Calculator",
-        purpose = "Measure and shrink starting effort for good habits while raising friction on bad ones.",
+        title = "Friction Step Audit",
+        purpose = "Measure and shrink starting effort for good habits while adding steps before bad ones.",
         instructions = listOf(
-            "Count exact steps required to perform one good habit (target <= 3 steps).",
-            "Count steps to indulge in one unwanted habit (push toward >= 5 steps).",
+            "Count exact steps required to perform one good habit (aim for ≤ 3 steps).",
+            "Count steps to indulge in one unwanted habit (push toward 5+ steps).",
             "Plan one concrete physical friction change tonight."
         ),
         completionCondition = "Log step counts and one friction edit.",
         category = "Law 3 · Easy",
         estimatedMinutes = 10,
         tags = listOf("friction", "least effort", "easy"),
-        source = MindsetSources.atomicHabits("Ch 12", "PDF p. 123-133"),
+        source = MindsetSources.atomicHabits("Ch 12"),
         interactiveMode = ReflectionInteractiveMode.FRICTION_AUDIT,
         fields = listOf(
             ReflectionFieldSpec("good_habit", "Good habit to ease", "e.g. Morning run"),
-            ReflectionFieldSpec("good_steps", "Current steps to start (aim <= 3)", isSlider = true, sliderMinLabel = "1 step", sliderMaxLabel = "5+ steps"),
+            ReflectionFieldSpec("good_steps", "Steps to start (aim ≤ 3)", isSlider = true, sliderMinLabel = "1 step", sliderMaxLabel = "5+ steps"),
             ReflectionFieldSpec("bad_habit", "Unwanted habit to slow down", "e.g. Late-night snacking / scrolling"),
-            ReflectionFieldSpec("bad_steps", "Current steps to indulge (aim >= 5)", isSlider = true, sliderMinLabel = "1 step", sliderMaxLabel = "5+ steps"),
+            ReflectionFieldSpec("bad_steps", "Steps to indulge (aim 5+)", isSlider = true, sliderMinLabel = "1 step", sliderMaxLabel = "5+ steps"),
             ReflectionFieldSpec("friction_fix", "Tonight's friction fix", "e.g. Shoes by bed; unplug TV after dinner", isMultiline = true)
         ),
         supportsTaskExport = true
     ),
     ReflectionExercise(
         id = "re_11",
-        title = "Commitment Device Builder (Ulysses Lock)",
-        purpose = "Use one clear present decision to make tomorrow's right habit inevitable.",
+        title = "Commitment Device Builder",
+        purpose = "Set a one-time upfront lock (a “Ulysses contract”) that limits future temptation before your willpower drops.",
         instructions = listOf(
             "Identify your highest-temptation window tomorrow.",
             "Choose a lock: website blocker, smaller dinnerware, alarm across the room, prepaid session.",
@@ -235,10 +235,10 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Law 3 · Inversion",
         estimatedMinutes = 10,
         tags = listOf("commitment device", "discipline", "automation"),
-        source = MindsetSources.atomicHabits("Ch 14", "PDF p. 143-150"),
+        source = MindsetSources.atomicHabits("Ch 14"),
         fields = listOf(
             ReflectionFieldSpec("temptation", "Temptation window", "e.g. Checking feeds during 9 AM work"),
-            ReflectionFieldSpec("device_type", "Lock type (blocker / placement / auto-transfer / prepay)", "e.g. App blocker 8-11 AM + phone in bag"),
+            ReflectionFieldSpec("device_type", "Lock type", "e.g. App blocker 8–11 AM + phone in bag"),
             ReflectionFieldSpec("activation", "Exact setup action today", "e.g. Configure focus mode right now", isMultiline = true)
         ),
         supportsTaskExport = true
@@ -256,20 +256,20 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Law 4 · Satisfying",
         estimatedMinutes = 10,
         tags = listOf("contract", "accountability", "satisfying"),
-        source = MindsetSources.atomicHabits("Ch 17", "PDF p. 176-183"),
+        source = MindsetSources.atomicHabits("Ch 17"),
         fields = listOf(
             ReflectionFieldSpec("contract_habit", "Habit & frequency", "e.g. Work out 4x this week before 8 AM"),
             ReflectionFieldSpec("witness", "Accountability witness", "e.g. Sam (sibling / workout buddy)"),
-            ReflectionFieldSpec("penalty", "Immediate consequence if missed", "e.g. Buy Sam lunch or transfer $15")
+            ReflectionFieldSpec("penalty", "Immediate consequence if missed", "e.g. Treat Sam to coffee or do the dishes")
         ),
         supportsTaskExport = true
     ),
     ReflectionExercise(
         id = "re_13",
         title = "Plateau Patience Map",
-        purpose = "Stay grounded during the Valley of Disappointment by naming hidden stored gains.",
+        purpose = "Stay grounded during the Valley of Disappointment—the early flat gap where effort stores up like heat warming an ice cube toward 0°C (32°F)—by naming hidden gains.",
         instructions = listOf(
-            "Rate where a stubborn habit currently sits along the curve.",
+            "Rate where a stubborn habit currently sits—from early flat effort (1) to visible breakthrough (5).",
             "Write 3 invisible gains already accumulated (better mood, discipline, slight stamina).",
             "Pick a calm date 14 days ahead before re-evaluating."
         ),
@@ -277,32 +277,32 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Patience",
         estimatedMinutes = 7,
         tags = listOf("plateau", "patience", "persistence"),
-        source = MindsetSources.atomicHabits("Ch 1", "PDF p. 20-22"),
+        source = MindsetSources.atomicHabits("Ch 1"),
         fields = listOf(
             ReflectionFieldSpec("habit_focus", "Habit currently feeling slow", "e.g. Learning Spanish / fitness"),
-            ReflectionFieldSpec("valley_stage", "Where are you on the curve? (1=Early flat, 5=Breakthrough)", isSlider = true, sliderMinLabel = "Valley (1)", sliderMaxLabel = "Melt (5)"),
+            ReflectionFieldSpec("valley_stage", "Current progress stage", isSlider = true, sliderMinLabel = "Early flat (1)", sliderMaxLabel = "Breakthrough (5)"),
             ReflectionFieldSpec("stored_wins", "3 invisible wins banked so far", "1. ...\n2. ...\n3. ...", isMultiline = true)
         )
     ),
     ReflectionExercise(
         id = "re_14",
         title = "Goldilocks Zone Tuner",
-        purpose = "Dial challenge into the ~4% sweet spot where motivation and flow peak.",
+        purpose = "Dial challenge into the ~4–5% sweet spot where motivation and flow peak.",
         instructions = listOf(
-            "Rate your target habit's current difficulty from 1 (too easy/bored) to 5 (too hard/anxious).",
-            "Nudge up 5% if boring, or scale down 5% if overwhelming.",
+            "Rate your target habit's current difficulty from 1 (too easy/bored) to 5 (too hard/anxious) — 3 is the sweet spot.",
+            "Nudge up 4–5% if boring, or scale down if overwhelming.",
             "Define immediate feedback that shows progress."
         ),
         completionCondition = "Rate difficulty and write your tuned adjustment.",
-        category = "Advanced · Ch 19",
+        category = "Habit Tuning",
         estimatedMinutes = 5,
         tags = listOf("goldilocks", "flow", "growth"),
-        source = MindsetSources.atomicHabits("Ch 19", "PDF p. 193-203"),
+        source = MindsetSources.atomicHabits("Ch 19"),
         interactiveMode = ReflectionInteractiveMode.RATING_SLIDERS,
         fields = listOf(
             ReflectionFieldSpec("habit_name", "Habit to calibrate", "e.g. Daily push-ups or Spanish study"),
             ReflectionFieldSpec("difficulty_feel", "Current challenge level", isSlider = true, sliderMinLabel = "Boring (1)", sliderMaxLabel = "Overwhelming (5)"),
-            ReflectionFieldSpec("tune_plan", "New +5% / -5% calibration & feedback", "e.g. Add 2 reps or read short dual-language articles", isMultiline = true)
+            ReflectionFieldSpec("tune_plan", "Next tweak & feedback", "e.g. Add 2 reps or read short dual-language articles", isMultiline = true)
         )
     ),
     ReflectionExercise(
@@ -318,10 +318,10 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Law 2 · Attractive",
         estimatedMinutes = 12,
         tags = listOf("tribe", "social", "attractive"),
-        source = MindsetSources.atomicHabits("Ch 9", "PDF p. 93-102"),
+        source = MindsetSources.atomicHabits("Ch 9"),
         fields = listOf(
-            ReflectionFieldSpec("close_norms", "Habits normalized by your closest circle", "Helpful norms & draining norms...", isMultiline = true),
-            ReflectionFieldSpec("target_tribe", "Supportive tribe or group to join", "e.g. Local Saturday run club / reading circle"),
+            ReflectionFieldSpec("close_norms", "Habits of your close circle", "Helpful norms & draining norms...", isMultiline = true),
+            ReflectionFieldSpec("target_tribe", "Supportive group to join", "e.g. Local Saturday run club / reading circle"),
             ReflectionFieldSpec("outreach", "First small outreach step", "e.g. RSVP to Saturday group walk")
         ),
         supportsTaskExport = true
@@ -331,7 +331,7 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         title = "Decisive Moments Mapper",
         purpose = "Pre-script defaults at daily forks that steer the hours afterward.",
         instructions = listOf(
-            "Trace tomorrow's key transitions: Morning wake, Commute/start work, Post-dinner.",
+            "Trace tomorrow's key transitions: Morning wake, Afternoon / finishing work, Post-dinner.",
             "Write a clean 'When [moment], I will [good default]' rule for each.",
             "Keep defaults realistic and immediate."
         ),
@@ -339,11 +339,11 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Law 3 · Easy",
         estimatedMinutes = 10,
         tags = listOf("decisive moments", "systems", "easy"),
-        source = MindsetSources.atomicHabits("Ch 13", "PDF p. 137-140"),
+        source = MindsetSources.atomicHabits("Ch 13"),
         fields = listOf(
-            ReflectionFieldSpec("fork_morning", "Morning fork default", "e.g. Feet hit floor -> drink water, not phone"),
-            ReflectionFieldSpec("fork_afternoon", "Post-work / afternoon fork", "e.g. Close laptop -> lace walking shoes"),
-            ReflectionFieldSpec("fork_evening", "Post-dinner fork", "e.g. Finish dinner -> brush teeth & put book out")
+            ReflectionFieldSpec("fork_morning", "Morning fork default", "e.g. Feet hit floor → drink water, not phone"),
+            ReflectionFieldSpec("fork_afternoon", "Post-work / afternoon fork", "e.g. Close laptop → lace walking shoes"),
+            ReflectionFieldSpec("fork_evening", "Post-dinner fork", "e.g. Finish dinner → brush teeth & put book out")
         )
     ),
     ReflectionExercise(
@@ -359,7 +359,7 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
         category = "Law 2 · Attractive",
         estimatedMinutes = 7,
         tags = listOf("reframing", "mindset", "motivation"),
-        source = MindsetSources.atomicHabits("Ch 10", "PDF p. 105-110"),
+        source = MindsetSources.atomicHabits("Ch 10"),
         interactiveMode = ReflectionInteractiveMode.REFRAME_LAB,
         fields = listOf(
             ReflectionFieldSpec("have_to", "I have to...", "e.g. wake up early to work out"),
@@ -378,15 +378,15 @@ private fun atomicReflections(): List<ReflectionExercise> = listOf(
             "Choose one identity focus and one core system to strengthen next quarter."
         ),
         completionCondition = "Fill in all four quarterly reflection prompts.",
-        category = "Review · Conclusion",
+        category = "Identity Review",
         estimatedMinutes = 15,
         tags = listOf("review", "identity", "conclusion"),
-        source = MindsetSources.atomicHabits("Ch 20 & Conclusion", "PDF p. 204-216"),
+        source = MindsetSources.atomicHabits("Ch 20 & Conclusion"),
         fields = listOf(
-            ReflectionFieldSpec("proved_identity", "Identity my habits proved most clearly", "e.g. Reliable learner, caring friend...", isMultiline = true),
-            ReflectionFieldSpec("drift_area", "Where habits drifted off course", "e.g. Late bedtime crept back in", isMultiline = true),
-            ReflectionFieldSpec("next_identity", "Identity focus for next quarter", "I am becoming..."),
-            ReflectionFieldSpec("key_system", "One core system to strengthen", "e.g. 10:30 PM phone-docking wind-down", isMultiline = true)
+            ReflectionFieldSpec("proved_identity", "Identity my habits proved", "e.g. Reliable learner, caring friend...", isMultiline = true),
+            ReflectionFieldSpec("drift_area", "Where habits drifted", "e.g. Late bedtime crept back in", isMultiline = true),
+            ReflectionFieldSpec("next_identity", "Next quarter identity focus", "I am becoming..."),
+            ReflectionFieldSpec("key_system", "Core system to strengthen", "e.g. 10:30 PM phone-docking wind-down", isMultiline = true)
         ),
         supportsIdentityMottoExport = true
     )
@@ -410,7 +410,7 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
         fields = listOf(
             ReflectionFieldSpec("cue", "Trigger cue (time, place, mood)", "e.g. 3:30 PM boredom at desk"),
             ReflectionFieldSpec("old_routine", "Current unwanted routine", "e.g. Grabbing pastry / opening feeds"),
-            ReflectionFieldSpec("experiments", "Substitute routines tested & true reward", "e.g. 5-min walk + water satisfied the mental break", isMultiline = true)
+            ReflectionFieldSpec("experiments", "Substitutes tested & true reward", "e.g. 5-min walk + water satisfied the mental break", isMultiline = true)
         )
     ),
     ReflectionExercise(
@@ -419,7 +419,7 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
         purpose = "Find the one central habit whose ripples elevate sleep, nutrition, and focus automatically.",
         instructions = listOf(
             "List your top candidate habits.",
-            "Score how strongly each cascades positively onto your other habits.",
+            "Rate how strongly your top candidate ripples positively onto your other habits.",
             "Pick ONE keystone to guard for the next 30 days."
         ),
         completionCondition = "Select your #1 keystone habit.",
@@ -443,14 +443,14 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
             "Write what the fixed voice claimed.",
             "Rewrite a calm growth response focused on strategy."
         ),
-        completionCondition = "Reframe at least 2 fixed-mindset triggers.",
+        completionCondition = "Reframe at least 1–2 fixed-mindset triggers.",
         category = "Mindset",
         estimatedMinutes = 10,
         tags = listOf("growth", "not yet", "dweck"),
         source = MindsetSources.classic("Mindset", "Carol Dweck", "Ch 1-8"),
         fields = listOf(
-            ReflectionFieldSpec("fixed_voice", "Fixed voice trigger & claim", "e.g. Felt threatened when teammate excelled", isMultiline = true),
-            ReflectionFieldSpec("growth_reframe", "Growth mindset response ('Not yet')", "e.g. Ask what system helped them and try a drill", isMultiline = true)
+            ReflectionFieldSpec("fixed_voice", "Fixed-mindset trigger & claim", "e.g. Felt stuck and thought “I'm bad at this”", isMultiline = true),
+            ReflectionFieldSpec("growth_reframe", "Growth reframe (“Not yet”)", "e.g. “I haven't cracked this yet—I'll ask for feedback and drill it.”", isMultiline = true)
         )
     ),
     ReflectionExercise(
@@ -476,7 +476,7 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
         title = "Deep Work Ritual Designer",
         purpose = "Turn deep focus into a smooth, distraction-free daily routine.",
         instructions = listOf(
-            "Pick your philosophy (daily rhythmic is best for most schedules).",
+            "Pick a repeatable daily slot (same time each day works best for most schedules).",
             "Lock in exact location, duration, phone/tab rules, and coffee/desk support.",
             "Track deep hours honestly."
         ),
@@ -495,13 +495,13 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
     ReflectionExercise(
         id = "re_new_02",
         title = "Shallow Drain & Tool Audit",
-        purpose = "Eliminate low-value digital tools using Newport's craftsman filter.",
+        purpose = "Cut low-value apps using Cal Newport's craftsman rule: keep a tool only if its core benefits far outweigh its downsides.",
         instructions = listOf(
             "List the apps, feeds, and shallow chores eating fragments of your day.",
             "Ask if each brings genuine vital value—not just minor convenience.",
             "Drop or restrict one high-drain tool for a 14-day test."
         ),
-        completionCondition = "Name one distracting tool or shallow loop to trim this week.",
+        completionCondition = "Name one distracting tool or shallow loop to restrict for 14 days.",
         category = "Deep Work",
         estimatedMinutes = 10,
         tags = listOf("focus", "shallow work", "newport"),
@@ -521,14 +521,14 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
             "Distill 3 core values you want your daily choices to express.",
             "Draft a crisp 1-2 sentence mission and export it as your Identity Motto if you wish."
         ),
-        completionCondition = "Write your mission statement and link one supporting habit.",
+        completionCondition = "Write your 3 core values and a 1–2 sentence mission statement.",
         category = "The 7 Habits",
         estimatedMinutes = 15,
         tags = listOf("mission", "identity", "covey"),
-        source = MindsetSources.classic("The 7 Habits", "Stephen R. Covey", "Habit 2"),
+        source = MindsetSources.classic("The 7 Habits of Highly Effective People", "Stephen R. Covey", "Habit 2"),
         fields = listOf(
             ReflectionFieldSpec("values", "3 core values", "e.g. Integrity, curiosity, warmth"),
-            ReflectionFieldSpec("identity", "Personal mission statement (1-2 sentences)", "e.g. A thoughtful builder who protects health and shows up reliably.", isMultiline = true)
+            ReflectionFieldSpec("identity", "Personal mission statement", "e.g. A thoughtful builder who protects health and shows up reliably.", isMultiline = true)
         ),
         supportsIdentityMottoExport = true
     ),
@@ -537,18 +537,18 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
         title = "Quadrant II Weekly Planner",
         purpose = "Schedule important non-urgent growth habits before daily crises take over.",
         instructions = listOf(
-            "Separate urgent firefighting (Q1/Q3) from important Quadrant II investments.",
-            "List 2-3 high-leverage Q2 blocks (fitness, learning, deep work, relationships).",
+            "Separate urgent crises (Quadrant I) and urgent low-value noise (Quadrant III) from important, non-urgent investments (Quadrant II).",
+            "List 2–3 high-leverage Quadrant II blocks (fitness, learning, deep work, relationships).",
             "Lock them on this week's calendar first."
         ),
         completionCondition = "Define two concrete Quadrant II blocks.",
         category = "The 7 Habits",
         estimatedMinutes = 12,
         tags = listOf("quadrant ii", "planning", "covey"),
-        source = MindsetSources.classic("The 7 Habits", "Stephen R. Covey", "Habit 3"),
+        source = MindsetSources.classic("The 7 Habits of Highly Effective People", "Stephen R. Covey", "Habit 3"),
         fields = listOf(
-            ReflectionFieldSpec("q3_noise", "Urgent-not-important noise to delegate or cut", "e.g. Unplanned meetings / instant pings", isMultiline = true),
-            ReflectionFieldSpec("q2_blocks", "2 Quadrant II priorities to lock first", "1. ...\n2. ...", isMultiline = true)
+            ReflectionFieldSpec("q3_noise", "Quadrant III noise to cut", "e.g. Unplanned meetings / instant pings", isMultiline = true),
+            ReflectionFieldSpec("q2_blocks", "2 Quadrant II priorities", "1. ...\n2. ...", isMultiline = true)
         ),
         supportsTaskExport = true
     ),
@@ -586,7 +586,7 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
         category = "Grit",
         estimatedMinutes = 10,
         tags = listOf("interest", "grit", "duckworth"),
-        source = MindsetSources.classic("Grit", "Angela Duckworth", "Ch 5"),
+        source = MindsetSources.classic("Grit", "Angela Duckworth", "Ch 6"),
         fields = listOf(
             ReflectionFieldSpec("sparks", "Topics that spark natural curiosity", "e.g. Sound design, urban sketching, botany", isMultiline = true),
             ReflectionFieldSpec("experiment", "This week's hands-on trial", "e.g. Sketch 3 café cups Saturday morning")
@@ -595,21 +595,21 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
     ),
     ReflectionExercise(
         id = "re_kahn_01",
-        title = "System 2 Bias & Planning Journal",
-        purpose = "Spot fast intuitive illusions—like WYSIATI and planning fallacy—before committing.",
+        title = "Slow-Thinking Bias & Plan Check",
+        purpose = "Catch fast intuitive traps—WYSIATI (“What You See Is All There Is”) and the planning fallacy (underestimating time)—using slow, analytical thinking.",
         instructions = listOf(
-            "Pick one upcoming plan or recent snap reaction.",
-            "Check base rates: how long did similar tasks genuinely take last month?",
-            "Adjust with realistic margin."
+            "Pick one upcoming plan or recent snap reaction from fast intuition (System 1).",
+            "Check base rates: how long did similar tasks actually take last month?",
+            "Pause with slow thinking (System 2) and add a realistic buffer."
         ),
-        completionCondition = "Write one System 1 assumption and its System 2 reality check.",
+        completionCondition = "Write one snap assumption and its factual reality check.",
         category = "Thinking, Fast and Slow",
         estimatedMinutes = 7,
         tags = listOf("biases", "decisions", "kahneman"),
         source = MindsetSources.classic("Thinking, Fast and Slow", "Daniel Kahneman", "Parts 1-3"),
         fields = listOf(
-            ReflectionFieldSpec("snap_call", "System 1 quick assumption", "e.g. Thought I could finish in 1 hour"),
-            ReflectionFieldSpec("slow_check", "System 2 base-rate & margin adjustment", "e.g. Past tasks took 2.5 hours; blocked 3 hours", isMultiline = true)
+            ReflectionFieldSpec("snap_call", "Quick gut assumption (System 1)", "e.g. Thought I could finish in 1 hour"),
+            ReflectionFieldSpec("slow_check", "Past-average check (System 2)", "e.g. Past tasks took 2.5 hours; blocked 3 hours", isMultiline = true)
         )
     ),
     ReflectionExercise(
@@ -640,7 +640,7 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
             "Design a reasonable automated saving buffer that still leaves joy today."
         ),
         completionCondition = "Write one personal insight and one reasonable safety buffer.",
-        category = "Psychology of Money",
+        category = "The Psychology of Money",
         estimatedMinutes = 10,
         tags = listOf("compounding", "margin", "housel"),
         source = MindsetSources.classic("The Psychology of Money", "Morgan Housel", "No One's Crazy & Save"),
@@ -692,7 +692,7 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
     ReflectionExercise(
         id = "re_pink_01",
         title = "Autonomy · Mastery · Purpose Check",
-        purpose = "Upgrade stale habits with Motivation 3.0.",
+        purpose = "Upgrade stale habits using intrinsic motivation (Daniel Pink's Motivation 3.0): choice, progress, and purpose.",
         instructions = listOf(
             "Score one habit 1-5 on Autonomy (choice), Mastery (growth), and Purpose (meaning).",
             "Adjust the lowest-scoring dimension today."
@@ -743,20 +743,20 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
         category = "Ikigai",
         estimatedMinutes = 15,
         tags = listOf("ikigai", "purpose", "clarity"),
-        source = MindsetSources.classic("Ikigai", "García & Miralles", "Ch 1"),
+        source = MindsetSources.classic("Ikigai", "Héctor García & Francesc Miralles", "Ch 1"),
         fields = listOf(
             ReflectionFieldSpec("love", "What you LOVE doing", "e.g. Writing, mentoring, cooking..."),
             ReflectionFieldSpec("good", "What you are GOOD at", "e.g. Simplifying ideas, listening..."),
             ReflectionFieldSpec("need", "What your world NEEDS", "e.g. Practical encouragement, clarity..."),
-            ReflectionFieldSpec("sustain", "What can SUSTAIN you", "e.g. Teaching, product design..."),
-            ReflectionFieldSpec("experiment", "One tiny overlap test this week", "e.g. Share a short guide with a friend")
+            ReflectionFieldSpec("sustain", "What can SUPPORT you", "e.g. Teaching, product design..."),
+            ReflectionFieldSpec("experiment", "Tiny overlap test this week", "e.g. Share a short guide with a friend")
         ),
         supportsTaskExport = true
     ),
     ReflectionExercise(
         id = "re_bro_01",
         title = "BRAVING Trust Audit",
-        purpose = "Strengthen reliability and trust in micro-moments with yourself or a key partner.",
+        purpose = "Strengthen reliability and trust using three core pillars from Brené Brown's BRAVING framework (Boundaries, Reliability, Accountability).",
         instructions = listOf(
             "Score Boundaries, Reliability, and Accountability from 1-5.",
             "Identify one specific micro-promise to honor cleanly this week."
@@ -777,8 +777,8 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
     ),
     ReflectionExercise(
         id = "re_all_01",
-        title = "GTD Brain Dump & Next Action",
-        purpose = "Clear mental tension by turning floating projects into concrete physical next steps.",
+        title = "Brain Dump & Next Action (GTD)",
+        purpose = "Clear mental tension using Getting Things Done (GTD): turn floating projects into concrete physical next steps.",
         instructions = listOf(
             "Brain-dump every lingering task or open loop out of your head.",
             "Rewrite your #1 stuck item into a single physical Next Action you can export straight to To-Do."
@@ -790,7 +790,7 @@ private fun companionReflections(): List<ReflectionExercise> = listOf(
         source = MindsetSources.classic("Getting Things Done", "David Allen", "Ch 2-5"),
         fields = listOf(
             ReflectionFieldSpec("brain_dump", "Open loops out of your head", "List tasks, errands, replies...", isMultiline = true),
-            ReflectionFieldSpec("next_action", "Exact literal next physical action (< 5 min)", "e.g. Open tax portal and download W2 PDF")
+            ReflectionFieldSpec("next_action", "Next physical step (< 5 min)", "e.g. Open tax portal and download annual statement")
         ),
         supportsTaskExport = true
     ),

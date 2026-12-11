@@ -12,13 +12,13 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
             "Map its four stages: Cue, internal Craving, Response, and Reward.",
             "Identify which stage you can modify using the Four Laws."
         ),
-        example = "Morning coffee: waking groggy (Cue) -> craving alertness (Craving) -> brewing coffee (Response) -> feeling awake (Reward).",
+        example = "Morning coffee: waking groggy (Cue) → craving alertness (Craving) → brewing coffee (Response) → feeling awake (Reward).",
         commonMistakes = "Thinking the reward is the object itself rather than the state change, or confusing cue with craving.",
         quickExercise = "Pick one morning habit and write down its four stages in 5 minutes.",
         estimatedMinutes = 5,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("habit loop", "systems", "fundamentals"),
-        source = MindsetSources.atomicHabits("Ch 3", "PDF p. 38-50"),
+        source = MindsetSources.atomicHabits("Ch 3"),
         taskSuggestion = "Write out the Cue, Craving, Response, and Reward of one habit"
     ),
     MindsetPrinciple(
@@ -26,7 +26,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         title = "Unified Four Laws Framework",
         category = "4 Laws",
         summary = "Map each stage of the habit loop to a law: Make It Obvious, Attractive, Easy, and Satisfying—and invert them to break bad habits.",
-        whyItWorks = "Gives a concrete engineering checklist for any habit instead of relying on mood or vague willpower.",
+        whyItWorks = "It gives you a concrete design checklist for any habit instead of relying on mood or vague willpower.",
         actionSteps = listOf(
             "Score your target habit 1-5 on Obvious, Attractive, Easy, and Satisfying.",
             "Strengthen whichever law scored lowest first.",
@@ -38,46 +38,46 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 6,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("four laws", "systems", "framework"),
-        source = MindsetSources.atomicHabits("Ch 3", "PDF p. 48-50")
+        source = MindsetSources.atomicHabits("Ch 3")
     ),
     MindsetPrinciple(
         id = "p_03",
         title = "1% Better Every Day & Compounding",
         category = "Fundamentals",
-        summary = "Improving 1% daily compounds to roughly 37x better in a year, while shrinking 1% daily erodes toward zero.",
+        summary = "Improving 1% daily compounds to nearly 38× better in a year (1.01^365 = 37.78), while slipping 1% daily shrinks toward zero.",
         whyItWorks = "Habits behave like compound interest—small differences seem invisible today yet multiply dramatically over years.",
         actionSteps = listOf(
             "Choose one domain: health, learning, or finances.",
             "Identify a realistic 1% tweak (5 extra minutes of study or one glass of water).",
             "Track daily and trust compounding through flat early weeks."
         ),
-        example = "British Cycling improved pillows, handwashing, and bike maintenance 1% at a time—turning a century of mediocrity into dominance.",
+        example = "From 2003 onward, British Cycling director Dave Brailsford improved overlooked details—pillows, handwashing, and bike maintenance—by small margins, turning decades of weak results into Olympic and Tour de France dominance.",
         commonMistakes = "Expecting linear results in week one or discarding tiny habits as 'too small to matter'.",
         quickExercise = "List three 1% tweaks you can execute today in under 5 minutes.",
         estimatedMinutes = 5,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("1%", "compounding", "consistency"),
-        source = MindsetSources.atomicHabits("Ch 1", "PDF p. 16-20"),
+        source = MindsetSources.atomicHabits("Ch 1"),
         habitPrefill = HabitPrefill("do a 5-minute 1% practice", "after breakfast", "a steady improver", "1% better every day", "📈")
     ),
     MindsetPrinciple(
         id = "p_04",
         title = "Plateau of Latent Potential",
         category = "Mindset",
-        summary = "Outcomes lag behind effort—like warming an ice cube from 25°F to 31°F before all stored heat melts it at 32°F.",
-        whyItWorks = "Understanding the Valley of Disappointment keeps you from abandoning a habit right before its tipping point.",
+        summary = "Visible outcomes lag behind steady effort—like warming an ice cube from -4°C to -0.5°C (25°F to 31°F) before the stored heat melts it at 0°C (32°F).",
+        whyItWorks = "Understanding this early gap—called the Valley of Disappointment, where real progress trails your expectations—keeps you from quitting right before a tipping point.",
         actionSteps = listOf(
             "Expect an initial flat period between starting effort and visible payoff.",
             "Track consistency metrics (reps shown up) rather than lagging outcome metrics.",
             "Commit to persisting past 14-30 days before judging results."
         ),
-        example = "Bamboo builds underground roots for years before shooting 90 feet upward in weeks.",
+        example = "Bamboo spends years growing roots underground before shooting up to roughly 27 m (90 ft) in weeks.",
         commonMistakes = "Switching strategies prematurely during the flat early stretch.",
-        quickExercise = "Name one habit currently in the Valley and write down 3 invisible gains banked so far.",
+        quickExercise = "Name one habit currently in the early flat phase and write down 3 invisible gains banked so far.",
         estimatedMinutes = 7,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("plateau", "patience", "consistency"),
-        source = MindsetSources.atomicHabits("Ch 1", "PDF p. 20-22"),
+        source = MindsetSources.atomicHabits("Ch 1"),
         taskSuggestion = "List 3 stored invisible gains for a habit feeling slow"
     ),
     MindsetPrinciple(
@@ -97,7 +97,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 6,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("systems", "goals", "planning"),
-        source = MindsetSources.atomicHabits("Ch 1", "PDF p. 23-27"),
+        source = MindsetSources.atomicHabits("Ch 1"),
         taskSuggestion = "Rewrite two goals into daily repeatable systems"
     ),
     MindsetPrinciple(
@@ -117,7 +117,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 8,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("identity", "votes", "mindset"),
-        source = MindsetSources.atomicHabits("Ch 2", "PDF p. 28-37"),
+        source = MindsetSources.atomicHabits("Ch 2"),
         habitPrefill = HabitPrefill("cast one small daily vote", "at 8:00 AM in my room", "someone who keeps promises", "Identity proof", "✦")
     ),
     MindsetPrinciple(
@@ -125,7 +125,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         title = "Habits Scorecard & Pointing-and-Calling",
         category = "Law 1: Obvious",
         summary = "List your daily routines in order and label each + (helpful), - (harmful), or = (neutral) to bring autopilot behaviors into clear view.",
-        whyItWorks = "Modeled on Japanese rail Pointing-and-Calling (which cuts errors by 85%), naming behaviors makes hidden cues conscious.",
+        whyItWorks = "Modeled on Japanese railway Pointing-and-Calling—where conductors literally point at signals and call out checks (cutting errors by up to 85% in safety tests)—naming actions brings autopilot habits into awareness.",
         actionSteps = listOf(
             "List every behavior from waking up to going to sleep in chronological order.",
             "Label each +, -, or = based on whether it serves who you want to become.",
@@ -137,7 +137,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 10,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("scorecard", "awareness", "obvious"),
-        source = MindsetSources.atomicHabits("Ch 4", "PDF p. 52-58"),
+        source = MindsetSources.atomicHabits("Ch 4"),
         taskSuggestion = "Audit morning habits with +, -, and = tags"
     ),
     MindsetPrinciple(
@@ -145,7 +145,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         title = "Implementation Intention",
         category = "Law 1: Obvious",
         summary = "Pre-commit to exact timing and location: 'I will [BEHAVIOR] at [TIME] in [LOCATION].'",
-        whyItWorks = "Eliminates decision fatigue and creates an unmistakable trigger—boosting follow-through from ~35% to 91% in exercise research.",
+        whyItWorks = "Deciding in advance eliminates decision fatigue and creates a clear trigger—boosting exercise follow-through from 35–38% to 91% in a two-week British study.",
         actionSteps = listOf(
             "Pick one habit you keep putting off.",
             "Fill in exact behavior, exact clock time, and exact room or place.",
@@ -157,7 +157,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 5,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("implementation intention", "cue", "obvious"),
-        source = MindsetSources.atomicHabits("Ch 5", "PDF p. 59-63"),
+        source = MindsetSources.atomicHabits("Ch 5"),
         habitPrefill = HabitPrefill("meditate for 2 minutes", "at 7:00 AM in my living room", "a calm person", "Clear time and place", "🧘")
     ),
     MindsetPrinciple(
@@ -171,13 +171,13 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
             "Match your new habit to an anchor with the exact same frequency.",
             "Test chaining 2-3 tiny steps into a morning or evening stack."
         ),
-        example = "After I pour my morning coffee, I will meditate for 1 minute -> After I meditate, I will write 1 gratitude line.",
+        example = "After I pour my morning coffee, I will meditate for 1 minute → after I meditate, I will write 1 gratitude line.",
         commonMistakes = "Stacking a once-a-week task onto a daily routine, or making the cue too vague.",
         quickExercise = "Build 3 small stacks for morning, workday transition, and bedtime.",
         estimatedMinutes = 6,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("habit stacking", "cue", "obvious"),
-        source = MindsetSources.atomicHabits("Ch 5", "PDF p. 63-67"),
+        source = MindsetSources.atomicHabits("Ch 5"),
         habitPrefill = HabitPrefill("write 1 gratitude sentence", "after pouring morning coffee", "a grateful person", "Habit stack", "☕")
     ),
     MindsetPrinciple(
@@ -191,13 +191,13 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
             "Dedicate specific zones: bed strictly for sleep, desk strictly for deep work.",
             "Use smaller plates or eye-level placement to nudge healthy defaults."
         ),
-        example = "Putting bottled water at eye level in a hospital cafeteria boosted water sales 47% and cut soda 25% without a single lecture.",
+        example = "Placing bottled water in baskets and fridges throughout the Massachusetts General Hospital cafeteria boosted water sales by 25.8% and reduced soda sales by 11.4% without a single lecture.",
         commonMistakes = "Working or scrolling in bed, or keeping your guitar packed inside a closet.",
         quickExercise = "Redesign one room in 10 minutes: place one good cue front-and-center.",
         estimatedMinutes = 10,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("environment", "cues", "obvious"),
-        source = MindsetSources.atomicHabits("Ch 6", "PDF p. 68-76"),
+        source = MindsetSources.atomicHabits("Ch 6"),
         taskSuggestion = "Place one good habit trigger directly in your line of sight"
     ),
     MindsetPrinciple(
@@ -217,7 +217,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 3,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("invisible", "self-control", "environment"),
-        source = MindsetSources.atomicHabits("Ch 7", "PDF p. 77-82"),
+        source = MindsetSources.atomicHabits("Ch 7"),
         taskSuggestion = "Remove one bad habit trigger from plain sight for 24 hours"
     ),
     MindsetPrinciple(
@@ -225,27 +225,27 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         title = "Temptation Bundling",
         category = "Law 2: Attractive",
         summary = "Pair an activity you WANT to do with a habit you NEED to do: 'Only do [WANT] while doing [NEED].'",
-        whyItWorks = "Harnesses dopamine anticipation from something enjoyable to pull you smoothly into a necessary routine.",
+        whyItWorks = "It borrows dopamine anticipation from something you already enjoy and uses it to pull you into a necessary routine.",
         actionSteps = listOf(
             "List 3 enjoyable wants (podcasts, shows, specialty tea).",
             "List 3 needed habits (walking, cleaning, inbox sorting).",
             "Create a strict rule: enjoy that want only during the needed habit."
         ),
         example = "Engineering student Ronan Byrne wired his stationary bike so Netflix only played while pedaling fast enough.",
-        commonMistakes = "Still indulging in the 'want' when skipping the habit, which breaks the contingency.",
-        quickExercise = "Set up one contingent Temptation Bundle for this week.",
+        commonMistakes = "Still indulging in the 'want' when skipping the habit, which breaks the rule.",
+        quickExercise = "Set up one only-while Temptation Bundle for this week.",
         estimatedMinutes = 5,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("temptation bundling", "attractive", "motivation"),
-        source = MindsetSources.atomicHabits("Ch 8", "PDF p. 88-90"),
+        source = MindsetSources.atomicHabits("Ch 8"),
         taskSuggestion = "Pick one show or podcast reserved strictly for workouts or chores"
     ),
     MindsetPrinciple(
         id = "p_13",
-        title = "Supernormal Stimuli & Anticipation",
+        title = "Make Good Cues More Inviting",
         category = "Law 2: Attractive",
-        summary = "Upgrade the sensory appeal of good habits so dopamine anticipation spikes before you even begin.",
-        whyItWorks = "Like Tinbergen's herring gulls preferring bright exaggerated cues, appealing rituals ignite stronger desire to act.",
+        summary = "Upgrade the sensory appeal of good habits—using exaggerated, inviting cues called supernormal stimuli—so anticipation kicks in before you start.",
+        whyItWorks = "Just as biologist Niko Tinbergen's herring gull chicks pecked harder at bright red dots on cardboard beaks than at real ones, appealing setups spark stronger desire to act.",
         actionSteps = listOf(
             "Notice what makes a good habit feel dreary or sterile.",
             "Add one sensory upgrade: great lighting, favorite mug, inviting playlist, crisp gear.",
@@ -253,11 +253,11 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         ),
         example = "Keeping a cold, sleek water bottle on your desk and a cozy chair exclusively for evening reading.",
         commonMistakes = "Making a habit prettier while leaving it buried behind five steps of friction.",
-        quickExercise = "Upgrade one sensory detail of your toughest habit today by 10%.",
+        quickExercise = "Upgrade one sensory detail of your toughest habit today.",
         estimatedMinutes = 5,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("dopamine", "attractive", "motivation"),
-        source = MindsetSources.atomicHabits("Ch 8", "PDF p. 84-88")
+        source = MindsetSources.atomicHabits("Ch 8")
     ),
     MindsetPrinciple(
         id = "p_14",
@@ -270,13 +270,13 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
             "Join a community (run club, study group, reading circle) where your target habit is standard.",
             "Build shared identity and friendly encouragement inside that group."
         ),
-        example = "László Polgár created an immersive family chess culture that produced three prodigies—showing how deeply norms shape excellence.",
+        example = "Educator László Polgár built an immersive family chess culture that raised three prodigies—including Grandmasters Susan and Judit Polgár—showing how deeply norms shape excellence.",
         commonMistakes = "Trying to change completely alone inside an environment that mocks or ignores the habit.",
         quickExercise = "Identify one supportive group or peer you can connect with this week.",
         estimatedMinutes = 8,
         difficulty = DifficultyLevel.INTERMEDIATE,
         tags = listOf("tribe", "social", "attractive"),
-        source = MindsetSources.atomicHabits("Ch 9", "PDF p. 93-102"),
+        source = MindsetSources.atomicHabits("Ch 9"),
         taskSuggestion = "Message a friend or join a group modeling your target habit"
     ),
     MindsetPrinciple(
@@ -296,7 +296,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 5,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("reframing", "motives", "mindset"),
-        source = MindsetSources.atomicHabits("Ch 10", "PDF p. 103-112"),
+        source = MindsetSources.atomicHabits("Ch 10"),
         taskSuggestion = "Reframe 3 stressful obligations with 'I get to...' language"
     ),
     MindsetPrinciple(
@@ -304,7 +304,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         title = "Quantity Precedes Quality (Reps Over Planning)",
         category = "Law 3: Easy",
         summary = "Habits wire through frequency of repetitions, not elapsed days or endless planning—distinguish motion from real action.",
-        whyItWorks = "Like Jerry Uelsmann's photography students graded on photo count outperforming those seeking one 'perfect' shot, reps produce mastery.",
+        whyItWorks = "Repeated practice produces real skill faster than planning alone—in University of Florida professor Jerry Uelsmann's photography class, students graded purely on photo count shot better images than those chasing one 'perfect' frame.",
         actionSteps = listOf(
             "Catch yourself stuck in research, reading, or optimizing (motion).",
             "Set a simple repetition count target instead of a perfection standard.",
@@ -316,7 +316,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 5,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("reps", "action", "easy"),
-        source = MindsetSources.atomicHabits("Ch 11", "PDF p. 113-122"),
+        source = MindsetSources.atomicHabits("Ch 11"),
         habitPrefill = HabitPrefill("practice 5 quick imperfect reps", "at 6:00 PM at my desk", "an action-oriented learner", "Frequency builds automaticity", "⚡")
     ),
     MindsetPrinciple(
@@ -330,13 +330,13 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
             "Eliminate 2 steps ahead of time (lay clothes out, prep bottle, leave book open).",
             "Add 2-3 friction steps to unwanted habits (unplug TV, move snacks high, log out of apps)."
         ),
-        example = "Keeping a guitar on a stand in the living room instead of zipped in a closet triples casual practice.",
+        example = "Keeping a guitar on a stand in the living room instead of zipped in a closet makes you far more likely to pick it up and practice.",
         commonMistakes = "Trying to overpower high-friction routines with morning motivation.",
         quickExercise = "Count steps to one good habit and remove 2 friction points tonight.",
         estimatedMinutes = 8,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("friction", "least effort", "easy"),
-        source = MindsetSources.atomicHabits("Ch 12", "PDF p. 123-133"),
+        source = MindsetSources.atomicHabits("Ch 12"),
         taskSuggestion = "Prime tomorrow's environment tonight by laying out gear"
     ),
     MindsetPrinciple(
@@ -344,19 +344,19 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         title = "The Two-Minute Gateway Rule",
         category = "Law 3: Easy",
         summary = "Scale every new habit down until starting takes under two minutes, mastering the art of showing up before optimizing.",
-        whyItWorks = "Once the 2-minute entry ritual is automatic (like Twyla Tharp stepping into a morning cab), momentum naturally scales upward.",
+        whyItWorks = "Once a 2-minute entry ritual becomes automatic—like choreographer Twyla Tharp's habit of simply stepping into a 5:30 AM cab to the gym—momentum carries the rest of the session.",
         actionSteps = listOf(
             "Shrink your big habit into a 2-minute gateway version.",
             "Repeat only the gateway until showing up feels automatic.",
             "Gradually expand duration once the identity and rhythm lock in."
         ),
-        example = "'Study for exam' -> 'Open my notes'. 'Run 5 km' -> 'Put on running shoes and step outside.'",
+        example = "“Study for exam” → “Open my notes.” “Run 5 km” → “Put on running shoes and step outside.”",
         commonMistakes = "Dismissing 2 minutes as 'too small' and burning out on day 4 of an ambitious plan.",
         quickExercise = "Define a 2-minute gateway for your most avoided habit and do it now.",
         estimatedMinutes = 2,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("two-minute rule", "gateway", "easy"),
-        source = MindsetSources.atomicHabits("Ch 13", "PDF p. 134-142"),
+        source = MindsetSources.atomicHabits("Ch 13"),
         habitPrefill = HabitPrefill("open my notes for 2 minutes", "at 7:00 PM at my desk", "a consistent student", "Two-minute gateway", "📓")
     ),
     MindsetPrinciple(
@@ -376,15 +376,15 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 6,
         difficulty = DifficultyLevel.INTERMEDIATE,
         tags = listOf("decisive moments", "systems", "easy"),
-        source = MindsetSources.atomicHabits("Ch 13", "PDF p. 137-140"),
+        source = MindsetSources.atomicHabits("Ch 13"),
         taskSuggestion = "Pre-decide your default habit for arriving home tomorrow"
     ),
     MindsetPrinciple(
         id = "p_20",
         title = "Commitment Devices (Ulysses Contracts)",
         category = "Law 3: Inversion",
-        summary = "Make a one-time present choice that locks in future good habits and makes bad choices difficult or impossible.",
-        whyItWorks = "Automates self-control in clear moments—just as Victor Hugo locked away his clothes to finish his book on deadline.",
+        summary = "A commitment device (also called a Ulysses contract, after the myth of Ulysses tying himself to his ship's mast) is a one-time choice today that restricts future bad options.",
+        whyItWorks = "It locks in self-control while your head is clear—just as author Victor Hugo had all his outdoor clothes locked away except a large shawl so he would stay inside and finish The Hunchback of Notre-Dame.",
         actionSteps = listOf(
             "Pinpoint where future-you consistently caves to temptation.",
             "Pick an upfront lock: website blocker, smaller dishes, automatic savings transfer, non-refundable class.",
@@ -396,7 +396,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 8,
         difficulty = DifficultyLevel.INTERMEDIATE,
         tags = listOf("commitment device", "automation", "discipline"),
-        source = MindsetSources.atomicHabits("Ch 14", "PDF p. 143-150"),
+        source = MindsetSources.atomicHabits("Ch 14"),
         taskSuggestion = "Put your alarm or phone charger across the room tonight"
     ),
     MindsetPrinciple(
@@ -404,19 +404,19 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         title = "Cardinal Rule: Reward Immediately",
         category = "Law 4: Satisfying",
         summary = "Because brains prioritize immediate feedback over distant rewards, add a tiny instant payoff to healthy habits and an immediate cost to bad ones.",
-        whyItWorks = "Bridges the consequence mismatch where exercise hurts today for future health while junk food delights today for future cost.",
+        whyItWorks = "It bridges the timing mismatch where exercise takes effort today for future health while junk food delights today for a future cost.",
         actionSteps = listOf(
             "Notice habits whose real payoff sits weeks or months away.",
             "Attach an immediate, healthy reward right after finishing (pleasant tea, check-off animation, progress jar).",
             "Ensure the immediate reward supports rather than cancels the habit."
         ),
-        example = "Karachi public health workers switched free plain soap to pleasant-scented soap—immediate sensory reward made handwashing soar.",
+        example = "In a Karachi, Pakistan public health study, supplying families with free rich-lathering, pleasant-scented soap (compared to control households without it) gave handwashing an instant reward and sharply reduced child illness.",
         commonMistakes = "Rewarding a workout with an impulsive binge that undermines the goal.",
         quickExercise = "Pair one delayed-reward habit with a clean, immediate 1-minute celebration today.",
         estimatedMinutes = 4,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("reward", "satisfying", "cardinal rule"),
-        source = MindsetSources.atomicHabits("Ch 15", "PDF p. 151-159")
+        source = MindsetSources.atomicHabits("Ch 15")
     ),
     MindsetPrinciple(
         id = "p_22",
@@ -430,12 +430,12 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
             "Keep tracking honest and straightforward."
         ),
         example = "Stockbroker Trent Dyrsmid kept 120 paper clips in one jar and moved one per call—building a thriving practice.",
-        commonMistakes = "Tracking too many habits at once or obsessing over numbers over actual consistency.",
+        commonMistakes = "Tracking too many habits at once or caring more about the streak number than actual quality.",
         quickExercise = "Log today's PebbleShift habits immediately after finishing each one.",
         estimatedMinutes = 3,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("tracking", "satisfying", "streaks"),
-        source = MindsetSources.atomicHabits("Ch 16", "PDF p. 160-175")
+        source = MindsetSources.atomicHabits("Ch 16")
     ),
     MindsetPrinciple(
         id = "p_23",
@@ -454,7 +454,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 4,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("never miss twice", "recovery", "consistency"),
-        source = MindsetSources.atomicHabits("Ch 16", "PDF p. 165-170")
+        source = MindsetSources.atomicHabits("Ch 16")
     ),
     MindsetPrinciple(
         id = "p_24",
@@ -467,13 +467,13 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
             "Choose a meaningful, immediate penalty if you miss.",
             "Share the contract with one dependable friend or partner."
         ),
-        example = "Entrepreneur Bryan Harris agreed to pay his wife $100—and later his coach—every time he missed his publishing schedule.",
+        example = "Entrepreneur Bryan Harris signed a weight-loss and food-tracking contract with his wife and personal trainer—paying immediate cash penalties whenever he skipped a daily log or dress-code goal.",
         commonMistakes = "Picking a partner who lets you off the hook or keeping penalties vague.",
         quickExercise = "Draft a 1-sentence contract and share it with an accountability buddy.",
         estimatedMinutes = 8,
         difficulty = DifficultyLevel.INTERMEDIATE,
         tags = listOf("accountability", "contract", "satisfying"),
-        source = MindsetSources.atomicHabits("Ch 17", "PDF p. 176-183"),
+        source = MindsetSources.atomicHabits("Ch 17"),
         taskSuggestion = "Text a weekly habit promise to an accountability friend"
     ),
     MindsetPrinciple(
@@ -481,11 +481,11 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         title = "Truth About Talent & Habit Fit",
         category = "Advanced",
         summary = "Genes and personality shape where progress flows naturally—explore multiple avenues, then specialize where aptitude meets interest.",
-        whyItWorks = "Aligning your habits with natural strengths (like Michael Phelps in water vs. El Guerrouj on the track) lowers struggle dramatically.",
+        whyItWorks = "Aligning your habits with natural strengths—like Olympic swimmer Michael Phelps in water versus middle-distance runner Hicham El Guerrouj on the track—lowers struggle dramatically.",
         actionSteps = listOf(
             "Sample several forms of a habit (e.g., running vs. cycling vs. swimming).",
             "Score each 1-5 on natural curiosity, ease, and flow.",
-            "Double down on high-fit routines and customize the rest to match your Big Five traits."
+            "Double down on high-fit routines and match them to your Big Five personality traits (openness, conscientiousness, extroversion, agreeableness, and emotional sensitivity)."
         ),
         example = "An introvert forced into loud networking events thrives far faster building deep writing or 1-on-1 coffee habits.",
         commonMistakes = "Using talent as an excuse not to try, or grinding forever in a badly mismatched method.",
@@ -493,26 +493,26 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 6,
         difficulty = DifficultyLevel.INTERMEDIATE,
         tags = listOf("talent", "fit", "advanced"),
-        source = MindsetSources.atomicHabits("Ch 18", "PDF p. 184-192")
+        source = MindsetSources.atomicHabits("Ch 18")
     ),
     MindsetPrinciple(
         id = "p_26",
         title = "The Goldilocks Rule (~4% Challenge Edge)",
         category = "Advanced",
-        summary = "Peak motivation happens when tasks feel just manageable—about 4% beyond current skill—with prompt feedback.",
-        whyItWorks = "Avoids both routine boredom and overwhelming anxiety, unlocking natural flow.",
+        summary = "Peak motivation happens when tasks feel just manageable—a sweet spot roughly 4% beyond your current skill—paired with clear feedback.",
+        whyItWorks = "That gentle stretch avoids both routine boredom and overwhelming anxiety, making deep focus feel natural.",
         actionSteps = listOf(
             "Notice when a mature habit feels flat or robotic.",
-            "Raise the bar slightly (+5% reps, speed, or focus depth) while keeping success realistic.",
+            "Raise the bar slightly (around 4–5% more reps, speed, or focus depth) while keeping success realistic.",
             "Track clear feedback so progress stays tangible."
         ),
         example = "Playing tennis against someone roughly equal creates electric focus—unlike facing a toddler or a touring pro.",
         commonMistakes = "Keeping difficulty identical for months until boredom sets in, or doubling difficulty overnight.",
-        quickExercise = "Nudge one easy habit 5% higher for this week.",
+        quickExercise = "Nudge one easy habit slightly harder (about 4–5%) for this week.",
         estimatedMinutes = 5,
         difficulty = DifficultyLevel.INTERMEDIATE,
         tags = listOf("goldilocks", "flow", "advanced"),
-        source = MindsetSources.atomicHabits("Ch 19", "PDF p. 193-203")
+        source = MindsetSources.atomicHabits("Ch 19")
     ),
     MindsetPrinciple(
         id = "p_27",
@@ -525,13 +525,13 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
             "Ask: What went well? Which routine turned sloppy? What needs a 1% fix?",
             "Hold an annual identity check to adjust your system to who you're becoming."
         ),
-        example = "Pat Riley had championship Lakers teams track incremental effort metrics so winning didn't breed complacency.",
+        example = "NBA coach Pat Riley had his Los Angeles Lakers track individual effort stats every game so past wins would not breed complacency.",
         commonMistakes = "Equating an unbroken streak with continuous growth when form or purpose has drifted.",
         quickExercise = "Schedule 10 minutes this Sunday to check if your habits match your desired identity.",
         estimatedMinutes = 10,
         difficulty = DifficultyLevel.INTERMEDIATE,
         tags = listOf("review", "mastery", "advanced"),
-        source = MindsetSources.atomicHabits("Ch 20", "PDF p. 204-216"),
+        source = MindsetSources.atomicHabits("Ch 20"),
         taskSuggestion = "Schedule a 10-minute Sunday habit reflection"
     ),
     MindsetPrinciple(
@@ -551,14 +551,14 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 7,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("environment", "motivation", "stability"),
-        source = MindsetSources.atomicHabits("Ch 6", "PDF p. 68-76")
+        source = MindsetSources.atomicHabits("Ch 6")
     ),
     MindsetPrinciple(
         id = "p_29",
         title = "Little Lessons From the Four Laws",
         category = "Fundamentals",
         summary = "Awareness comes before desire; happiness is the space between one desire fulfilled and the next; peace arrives when chasing external applause stops.",
-        whyItWorks = "Connects habit psychology to emotional calm so habits serve life instead of creating neurotic anxiety.",
+        whyItWorks = "These reflections connect habit design to emotional calm so routines serve your life instead of creating anxious perfectionism.",
         actionSteps = listOf(
             "Notice when craving pulls you toward mindless consumption.",
             "Pause to enjoy completing a small habit without immediately chasing the next rush.",
@@ -570,7 +570,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 3,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("mindset", "awareness", "fundamentals"),
-        source = MindsetSources.atomicHabits("Appendix", "Little Lessons, PDF p. 217-228")
+        source = MindsetSources.atomicHabits("Appendix · Little Lessons")
     ),
     MindsetPrinciple(
         id = "p_30",
@@ -589,7 +589,7 @@ private fun atomicPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 7,
         difficulty = DifficultyLevel.INTERMEDIATE,
         tags = listOf("business", "family", "environment"),
-        source = MindsetSources.atomicHabits("Appendix", "PDF p. 229-236")
+        source = MindsetSources.atomicHabits("Appendix")
     )
 )
 
@@ -598,14 +598,14 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_01",
         title = "The Cue-Routine-Reward Habit Loop",
         category = "Habit Science",
-        summary = "The basal ganglia stores Cue-Routine-Reward loops deeply so habits automate mental load—even when conscious memory fades.",
+        summary = "The basal ganglia (the deep brain region that runs autopilot routines) stores Cue → Routine → Reward loops so habits save mental effort—even when conscious memory fades.",
         whyItWorks = "Pinpointing the exact craving behind a routine exposes what actually needs to be satisfied.",
         actionSteps = listOf(
             "Identify the cue: location, time, emotional state, other people, or immediately preceding action.",
             "Name the routine behavior.",
             "Experiment with different rewards to discover the true craving."
         ),
-        example = "Pepsodent paired toothbrushing with a cool mint tingle cue, turning an unformed routine into a nationwide craving.",
+        example = "Pepsodent used the feeling of film on teeth as the cue and a cool mint tingle as the immediate reward, turning daily brushing into a widespread craving.",
         commonMistakes = "Attacking the routine blindly without identifying what emotional reward it provides.",
         quickExercise = "Map one stubborn habit across Cue, Routine, Reward, and Craving.",
         estimatedMinutes = 5,
@@ -626,7 +626,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         ),
         example = "Swapping an afternoon cookie run for a brisk 5-minute chat and tea break.",
         commonMistakes = "Trying to quit a habit cold turkey with nothing replacing its emotional payoff.",
-        quickExercise = "Rewrite one unwanted habit using the Cue -> New Routine -> Same Reward blueprint.",
+        quickExercise = "Rewrite one unwanted habit using the Cue → New Routine → Same Reward blueprint.",
         estimatedMinutes = 7,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("replacement", "habit loop", "systems"),
@@ -643,7 +643,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
             "Commit to protecting that one keystone for 30 days first.",
             "Watch downstream choices improve naturally."
         ),
-        example = "Paul O'Neill focused ALCOA solely on worker safety—sparking communication upgrades that lifted company performance across the board.",
+        example = "When Paul O'Neill became CEO of aluminum maker Alcoa, he focused first on worker safety—sparking communication upgrades that lifted company performance across the board.",
         commonMistakes = "Trying to overhaul six habits simultaneously instead of anchoring one keystone.",
         quickExercise = "Choose your #1 keystone habit for the next 30 days.",
         estimatedMinutes = 5,
@@ -682,24 +682,24 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
             "Add '...yet' whenever you feel stuck on a tough skill.",
             "Use process-focused encouragement with teammates or family too."
         ),
-        example = "A Chicago school grading missed mastery as 'Not Yet' gave students a forward path instead of shame.",
+        example = "In Carol Dweck's 2014 TED Talk, she noted a Chicago high school that replaced failing grades with “Not Yet,” giving students a clear path forward instead of shame.",
         commonMistakes = "Offering empty praise for effort when strategy isn't progressing.",
-        quickExercise = "Rewrite three self-judgments today using process language and 'not yet'.",
+        quickExercise = "Rewrite three self-judgments today using process language and “not yet.”",
         estimatedMinutes = 5,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("growth", "not yet", "identity"),
-        source = MindsetSources.classic("Mindset", "Carol Dweck", "Ch 7-8")
+        source = MindsetSources.classic("Mindset", "Carol Dweck", "Ch 7-8 & 2014 TED Talk")
     ),
     MindsetPrinciple(
         id = "cp_06",
         title = "Deep Work Rituals & Rhythmic Focus",
         category = "Deep Focus",
         summary = "Build a repeatable ritual—where you work, duration, rules, and support—to dive straight into distraction-free Deep Work.",
-        whyItWorks = "Attention residue from quick email or social checks ruins cognitive depth; rituals eliminate startup friction.",
+        whyItWorks = "Attention residue—the mental drag left behind even after a quick email or phone glance—breaks deep thinking; clear rituals remove startup friction.",
         actionSteps = listOf(
             "Choose a daily rhythmic slot (e.g., 60-90 minutes every morning).",
             "Define strict rules: phone in another room, single tab, clear shutdown cue.",
-            "Track deep hours honestly like an athlete tracking mileage."
+            "Track deep hours honestly like an athlete tracking distance."
         ),
         example = "Holding an unbroken 8:00-9:30 AM writing or study block daily before touching chats.",
         commonMistakes = "Trying to do deep work while glancing at notifications every 8 minutes.",
@@ -712,7 +712,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
     ),
     MindsetPrinciple(
         id = "cp_07",
-        title = "Embrace Boredom & Quit Distracting Shallows",
+        title = "Embrace Boredom & Cut Shallow Distractions",
         category = "Deep Focus",
         summary = "Train your mind to wait without reaching for a screen, and evaluate tools like a craftsperson instead of keeping every shiny app.",
         whyItWorks = "Resisting constant context-switching restores the neural stamina required for creative breakthroughs.",
@@ -723,8 +723,8 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         ),
         example = "Leaving your phone in your pocket in every line and elevator for one week.",
         commonMistakes = "Allowing tiny 'just checking' breaks whenever work feels slightly uncomfortable.",
-        quickExercise = "Go for a 20-30 minute walk today without phone or audio.",
-        estimatedMinutes = 15,
+        quickExercise = "Go for a 20-minute walk today without your phone or headphones.",
+        estimatedMinutes = 20,
         difficulty = DifficultyLevel.INTERMEDIATE,
         tags = listOf("focus", "boredom", "discipline"),
         source = MindsetSources.classic("Deep Work", "Cal Newport", "Rules 2-4")
@@ -733,7 +733,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_08",
         title = "Be Proactive: Circle of Influence",
         category = "Effectiveness",
-        summary = "Use the pause between stimulus and response to choose proactive action inside your Circle of Influence rather than worrying inside your Circle of Concern.",
+        summary = "Use the pause between trigger and reaction to focus on your Circle of Influence (things you can actually affect) rather than worrying inside your Circle of Concern (things outside your control).",
         whyItWorks = "Investing energy in things you can actually move builds confidence and expands your real influence.",
         actionSteps = listOf(
             "Catch reactive complaints ('I have to', 'They made me').",
@@ -750,14 +750,14 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
     ),
     MindsetPrinciple(
         id = "cp_09",
-        title = "Begin With End in Mind & Quadrant II",
+        title = "Begin With the End in Mind & Quadrant II",
         category = "Effectiveness",
-        summary = "Write a concise personal mission statement, then schedule Quadrant II habits (Important, Not Urgent) before daily crises steal your day.",
-        whyItWorks = "Long-term health, relationships, and skill building prevent Quadrant I emergencies while guiding daily priorities.",
+        summary = "Write a short personal mission statement, then schedule Quadrant II habits (Important, Not Urgent) before daily crises steal your day.",
+        whyItWorks = "Long-term health, relationships, and learning prevent Quadrant I crises (Urgent + Important) while crowding out trivial busywork.",
         actionSteps = listOf(
             "Draft a 1-2 sentence mission capturing who you want to be and contribute.",
-            "Sort today's tasks across the 4 Quadrants.",
-            "Lock Q2 blocks (exercise, planning, learning) onto your calendar first."
+            "Sort today's tasks into 4 Quadrants: I (Urgent + Important), II (Important, Not Urgent), III (Urgent, Not Important), IV (Neither).",
+            "Lock Quadrant II blocks (exercise, planning, learning) onto your calendar first."
         ),
         example = "Blocking 30 minutes of planning and reading every morning before checking reactive emails.",
         commonMistakes = "Treating urgent pings from others as automatically important.",
@@ -778,13 +778,13 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
             "Commit to the Hard Thing Rule: finish what you start before switching.",
             "Cultivate all four pillars: Interest, Deliberate Practice, Purpose, and Hope."
         ),
-        example = "Consistent deliberate practice predicts endurance at places like West Point better than baseline talent scores.",
+        example = "At the U.S. Military Academy at West Point, Angela Duckworth's Grit Scale predicted who finished grueling summer training better than baseline aptitude or fitness scores.",
         commonMistakes = "Mistaking initial excitement for grit or quitting during the middle plateau.",
         quickExercise = "Name your current Hard Thing and commit to one deliberate practice block.",
         estimatedMinutes = 10,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("grit", "perseverance", "effort"),
-        source = MindsetSources.classic("Grit", "Angela Duckworth", "Ch 2-6")
+        source = MindsetSources.classic("Grit", "Angela Duckworth", "Ch 1-6")
     ),
     MindsetPrinciple(
         id = "cp_11",
@@ -809,14 +809,14 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_12",
         title = "System 1 vs. System 2 Bias Check",
         category = "Decision Science",
-        summary = "Fast intuitive System 1 runs effortlessly yet falls prey to WYSIATI and framing biases; pause to invite slower analytical System 2 on big calls.",
-        whyItWorks = "A 10-second pause surfaces base rates, hidden costs, and planning fallacy before impulse commits you.",
+        summary = "Fast, intuitive thinking (System 1) jumps to conclusions from limited facts—WYSIATI (“What You See Is All There Is”)—so pause to invite slower, analytical thinking (System 2) on big calls.",
+        whyItWorks = "A 10-second pause surfaces base rates (how long similar tasks usually take), hidden costs, and the planning fallacy (our habit of underestimating time needed) before impulse commits you.",
         actionSteps = listOf(
             "Notice when a judgment feels instant and overly certain.",
-            "Pause and check what data might be missing (WYSIATI).",
-            "Double your initial time estimate for complex projects to beat planning fallacy."
+            "Pause and ask what facts might be missing beyond what is right in front of you.",
+            "Add buffer time to your first estimate on complex projects to beat optimistic deadlines."
         ),
-        example = "Checking actual past week timelines before promising a tight deadline on a new project.",
+        example = "Checking how long similar tasks actually took last week before promising a tight deadline on a new project.",
         commonMistakes = "Trusting gut overconfidence on statistical or long-term schedules.",
         quickExercise = "Re-evaluate one recent snap judgment using slow System 2 facts.",
         estimatedMinutes = 7,
@@ -828,7 +828,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_13",
         title = "Peak-End Habit Closing",
         category = "Decision Science",
-        summary = "Your Remembering Self evaluates experiences largely by their emotional peak and how they ended—so end every habit on a satisfying high.",
+        summary = "Your Remembering Self (the part of your mind that looks back and decides whether to repeat an experience) judges it mainly by its emotional peak and its ending—so finish every habit well.",
         whyItWorks = "Closing a tough workout or study block with a pleasant ritual biases your memory toward repeating it tomorrow.",
         actionSteps = listOf(
             "Avoid finishing hard habits in frustration or exhaustion.",
@@ -847,7 +847,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_14",
         title = "Essentialism: Less, But Better",
         category = "Focus & Priorities",
-        summary = "Separate the vital few from the trivial many, protect sleep as your top asset, and practice graceful 'no's with clear buffers.",
+        summary = "Separate the vital few from the trivial many, protect sleep as your top asset, and use graceful refusals with clear time buffers.",
         whyItWorks = "Concentrating effort on fewer, higher-value habits eliminates decision fatigue and unlocks deep momentum.",
         actionSteps = listOf(
             "Create space to explore and distinguish what truly matters.",
@@ -873,7 +873,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
             "Build time and money buffers so surprises never wipe out your streak.",
             "Choose a sustainable plan you can live with calmly for years."
         ),
-        example = "Automating a steady 10-20% save rate consistently outlasts risky 'all-in' streaks.",
+        example = "Automating a steady 10–20% savings rate consistently outlasts risky 'all-in' streaks.",
         commonMistakes = "Optimizing spreadsheets down to zero margin where one bad week ruins the plan.",
         quickExercise = "Set up one small automated transfer or 15-minute daily schedule buffer.",
         estimatedMinutes = 5,
@@ -885,7 +885,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_16",
         title = "Meaning Triad & Stimulus Space",
         category = "Purpose",
-        summary = "Widen the pause between trigger and response, and anchor endurance in meaning found through creative work, love, or courage.",
+        summary = "Widely paired with Viktor Frankl's ideas on inner freedom, pausing between trigger and reaction lets you choose your response—anchored in meaning from creative work, love, or courage.",
         whyItWorks = "Having a resilient 'why' transforms routine effort and sustains composure when conditions turn difficult.",
         actionSteps = listOf(
             "Pause for 6 slow breaths whenever an intense emotional trigger hits.",
@@ -904,14 +904,14 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_17",
         title = "40% Rule, Cookie Jar & Mirror",
         category = "Resilience",
-        summary = "Face honest reality at the Accountability Mirror, pull strength from your Cookie Jar of past wins, and push slightly past the 40% quit signal.",
-        whyItWorks = "Proves to yourself that discomfort isn't a stop sign—calling up past wins unlocks hidden reserves.",
+        summary = "Face reality honestly at the Accountability Mirror, draw strength from your mental “Cookie Jar” of past wins, and apply the 40% Rule—a motivational rule of thumb that urges to quit hit well before your true limit.",
+        whyItWorks = "It proves that ordinary discomfort isn't a stop sign—recalling hard things you already finished unlocks steady extra effort (while still respecting real injury pain).",
         actionSteps = listOf(
             "Have a 2-minute honest check-in at the mirror naming what you've been avoiding.",
             "List 3 hard things you already survived in your mental Cookie Jar.",
             "When you want to stop early, stay for just 5% longer."
         ),
-        example = "Recalling finishing a tough past exam or 5K when legs feel heavy halfway through today's run.",
+        example = "Recalling a tough past exam or 5 km run you finished when your legs feel heavy halfway through today's workout.",
         commonMistakes = "Pushing recklessly without rest, or tearing yourself down instead of being constructively honest.",
         quickExercise = "Write 3 proud past victories into a Cookie Jar list for tough days.",
         estimatedMinutes = 5,
@@ -930,7 +930,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
             "Push steadily through the quiet first 21-30 days without breaking the chain.",
             "Audit inputs: books, feeds, and close peers shaping your momentum."
         ),
-        example = "Checking in 500 words a day feels heavy on day 4, yet runs on wheels by day 40.",
+        example = "Writing 500 words a day feels heavy on day 4, yet rolls smoothly by day 40.",
         commonMistakes = "Stopping right before Big Mo kicks in because week 2 felt unglamorous.",
         quickExercise = "Start a 7-day unbroken chain on one keystone habit today.",
         estimatedMinutes = 5,
@@ -949,7 +949,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
             "Keep skill tracking visible to satisfy your mastery drive.",
             "Connect the habit to someone or something beyond yourself."
         ),
-        example = "Atlassian's 24-hour autonomous 'FedEx Days' sparked more creative breakthroughs than normal incentive bonuses.",
+        example = "Software company Atlassian gave engineers 24-hour autonomous “FedEx Days” (later ShipIt Days) to deliver any chosen improvement overnight—regularly sparking product fixes that rigid top-down assignments missed.",
         commonMistakes = "Turning enjoyable creative habits into joyless checklists with zero flexibility.",
         quickExercise = "Rate one habit 1-5 on Autonomy, Mastery, and Purpose and boost the lowest.",
         estimatedMinutes = 7,
@@ -965,16 +965,16 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         whyItWorks = "Finishing something cleanly in the first minutes proves your reliability before distractions wake up.",
         actionSteps = listOf(
             "Make your bed neatly every morning before checking your phone.",
-            "When an unfair setback hits ('sugar cookie' day), accept it and keep marching.",
+            "When an unfair setback hits—what U.S. Navy SEAL trainees call a “sugar cookie” day (randomly forced to roll wet in sand despite a spotless uniform)—accept it and keep moving.",
             "Lean on teammates when heavy tasks feel impossible solo."
         ),
-        example = "SEAL candidates learned that small daily order under pressure anchored calm focus on massive missions.",
+        example = "U.S. Navy SEAL candidates learned that tiny daily order under pressure anchored calm focus during much harder missions.",
         commonMistakes = "Dismissing tiny morning order as pointless while chasing grand evening goals.",
         quickExercise = "Make your bed cleanly tomorrow in 2 minutes before touching any screen.",
         estimatedMinutes = 2,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("morning", "discipline", "momentum"),
-        source = MindsetSources.classic("Make Your Bed", "William H. McRaven", "Lesson 1"),
+        source = MindsetSources.classic("Make Your Bed", "William H. McRaven", "Lessons 1, 2 & 4"),
         habitPrefill = HabitPrefill("make my bed neatly", "immediately upon waking", "a disciplined person", "First win domino", "🛏️")
     ),
     MindsetPrinciple(
@@ -986,7 +986,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         actionSteps = listOf(
             "Ask what uncomfortable daily process any big goal genuinely demands.",
             "Separate fault (who caused it) from responsibility (who owns the response now).",
-            "When stuck, execute 5 minutes of the Do Something Principle."
+            "When stuck, run 5 minutes of the Do Something Principle (Action → Inspiration → Motivation)."
         ),
         example = "Wanting a calm, strong body means embracing the daily struggle of prep and training—not just the beach photo.",
         commonMistakes = "Chasing outcomes while resenting every step of the work required to reach them.",
@@ -994,18 +994,18 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         estimatedMinutes = 7,
         difficulty = DifficultyLevel.BEGINNER,
         tags = listOf("values", "action", "responsibility"),
-        source = MindsetSources.classic("The Subtle Art of Not Giving a F*ck", "Mark Manson", "Ch 4-5")
+        source = MindsetSources.classic("The Subtle Art of Not Giving a F*ck", "Mark Manson", "Ch 4, 5 & 7")
     ),
     MindsetPrinciple(
         id = "cp_22",
         title = "Ikigai Venn, Flow & Hara Hachi Bu",
         category = "Purpose & Longevity",
-        summary = "Blend purposeful work (Ikigai), unhurried daily movement, eating to 80% satisfaction (Hara Hachi Bu), and supportive Moai friendships.",
+        summary = "Blend Ikigai (a Japanese term meaning “reason for being”), gentle daily movement, eating to 80% full (Hara Hachi Bu), and a Moai (a lifelong circle of supportive friends).",
         whyItWorks = "Long, joyful consistency grows out of sustainable moderation and community rather than frantic sprints.",
         actionSteps = listOf(
             "Explore your 4 Ikigai circles: love, skill, world need, and livelihood.",
             "Eat slowly and pause at 80% full.",
-            "Protect regular movement and genuine social connection ('Moai')."
+            "Protect regular movement and genuine social connection (your own small support circle)."
         ),
         example = "Okinawan elders stay sharp and active for decades through gardening, walking, light meals, and lifelong small friend circles.",
         commonMistakes = "Treating Ikigai like a sudden lightning bolt instead of something discovered through doing.",
@@ -1024,7 +1024,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         actionSteps = listOf(
             "Call out procrastination and self-doubt by name: Resistance.",
             "Set a fixed daily start time and place regardless of inspiration.",
-            "Focus on craft and territory (the work itself) rather than status hierarchy."
+            "Focus on the work itself rather than chasing status rankings or applause."
         ),
         example = "Sitting down at your desk at 8:00 AM every day whether brilliance or blankness shows up.",
         commonMistakes = "Waiting until conditions feel cozy or inspired before opening the blank page.",
@@ -1039,14 +1039,14 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_24",
         title = "Follow Personal Legend & Omens",
         category = "Purpose",
-        summary = "Commit to your Personal Legend, notice real-world feedback ('omens'), and persist steadily through dry desert tests.",
+        summary = "Commit to your Personal Legend (your deepest life calling), pay attention to everyday feedback (“omens”), and stay steady through dry desert stretches.",
         whyItWorks = "Viewing difficult stretches as purposeful training keeps curiosity alive across slow middle chapters.",
         actionSteps = listOf(
-            "Name the deep Personal Legend you refuse to leave unlived.",
-            "Look closely at daily feedback and serendipitous 'omens' guiding next tweaks.",
-            "Keep moving forward when fear of failure whispers turn back."
+            "Name the deep Personal Legend or calling you refuse to leave unlived.",
+            "Watch daily feedback—what energizes you, blocks you, or recurs—to guide your next tweak.",
+            "Keep moving forward when fear of failure whispers to turn back."
         ),
-        example = "Santiago's long desert crossing wasn't a detour—it was the growth required to recognize his true treasure.",
+        example = "In Paulo Coelho's novel The Alchemist, the shepherd Santiago's long desert crossing wasn't a detour—it was the growth he needed to recognize his true treasure.",
         commonMistakes = "Chasing instant treasure while overlooking lessons embedded in today's steps.",
         quickExercise = "Write down your Personal Legend and one small omen or sign from this week.",
         estimatedMinutes = 8,
@@ -1058,12 +1058,12 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_25",
         title = "BRAVING Trust & Vulnerability",
         category = "Leadership & Trust",
-        summary = "Build real trust pebble by pebble through Boundaries, Reliability, Accountability, Vault, Integrity, Nonjudgment, and Generosity—and dare to be vulnerable.",
+        summary = "Build real trust pebble by pebble through BRAVING—Boundaries, Reliability, Accountability, Vault (keeping confidences), Integrity, Nonjudgment, and Generosity—and choose honesty over perfectionism.",
         whyItWorks = "Both self-trust and partner accountability thrive when promises are specific, honest, and shame-free.",
         actionSteps = listOf(
-            "Operationalize 2 core values into concrete daily behaviors.",
+            "Turn 2 core values into concrete daily behaviors.",
             "Audit your weakest BRAVING pillar with a key friend or teammate.",
-            "When you stumble, rumble honestly with the story and rise stronger."
+            "When you stumble, have an honest, open conversation about what happened and learn from it."
         ),
         example = "Like a marble jar filling one small kept promise at a time, reliability earns deep mutual trust.",
         commonMistakes = "Hiding behind perfectionism armor instead of owning small mistakes openly.",
@@ -1075,16 +1075,16 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
     ),
     MindsetPrinciple(
         id = "cp_26",
-        title = "GTD: Capture, Clarify & Next Action",
+        title = "Getting Things Done (GTD): Next Action",
         category = "Productivity",
-        summary = "Empty mental clutter through Capture -> Clarify -> Organize -> Reflect -> Engage, always turning vague projects into a concrete physical Next Action.",
+        summary = "Empty mental clutter using Getting Things Done (GTD): Capture → Clarify → Organize → Reflect → Engage, always turning vague projects into one literal physical next step.",
         whyItWorks = "Open loops drain mental battery; defining the literal next physical move drops starting friction to nearly zero.",
         actionSteps = listOf(
             "Do a sweeping brain dump of every lingering task or idea.",
             "For each item, define the literal next physical action (do <2 min tasks immediately).",
             "Group actions by context and run a trusted Weekly Review."
         ),
-        example = "Turning vague 'Taxes' into 'Download W2 PDF from HR portal' immediately unlocks progress.",
+        example = "Turning vague “Taxes” into “Download annual tax statement from portal” immediately unlocks progress.",
         commonMistakes = "Putting multi-step projects on a to-do list without identifying the very next physical step.",
         quickExercise = "Turn 3 stalled tasks into concrete next actions and add them to PebbleShift To-Do.",
         estimatedMinutes = 10,
@@ -1098,7 +1098,7 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         title = "The Four Agreements",
         category = "Inner Peace",
         summary = "Live by four clean agreements: Be Impeccable With Your Word, Don't Take Anything Personally, Don't Make Assumptions, and Always Do Your Best.",
-        whyItWorks = "Dismantles noisy social conditioning ('mitote'), stops negative self-judgment, and sustains compassionate daily effort.",
+        whyItWorks = "These four commitments quiet the noisy mental chatter (“mitote,” the competing voices in your head), ease harsh self-judgment, and sustain compassionate daily effort.",
         actionSteps = listOf(
             "Speak honestly and supportively to yourself and others.",
             "Remember others' reactions reflect their story, not your worth.",
@@ -1116,14 +1116,14 @@ private fun companionPrinciples(): List<MindsetPrinciple> = listOf(
         id = "cp_28",
         title = "Cross-Book Habit Synthesis",
         category = "Habit Science",
-        summary = "Combine Clear's Four Laws with Duhigg's Keystones, Newport's Rituals, Dweck's Growth Mindset, and Allen's Next Actions for an unbeatable system.",
+        summary = "Combine James Clear's Four Laws with Charles Duhigg's keystone habits, Cal Newport's focus rituals, Carol Dweck's growth mindset, and David Allen's next actions for one cohesive system.",
         whyItWorks = "Each book illuminates one angle—cues, beliefs, focus, resilience, or meaning—and together they reinforce one cohesive loop.",
         actionSteps = listOf(
-            "Start with a 2-minute Gateway Keystone (Clear + Duhigg).",
-            "Protect it with a dedicated Q2 Deep Ritual (Covey + Newport).",
-            "Review weekly with compassionate Growth Mindset (Allen + Dweck)."
+            "Start with a 2-minute gateway keystone habit (Atomic Habits + The Power of Habit).",
+            "Protect it inside a Quadrant II (important, non-urgent) focus block (The 7 Habits + Deep Work).",
+            "Review weekly with a Getting Things Done check-in and a growth mindset (GTD + Mindset)."
         ),
-        example = "Morning 15-minute walk (Keystone + Implementation Intention) powering a focused Q2 deep block and Sunday GTD review.",
+        example = "A 15-minute morning walk (keystone + time/place plan) powering an important, non-urgent focus block and a calm Sunday task review.",
         commonMistakes = "Collecting frameworks passively instead of picking one concrete tool to implement today.",
         quickExercise = "Pick one principle from this library and turn it into a PebbleShift habit or task now.",
         estimatedMinutes = 5,

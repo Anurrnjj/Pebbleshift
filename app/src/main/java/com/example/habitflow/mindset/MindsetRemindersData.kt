@@ -4,14 +4,14 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
     MindsetReminder(
         id = "mr_01",
         title = "Grow 1% Today",
-        shortReminder = "Tiny gains compound. A 1% win today looks small now, yet multiplies to 37x across a year.",
+        shortReminder = "Tiny gains compound. A 1% win today looks small now, yet multiplies to nearly 38× across a year.",
         explanation = "Small daily improvements behave like compound interest. Focusing on steady 1% wins outperforms sporadic heroic leaps.",
         practicalAction = "Pick one tiny 1% upgrade (an extra glass of water or 2 pages of reading) and complete it before noon.",
         situationLabel = "Morning kick-off · 7–9 AM",
         situation = ReminderSituation.MORNING,
         category = "Growth",
         tags = listOf("1%", "growth", "morning"),
-        source = MindsetSources.atomicHabits("Ch 1", "PDF p. 18-19"),
+        source = MindsetSources.atomicHabits("Ch 1"),
         habitPrefill = HabitPrefill("drink 1 extra glass of water", "after breakfast", "a 1% daily improver", "Marginal gain", "💧")
     ),
     MindsetReminder(
@@ -24,7 +24,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.WEEKLY,
         category = "Systems",
         tags = listOf("systems", "goals", "planning"),
-        source = MindsetSources.atomicHabits("Ch 1", "PDF p. 26"),
+        source = MindsetSources.atomicHabits("Ch 1"),
         taskSuggestion = "Translate one big goal into a concrete weekly routine"
     ),
     MindsetReminder(
@@ -37,19 +37,19 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.DECISIVE_MOMENT,
         category = "Identity",
         tags = listOf("identity", "votes", "choice"),
-        source = MindsetSources.atomicHabits("Ch 2", "PDF p. 35")
+        source = MindsetSources.atomicHabits("Ch 2")
     ),
     MindsetReminder(
         id = "mr_04",
         title = "Stay in the Valley",
-        shortReminder = "The valley feels flat because potential is storing up—like ice warming toward 32°F.",
+        shortReminder = "The early flat stretch feels slow because potential is storing up—like ice warming toward 0°C (32°F).",
         explanation = "Results lag behind steady effort. Just as bamboo builds deep roots before shooting up, quiet days store invisible strength.",
         practicalAction = "Write down one subtle improvement you've banked so far and give your habit 7 more steady days.",
         situationLabel = "Week 2–3 dip when results feel flat",
         situation = ReminderSituation.COMEBACK,
         category = "Patience",
         tags = listOf("plateau", "patience", "persistence"),
-        source = MindsetSources.atomicHabits("Ch 1", "PDF p. 21")
+        source = MindsetSources.atomicHabits("Ch 1")
     ),
     MindsetReminder(
         id = "mr_05",
@@ -61,7 +61,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.EVENING,
         category = "Consistency",
         tags = listOf("obvious", "cue", "environment"),
-        source = MindsetSources.atomicHabits("Ch 4-6", "PDF p. 52-76"),
+        source = MindsetSources.atomicHabits("Ch 4-6"),
         taskSuggestion = "Place tomorrow's habit cue right in line of sight tonight"
     ),
     MindsetReminder(
@@ -69,17 +69,17 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         title = "After This, That",
         shortReminder = "After [Current Habit], I will [New Habit]. Chain your next step onto an automatic anchor.",
         explanation = "Habit stacking borrows reliability from routines you already do automatically without needing new willpower.",
-        practicalAction = "Define one micro-stack today: 'After I brush my teeth, I will stretch for 30 seconds.'",
+        practicalAction = "Define one micro-stack today: 'After I brush my teeth, I will stretch for 1 minute.'",
         situationLabel = "Morning or evening routine",
         situation = ReminderSituation.MORNING,
         category = "Consistency",
         tags = listOf("habit stacking", "cue", "morning"),
-        source = MindsetSources.atomicHabits("Ch 5", "PDF p. 63-67"),
+        source = MindsetSources.atomicHabits("Ch 5"),
         habitPrefill = HabitPrefill("stretch for 1 minute", "after brushing my teeth", "an agile, energized person", "Habit stack", "🤸")
     ),
     MindsetReminder(
         id = "mr_07",
-        title = "Design, Don't Will",
+        title = "Design Over Willpower",
         shortReminder = "Don't wrestle your room—redesign it. Environment consistently outlasts fleeting motivation.",
         explanation = "Simple changes in visibility and placement shift daily decisions effortlessly without pep talks.",
         practicalAction = "Hide one distraction cue (phone in drawer) and elevate one healthy cue (fruit or water on desk).",
@@ -87,7 +87,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.FOCUS,
         category = "Systems",
         tags = listOf("environment", "systems", "focus"),
-        source = MindsetSources.atomicHabits("Ch 6", "PDF p. 68-76"),
+        source = MindsetSources.atomicHabits("Ch 6"),
         taskSuggestion = "Hide one distraction and surface one healthy cue on your desk"
     ),
     MindsetReminder(
@@ -100,7 +100,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.DECISIVE_MOMENT,
         category = "Discipline",
         tags = listOf("invisible", "self-control", "discipline"),
-        source = MindsetSources.atomicHabits("Ch 7", "PDF p. 77-82")
+        source = MindsetSources.atomicHabits("Ch 7")
     ),
     MindsetReminder(
         id = "mr_09",
@@ -112,7 +112,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.FOCUS,
         category = "Motivation",
         tags = listOf("temptation bundling", "motivation", "attractive"),
-        source = MindsetSources.atomicHabits("Ch 8", "PDF p. 88-90")
+        source = MindsetSources.atomicHabits("Ch 8")
     ),
     MindsetReminder(
         id = "mr_10",
@@ -124,7 +124,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.MORNING,
         category = "Mindset",
         tags = listOf("reframing", "mindset", "motivation"),
-        source = MindsetSources.atomicHabits("Ch 10", "PDF p. 105-110")
+        source = MindsetSources.atomicHabits("Ch 10")
     ),
     MindsetReminder(
         id = "mr_11",
@@ -136,11 +136,11 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.PROCRASTINATION,
         category = "Consistency",
         tags = listOf("two-minute rule", "procrastination", "easy"),
-        source = MindsetSources.atomicHabits("Ch 13", "PDF p. 134-142")
+        source = MindsetSources.atomicHabits("Ch 13")
     ),
     MindsetReminder(
         id = "mr_12",
-        title = "Ease Is Choice",
+        title = "Path of Least Effort",
         shortReminder = "Behavior flows down the path of least effort—make tomorrow's good choice effortless.",
         explanation = "Removing even two small setup steps tonight multiplies your odds of following through tomorrow morning.",
         practicalAction = "Prime your space tonight: lay out workout gear, fill a water bottle, or open tomorrow's workbook.",
@@ -148,7 +148,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.EVENING,
         category = "Systems",
         tags = listOf("friction", "least effort", "evening"),
-        source = MindsetSources.atomicHabits("Ch 12", "PDF p. 123-133")
+        source = MindsetSources.atomicHabits("Ch 12")
     ),
     MindsetReminder(
         id = "mr_13",
@@ -160,19 +160,19 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.COMEBACK,
         category = "Consistency",
         tags = listOf("never miss twice", "recovery", "consistency"),
-        source = MindsetSources.atomicHabits("Ch 16", "PDF p. 165-170")
+        source = MindsetSources.atomicHabits("Ch 16")
     ),
     MindsetReminder(
         id = "mr_14",
         title = "Mark It Done",
         shortReminder = "What gets visually tracked feels satisfying. Check off your win immediately.",
-        explanation = "Seeing a growing streak or filled jar delivers the instant feedback your brain craves.",
+        explanation = "Seeing a growing streak—or moving a paper clip or coin into a “done” jar after each rep—delivers the instant feedback your brain craves.",
         practicalAction = "Tap your PebbleShift habit complete right after finishing to reinforce the loop.",
         situationLabel = "Right after completing a habit",
         situation = ReminderSituation.EVENING,
         category = "Motivation",
         tags = listOf("tracking", "satisfying", "reward"),
-        source = MindsetSources.atomicHabits("Ch 16", "PDF p. 160-175")
+        source = MindsetSources.atomicHabits("Ch 16")
     ),
     MindsetReminder(
         id = "mr_15",
@@ -184,7 +184,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.WEEKLY,
         category = "Discipline",
         tags = listOf("accountability", "contract", "discipline"),
-        source = MindsetSources.atomicHabits("Ch 17", "PDF p. 176-183")
+        source = MindsetSources.atomicHabits("Ch 17")
     ),
     MindsetReminder(
         id = "mr_16",
@@ -196,7 +196,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.FOCUS,
         category = "Growth",
         tags = listOf("goldilocks", "flow", "growth"),
-        source = MindsetSources.atomicHabits("Ch 19", "PDF p. 193-203")
+        source = MindsetSources.atomicHabits("Ch 19")
     ),
     MindsetReminder(
         id = "mr_17",
@@ -208,7 +208,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.PROCRASTINATION,
         category = "Discipline",
         tags = listOf("action", "motion", "procrastination"),
-        source = MindsetSources.atomicHabits("Ch 11", "PDF p. 116")
+        source = MindsetSources.atomicHabits("Ch 11")
     ),
     MindsetReminder(
         id = "mr_18",
@@ -220,19 +220,19 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.DECISIVE_MOMENT,
         category = "Systems",
         tags = listOf("decisive moments", "systems", "cue"),
-        source = MindsetSources.atomicHabits("Ch 13", "PDF p. 137-140")
+        source = MindsetSources.atomicHabits("Ch 13")
     ),
     MindsetReminder(
         id = "mr_19",
         title = "Play Your Natural Game",
-        shortReminder = "Habits stick fastest when aligned with how you naturally think and energize.",
+        shortReminder = "Habits stick fastest when aligned with how you naturally think and recharge.",
         explanation = "Explore broadly, then invest where your aptitude and curiosity agree instead of forcing ill-fitting templates.",
         practicalAction = "Rate your current habits 1-5 on natural fit and adapt the lowest-scoring method.",
         situationLabel = "Frustration or mismatched routine",
         situation = ReminderSituation.ANYTIME,
         category = "Growth",
         tags = listOf("talent", "fit", "identity"),
-        source = MindsetSources.atomicHabits("Ch 18", "PDF p. 184-192")
+        source = MindsetSources.atomicHabits("Ch 18")
     ),
     MindsetReminder(
         id = "mr_20",
@@ -244,7 +244,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.WEEKLY,
         category = "Growth",
         tags = listOf("review", "reflection", "mastery"),
-        source = MindsetSources.atomicHabits("Ch 20", "PDF p. 204-210")
+        source = MindsetSources.atomicHabits("Ch 20")
     ),
     MindsetReminder(
         id = "mr_21",
@@ -256,7 +256,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.EVENING,
         category = "Systems",
         tags = listOf("environment", "sacred space", "cues"),
-        source = MindsetSources.atomicHabits("Ch 6", "PDF p. 74")
+        source = MindsetSources.atomicHabits("Ch 6")
     ),
     MindsetReminder(
         id = "mr_22",
@@ -268,7 +268,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.EVENING,
         category = "Discipline",
         tags = listOf("commitment device", "automation", "discipline"),
-        source = MindsetSources.atomicHabits("Ch 14", "PDF p. 143-150")
+        source = MindsetSources.atomicHabits("Ch 14")
     ),
     MindsetReminder(
         id = "mr_23",
@@ -280,7 +280,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.ANYTIME,
         category = "Motivation",
         tags = listOf("reward", "cardinal rule", "satisfying"),
-        source = MindsetSources.atomicHabits("Ch 15", "PDF p. 151-159")
+        source = MindsetSources.atomicHabits("Ch 15")
     ),
     MindsetReminder(
         id = "mr_24",
@@ -292,7 +292,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.ANYTIME,
         category = "Growth",
         tags = listOf("tribe", "social", "growth"),
-        source = MindsetSources.atomicHabits("Ch 9", "PDF p. 93-102")
+        source = MindsetSources.atomicHabits("Ch 9")
     ),
     MindsetReminder(
         id = "mr_25",
@@ -304,7 +304,7 @@ private fun atomicReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.EVENING,
         category = "Patience",
         tags = listOf("patience", "consistency", "pebbleshift"),
-        source = MindsetSources.atomicHabits("Ch 1 & Conclusion", "PDF p. 16-27, 211")
+        source = MindsetSources.atomicHabits("Ch 1 & Conclusion")
     )
 )
 
@@ -312,8 +312,8 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     MindsetReminder(
         id = "mr_duh_01",
         title = "Loop Detective",
-        shortReminder = "Every stubborn habit hides a Cue -> Routine -> Reward loop. Diagnose it clearly.",
-        explanation = "Habits automate in the basal ganglia; identifying the exact craving lets you swap routines smoothly.",
+        shortReminder = "Every stubborn habit hides a Cue → Routine → Reward loop. Diagnose it clearly.",
+        explanation = "The basal ganglia (your brain's autopilot center) stores repeated loops; spotting the real craving lets you swap routines smoothly.",
         practicalAction = "Map the cue and emotional reward of one daily routine today.",
         situationLabel = "Habit audit",
         situation = ReminderSituation.FOCUS,
@@ -337,7 +337,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         id = "mr_dweck_01",
         title = "The 'Yet' Switch",
         shortReminder = "You haven't failed—you just haven't mastered it yet.",
-        explanation = "Adding 'yet' keeps growth mindset alive so challenges trigger curiosity instead of quitting.",
+        explanation = "Adding 'yet' keeps a growth mindset alive so challenges trigger curiosity instead of quitting.",
         practicalAction = "Rewrite one frustrating limitation today ending with '...yet.'",
         situationLabel = "After a setback",
         situation = ReminderSituation.COMEBACK,
@@ -349,7 +349,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         id = "mr_dweck_02",
         title = "Praise the Strategy",
         shortReminder = "Celebrate effort, patience, and smart adjustments—not fixed labels.",
-        explanation = "Process praise builds toughness on tough days when raw talent isn't enough.",
+        explanation = "Praising the process builds resilience on tough days when raw talent isn't enough.",
         practicalAction = "Acknowledge one concrete strategy or steady effort you applied today.",
         situationLabel = "Evening review",
         situation = ReminderSituation.EVENING,
@@ -385,29 +385,29 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         id = "mr_covey_01",
         title = "Proactive Pause",
         shortReminder = "Between stimulus and response lives your power to choose deliberately.",
-        explanation = "Reactive impulses drain energy on things you can't control; proactivity expands your Circle of Influence.",
+        explanation = "Reactive impulses drain energy on things you can't control; proactivity expands your Circle of Influence (what you can actually shape).",
         practicalAction = "Take 6 slow breaths before responding to today's next stressful moment.",
         situationLabel = "Stress or conflict trigger",
         situation = ReminderSituation.DECISIVE_MOMENT,
         category = "Identity",
         tags = listOf("proactive", "identity", "pause"),
-        source = MindsetSources.classic("The 7 Habits", "Stephen R. Covey", "Habit 1")
+        source = MindsetSources.classic("The 7 Habits of Highly Effective People", "Stephen R. Covey", "Habit 1")
     ),
     MindsetReminder(
         id = "mr_covey_02",
         title = "Quadrant II First",
-        shortReminder = "Schedule important non-urgent growth habits before daily emergencies fill your calendar.",
+        shortReminder = "Schedule important, non-urgent growth habits (Quadrant II) before daily emergencies fill your calendar.",
         explanation = "Health, planning, and learning prevent future crises only if protected deliberately.",
         practicalAction = "Block 30 minutes of Quadrant II focus first on tomorrow's schedule.",
         situationLabel = "Planning tomorrow",
-        situation = ReminderSituation.WEEKLY,
+        situation = ReminderSituation.EVENING,
         category = "Systems",
         tags = listOf("quadrant ii", "planning", "systems"),
-        source = MindsetSources.classic("The 7 Habits", "Stephen R. Covey", "Habit 3")
+        source = MindsetSources.classic("The 7 Habits of Highly Effective People", "Stephen R. Covey", "Habit 3")
     ),
     MindsetReminder(
         id = "mr_duck_01",
-        title = "Double Leverage Effort",
+        title = "Double-Leverage Effort",
         shortReminder = "Effort counts twice: building raw talent into skill, then turning skill into achievement.",
         explanation = "Long-term grit beats talent spikes whenever goals stretch across months and years.",
         practicalAction = "Invest 10 extra focused minutes into deliberate practice on a core skill today.",
@@ -433,7 +433,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         id = "mr_kahn_01",
         title = "Slow Brain Check",
         shortReminder = "Fast intuition feels certain, yet slow reflection sees what's missing.",
-        explanation = "System 1 leaps from incomplete visible cues (WYSIATI); a 10-second System 2 pause catches costly biases.",
+        explanation = "Fast intuition (System 1) jumps to conclusions from whatever facts happen to be visible (“What You See Is All There Is”); a 10-second check with slow thinking (System 2) catches costly blind spots.",
         practicalAction = "Run a quick sanity check on one rushed decision or schedule estimate today.",
         situationLabel = "Big decision point",
         situation = ReminderSituation.DECISIVE_MOMENT,
@@ -444,8 +444,8 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     MindsetReminder(
         id = "mr_kahn_02",
         title = "End on a High",
-        shortReminder = "End every hard habit well—your Remembering Self judges the whole session by its peak and finish.",
-        explanation = "A calm, proud closing makes tomorrow's habit feel attractive instead of exhausting.",
+        shortReminder = "End every hard habit well—your mind judges the whole session largely by its peak and final moments.",
+        explanation = "Psychologist Daniel Kahneman calls this your “Remembering Self”: a calm, proud closing makes tomorrow's habit feel attractive instead of exhausting.",
         practicalAction = "Close your next habit with a satisfying stretch, checkmark, and 1-sentence win note.",
         situationLabel = "Closing a habit",
         situation = ReminderSituation.EVENING,
@@ -456,8 +456,8 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     MindsetReminder(
         id = "mr_ess_01",
         title = "The Graceful No",
-        shortReminder = "Saying no to ten good distractions unlocks excellence in one vital habit.",
-        explanation = "Essentialism protects your finest energy from spreading too thin.",
+        shortReminder = "Saying no to ten minor distractions frees up your best energy for one vital habit.",
+        explanation = "Essentialism keeps your attention focused on what matters instead of spreading it too thin.",
         practicalAction = "Say a polite, firm 'no' to one non-essential commitment or distraction today.",
         situationLabel = "Overwhelm",
         situation = ReminderSituation.FOCUS,
@@ -469,13 +469,13 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         id = "mr_ess_02",
         title = "Protect Your Asset",
         shortReminder = "Sleep and recovery aren't costs—they multiply every waking habit you build.",
-        explanation = "Protecting 7.5+ hours of rest sharpens willpower, discernment, and emotional steadiness.",
+        explanation = "Protecting 7–9 hours of sleep sharpens willpower, judgment, and emotional steadiness.",
         practicalAction = "Set a clear screen-off wind-down cue 30 minutes before tonight's bedtime.",
         situationLabel = "Evening wind-down",
         situation = ReminderSituation.EVENING,
         category = "Systems",
         tags = listOf("sleep", "essentialism", "evening"),
-        source = MindsetSources.classic("Essentialism", "Greg McKeown", "Part 1-2")
+        source = MindsetSources.classic("Essentialism", "Greg McKeown", "Part 2")
     ),
     MindsetReminder(
         id = "mr_hou_01",
@@ -511,7 +511,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.COMEBACK,
         category = "Motivation",
         tags = listOf("purpose", "meaning", "motivation"),
-        source = MindsetSources.classic("Man's Search for Meaning", "Viktor Frankl", "Part 1-2")
+        source = MindsetSources.classic("Man's Search for Meaning", "Viktor Frankl", "Parts 1-2")
     ),
     MindsetReminder(
         id = "mr_fra_02",
@@ -530,7 +530,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         title = "Mirror Honesty",
         shortReminder = "Look honestly at where effort slipped—truth with self-respect launches change.",
         explanation = "Facing facts cleanly without sugar-coating or cruelty cuts right past excuses.",
-        practicalAction = "Do a 2-minute honest check-in tonight on what you nailed and what needs sharpening.",
+        practicalAction = "Take 2 minutes in front of a mirror (or with a notebook) tonight to review what you nailed and what needs sharpening.",
         situationLabel = "Evening honesty",
         situation = ReminderSituation.EVENING,
         category = "Identity",
@@ -540,7 +540,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     MindsetReminder(
         id = "mr_gog_02",
         title = "Open the Cookie Jar",
-        shortReminder = "Past wins prove what you're capable of—reach into your Cookie Jar when tired.",
+        shortReminder = "Past wins prove what you're capable of—dip into your mental Cookie Jar of victories when tired.",
         explanation = "Recalling real hardships you already overcame re-anchors resilience beyond early quit impulses.",
         practicalAction = "Name 3 tough moments you previously conquered before starting today's hardest block.",
         situationLabel = "Before a hard session",
@@ -551,10 +551,10 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     ),
     MindsetReminder(
         id = "mr_har_01",
-        title = "Push for Big Mo",
-        shortReminder = "Push steadily through days 15–30 until Big Mo catches—then ride the momentum.",
-        explanation = "Early reps take manual effort; staying consistent turns the heavy flywheel until motion sustains itself.",
-        practicalAction = "Protect today's link in your chain so Big Mo keeps accelerating.",
+        title = "Build Momentum (Big Mo)",
+        shortReminder = "Push steadily through early weeks until momentum (“Big Mo”) catches—then ride it forward.",
+        explanation = "Early reps take manual effort; staying consistent turns the heavy flywheel until motion helps sustain itself.",
+        practicalAction = "Protect today's link in your chain so your momentum keeps building.",
         situationLabel = "Weeks 2–4 momentum building",
         situation = ReminderSituation.MORNING,
         category = "Consistency",
@@ -602,7 +602,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         title = "First Win Domino",
         shortReminder = "Win the first task cleanly right after waking to spark morning momentum.",
         explanation = "Making your bed or clearing one crisp morning step proves order and discipline immediately.",
-        practicalAction = "Make your bed neatly tomorrow morning before checking notifications.",
+        practicalAction = "Make your bed neatly tomorrow morning—or right now if it's still unmade—before checking notifications.",
         situationLabel = "First morning action",
         situation = ReminderSituation.MORNING,
         category = "Consistency",
@@ -611,9 +611,9 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     ),
     MindsetReminder(
         id = "mr_mcr_02",
-        title = "Sugar Cookie Poise",
-        shortReminder = "Even when a day feels unfair, keep poise and deliver your honest reps.",
-        explanation = "Resilience grows when you perform steadily even when conditions throw curveballs.",
+        title = "Poise on Unfair Days",
+        shortReminder = "Even when a day feels unfair, stay steady and deliver your honest reps.",
+        explanation = "Inspired by U.S. Navy SEAL “sugar cookie” drills—where spotless uniforms still randomly failed inspection—resilience grows when you perform calmly despite curveballs.",
         practicalAction = "Complete a modest version of your habit today despite any unexpected disruption.",
         situationLabel = "Rough or unfair days",
         situation = ReminderSituation.COMEBACK,
@@ -625,7 +625,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         id = "mr_man_01",
         title = "The Worthy Struggle Test",
         shortReminder = "Every prize asks for daily sweat—check that you gladly sign up for the process.",
-        explanation = "True values aren't wishful outcomes; they are the daily inconveniences you cheerfully accept.",
+        explanation = "True values aren't wishful outcomes; they are the daily inconveniences you willingly accept.",
         practicalAction = "Define the honest daily effort required for your top goal and embrace it.",
         situationLabel = "Goal selection",
         situation = ReminderSituation.WEEKLY,
@@ -643,31 +643,31 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         situation = ReminderSituation.PROCRASTINATION,
         category = "Discipline",
         tags = listOf("action", "procrastination", "discipline"),
-        source = MindsetSources.classic("The Subtle Art of Not Giving a F*ck", "Mark Manson", "Ch 5")
+        source = MindsetSources.classic("The Subtle Art of Not Giving a F*ck", "Mark Manson", "Ch 7")
     ),
     MindsetReminder(
         id = "mr_iki_01",
         title = "Ikigai Venn Check",
-        shortReminder = "Align habits near what you love, excel at, serve others with, and sustain.",
-        explanation = "Living near your Ikigai intersection infuses ordinary days with serene energy.",
+        shortReminder = "Align habits near what you love, do well, use to help others, and can earn a living from.",
+        explanation = "Living near your Ikigai (a Japanese term for “reason for being”) brings calm, lasting energy to ordinary days.",
         practicalAction = "Spend 5 minutes reflecting on how today's top habit connects to purpose and craft.",
         situationLabel = "Weekly or quarterly vision",
         situation = ReminderSituation.WEEKLY,
         category = "Identity",
         tags = listOf("ikigai", "purpose", "identity"),
-        source = MindsetSources.classic("Ikigai", "García & Miralles", "Ch 1")
+        source = MindsetSources.classic("Ikigai", "Héctor García & Francesc Miralles", "Ch 1")
     ),
     MindsetReminder(
         id = "mr_iki_02",
-        title = "Hara Hachi Bu 80%",
+        title = "Hara Hachi Bu (80% Full)",
         shortReminder = "Leave space in meals, pace, and schedule—moderation keeps energy vibrant.",
-        explanation = "Pausing at 80% fullness and slowing down sustains health, clarity, and longevity.",
+        explanation = "Hara Hachi Bu is an Okinawan habit of stopping meals at about 80% full. Leaving breathing room sustains energy, focus, and longevity.",
         practicalAction = "Eat one meal calmly without screens today and stop right at 80% satisfied.",
         situationLabel = "Mealtimes & pacing",
         situation = ReminderSituation.ANYTIME,
         category = "Systems",
         tags = listOf("ikigai", "longevity", "systems"),
-        source = MindsetSources.classic("Ikigai", "García & Miralles", "Ch 2-4")
+        source = MindsetSources.classic("Ikigai", "Héctor García & Francesc Miralles", "Ch 2-4")
     ),
     MindsetReminder(
         id = "mr_pre_01",
@@ -684,7 +684,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     MindsetReminder(
         id = "mr_pre_02",
         title = "Choose Calling Over Status",
-        shortReminder = "Show up on schedule like a pro in your chosen territory, not for applause.",
+        shortReminder = "Show up on schedule like a pro in your chosen craft, not for applause.",
         explanation = "Working steadily for love of the craft outlasts chasing rankings or external validation.",
         practicalAction = "Give 15 quiet, focused minutes to a meaningful personal project today.",
         situationLabel = "Deep focus & craft",
@@ -695,9 +695,9 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     ),
     MindsetReminder(
         id = "mr_alc_01",
-        title = "Step Toward Your Legend",
-        shortReminder = "Your Personal Legend unfolds only when you step past hesitation into action.",
-        explanation = "Commitment attracts guidance, helpers, and momentum that never appear from the sidelines.",
+        title = "Step Toward Your Calling",
+        shortReminder = "Your Personal Legend (your deepest calling) unfolds only when you step past hesitation into action.",
+        explanation = "Taking real action creates feedback, connections, and momentum that never appear while waiting on the sidelines.",
         practicalAction = "Take one visible step today toward a goal you've quietly carried for years.",
         situationLabel = "Vision & courage",
         situation = ReminderSituation.MORNING,
@@ -707,8 +707,8 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     ),
     MindsetReminder(
         id = "mr_alc_02",
-        title = "Read Today's Omens",
-        shortReminder = "Watch daily feedback—omens guide you while the journey transforms you.",
+        title = "Read Everyday Clues",
+        shortReminder = "Watch daily feedback—small clues (“omens”) guide your next step while the journey shapes you.",
         explanation = "Notice what energizes you, where friction warns you, and what lessons setbacks carry.",
         practicalAction = "Jot down one subtle signal or lesson noticed during today's routines.",
         situationLabel = "Evening reflection",
@@ -719,8 +719,8 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
     ),
     MindsetReminder(
         id = "mr_bro_01",
-        title = "BRAVING Pebbles",
-        shortReminder = "Trust grows pebble by pebble through Reliability, Boundaries, and Integrity.",
+        title = "Small Trust Habits",
+        shortReminder = "Trust grows pebble by pebble—through Brené Brown's BRAVING traits like reliability, boundaries, and integrity.",
         explanation = "Keeping tiny everyday promises builds confidence with teammates, family, and yourself.",
         practicalAction = "Keep one small promise cleanly and on time today.",
         situationLabel = "Relationships & accountability",
@@ -733,7 +733,7 @@ private fun companionReminders(): List<MindsetReminder> = listOf(
         id = "mr_bro_02",
         title = "Drop the Armor",
         shortReminder = "Daring to be honest and vulnerable builds courage faster than perfectionist armor.",
-        explanation = "Perfectionism stalls action; honest curiosity lets you rumble with mistakes and grow stronger.",
+        explanation = "Perfectionism stalls action; facing mistakes with honest curiosity lets you learn and grow stronger.",
         practicalAction = "Share one real goal or challenge candidly with a trusted buddy this week.",
         situationLabel = "Courage & community",
         situation = ReminderSituation.WEEKLY,

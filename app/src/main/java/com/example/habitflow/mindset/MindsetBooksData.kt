@@ -8,8 +8,8 @@ object MindsetBooksData {
                 numberLabel = "Intro",
                 title = "My Story",
                 lawTag = "Foundation",
-                pageRange = "PDF p. 8-14",
-                narrativeHook = "After a severe baseball injury, coma, and 8-month recovery, James Clear rebuilt himself at Denison University from the bottom of the roster to Academic All-American through small daily habits.",
+                pageRange = "",
+                narrativeHook = "After a severe high school baseball injury, coma, and 8-month recovery, James Clear rebuilt himself at Denison University from the bottom of the roster to Academic All-American through small daily habits.",
                 keyFrameworks = listOf(
                     "Small habits restore agency when life feels chaotic.",
                     "Confidence grows through repeated evidence rather than empty pep talks.",
@@ -22,11 +22,11 @@ object MindsetBooksData {
                 numberLabel = "Ch 1",
                 title = "The Surprising Power of Atomic Habits",
                 lawTag = "Fundamentals",
-                pageRange = "PDF p. 16-27",
-                narrativeHook = "Dave Brailsford transformed British Cycling after a century of mediocrity using hundreds of overlooked 1% improvements.",
+                pageRange = "",
+                narrativeHook = "Dave Brailsford helped transform British Cycling after decades of modest Olympic and Tour de France results using hundreds of overlooked 1% improvements.",
                 keyFrameworks = listOf(
-                    "1% math: 1.01^365 = 37.78x improvement vs. 0.99^365 = 0.03 decline.",
-                    "Plateau of Latent Potential & Valley of Disappointment (ice cube at 25-32°F, bamboo roots, 101st stonecutter blow).",
+                    "1% math: 1.01^365 = 37.78× improvement vs. 0.99^365 = 0.03 decline.",
+                    "Plateau of Latent Potential & Valley of Disappointment (ice cube warming from -4°C to 0°C / 25–32°F, bamboo roots, 101st stonecutter blow).",
                     "Systems over goals: goals point direction, systems drive daily progress and prevent post-goal yo-yos."
                 ),
                 takeaway = "You do not rise to the level of your goals—you fall to the level of your systems."
@@ -36,7 +36,7 @@ object MindsetBooksData {
                 numberLabel = "Ch 2",
                 title = "How Your Habits Shape Your Identity",
                 lawTag = "Fundamentals",
-                pageRange = "PDF p. 28-37",
+                pageRange = "",
                 narrativeHook = "Lasting change runs deeper than chasing outcomes or swapping checklists—it transforms your beliefs about who you are.",
                 keyFrameworks = listOf(
                     "Three Layers of Behavior Change: Outcomes (outer), Processes (middle), Identity (core).",
@@ -50,10 +50,10 @@ object MindsetBooksData {
                 numberLabel = "Ch 3",
                 title = "How to Build Better Habits in 4 Simple Steps",
                 lawTag = "Fundamentals",
-                pageRange = "PDF p. 38-50",
+                pageRange = "",
                 narrativeHook = "Building on Edward Thorndike's puzzle box and the Law of Effect, every habit runs through one timeless four-stage feedback loop.",
                 keyFrameworks = listOf(
-                    "Four Stages: Cue -> Craving -> Response -> Reward (Problem phase + Solution phase).",
+                    "Four Stages: Cue → Craving → Response → Reward (Problem phase + Solution phase).",
                     "Four Laws to build good habits: Obvious, Attractive, Easy, Satisfying.",
                     "Inversion to break bad habits: Invisible, Unattractive, Difficult, Unsatisfying."
                 ),
@@ -64,11 +64,11 @@ object MindsetBooksData {
                 numberLabel = "Ch 4",
                 title = "The Man Who Didn't Look Right",
                 lawTag = "1st Law · Obvious",
-                pageRange = "PDF p. 52-58",
-                narrativeHook = "A paramedic at a family gathering sensed instantly from subtle cues that her father-in-law was suffering silent heart danger.",
+                pageRange = "",
+                narrativeHook = "A paramedic at a family gathering sensed instantly from subtle pale skin color that her father-in-law was suffering silent heart danger.",
                 keyFrameworks = listOf(
                     "Automatic habits start with unconscious cue recognition.",
-                    "Japanese rail Pointing-and-Calling cuts errors 85% by forcing conscious observation.",
+                    "Japanese rail Pointing-and-Calling cuts errors by up to 85% in safety tests by forcing conscious observation.",
                     "Habits Scorecard: audit daily actions and tag each +, -, or =."
                 ),
                 takeaway = "Awareness precedes behavior change—you can't redesign habits you don't notice."
@@ -78,8 +78,8 @@ object MindsetBooksData {
                 numberLabel = "Ch 5",
                 title = "The Best Way to Start a New Habit",
                 lawTag = "1st Law · Obvious",
-                pageRange = "PDF p. 59-67",
-                narrativeHook = "In a 248-person British exercise study, participants who specified exact timing and location followed through at 91% vs. 35% for motivation alone.",
+                pageRange = "",
+                narrativeHook = "In a 248-person British exercise study, participants who specified exact timing and location followed through at 91% vs. 35–38% for motivation or control groups.",
                 keyFrameworks = listOf(
                     "Implementation Intention: 'I will [BEHAVIOR] at [TIME] in [LOCATION].'",
                     "Habit Stacking: 'After [CURRENT HABIT], I will [NEW HABIT].'",
@@ -92,8 +92,8 @@ object MindsetBooksData {
                 numberLabel = "Ch 6",
                 title = "Motivation Is Overrated; Environment Often Matters More",
                 lawTag = "1st Law · Obvious",
-                pageRange = "PDF p. 68-76",
-                narrativeHook = "At Mass General Hospital's cafeteria, putting bottled water at eye level lifted water purchases 47% and cut soda 25% without a word of persuasion.",
+                pageRange = "",
+                narrativeHook = "At Massachusetts General Hospital's cafeteria, placing bottled water in baskets and fridges throughout the room lifted water purchases by 25.8% and cut soda by 11.4% without a word of persuasion.",
                 keyFrameworks = listOf(
                     "Environment acts as an invisible hand (Kurt Lewin: Behavior = f(Person, Environment)).",
                     "Visual cues steer automatic attention; make healthy cues big and central.",
@@ -106,22 +106,22 @@ object MindsetBooksData {
                 numberLabel = "Ch 7",
                 title = "The Secret to Self-Control",
                 lawTag = "1st Law · Inversion",
-                pageRange = "PDF p. 77-82",
-                narrativeHook = "Follow-up research on returning Vietnam veterans found ~95% of soldiers addicted abroad stopped once removed from war-zone triggers.",
+                pageRange = "",
+                narrativeHook = "Follow-up research on returning Vietnam veterans found only about 5% of soldiers addicted abroad became re-addicted within one year (and ~12% within three years) once removed from war-zone triggers.",
                 keyFrameworks = listOf(
                     "People with high self-control simply spend less time in tempting environments.",
                     "Inversion of 1st Law: Make unwanted cues invisible rather than resisting hourly.",
                     "Use one-time resets (delete apps, hide remotes, leave phones outside bedrooms)."
                 ),
-                takeaway = "Self-control is environmental avoidance—not exhausting heroics."
+                takeaway = "Self-control works best as a short-term tool—for the long run, redesign your space to avoid triggers."
             ),
             AtomicChapterSummary(
                 id = "ah_ch08",
                 numberLabel = "Ch 8",
                 title = "How to Make a Habit Irresistible",
                 lawTag = "2nd Law · Attractive",
-                pageRange = "PDF p. 84-92",
-                narrativeHook = "Tinbergen's herring gulls flocked to oversized fake eggs while Dublin student Ronan Byrne wired Netflix to spin only while pedaling fast enough.",
+                pageRange = "",
+                narrativeHook = "Niko Tinbergen's herring gull chicks pecked eagerly at bright red dots on cardboard beaks (and greylag geese retrieved oversized fake eggs), while Dublin student Ronan Byrne wired Netflix to play only while pedaling fast enough.",
                 keyFrameworks = listOf(
                     "Dopamine surges in anticipation of reward—wanting drives action.",
                     "Supernormal stimuli highlight why modern lures work and how to make good habits appealing.",
@@ -134,8 +134,8 @@ object MindsetBooksData {
                 numberLabel = "Ch 9",
                 title = "The Role of Family and Friends",
                 lawTag = "2nd Law · Attractive",
-                pageRange = "PDF p. 93-102",
-                narrativeHook = "László Polgár intentionally shaped an immersive family chess culture in 1965, raising three world-class prodigies.",
+                pageRange = "",
+                narrativeHook = "László Polgár intentionally shaped an immersive family chess culture in 1965, raising three world-class players—including Grandmasters Susan and Judit Polgár.",
                 keyFrameworks = listOf(
                     "We imitate three groups: the Close (family/friends), the Many (tribe norms), and the Powerful (high status).",
                     "Belonging often overrides individual willpower.",
@@ -148,8 +148,8 @@ object MindsetBooksData {
                 numberLabel = "Ch 10",
                 title = "How to Find and Fix the Causes of Your Bad Habits",
                 lawTag = "2nd Law · Inversion",
-                pageRange = "PDF p. 103-112",
-                narrativeHook = "Conversations in an Istanbul flat revealed nearly every smoking habit started simply to belong among close friends.",
+                pageRange = "",
+                narrativeHook = "Conversations in an Istanbul flat showed how smoking started for social belonging—and how Allen Carr's reframing method dissolved the urge to smoke by changing what it meant.",
                 keyFrameworks = listOf(
                     "Every surface craving reflects deep underlying human motives (status, security, connection, energy).",
                     "Craving comes from the meaning assigned to a cue.",
@@ -162,7 +162,7 @@ object MindsetBooksData {
                 numberLabel = "Ch 11",
                 title = "Walk Slowly, but Never Backward",
                 lawTag = "3rd Law · Easy",
-                pageRange = "PDF p. 113-122",
+                pageRange = "",
                 narrativeHook = "Photography professor Jerry Uelsmann found students graded on pure photo quantity created far better art than students obsessing over one perfect shot.",
                 keyFrameworks = listOf(
                     "Motion (planning, reading, strategizing) feels safe yet delivers no outcome; Action produces mastery.",
@@ -176,7 +176,7 @@ object MindsetBooksData {
                 numberLabel = "Ch 12",
                 title = "The Law of Least Effort",
                 lawTag = "3rd Law · Easy",
-                pageRange = "PDF p. 123-133",
+                pageRange = "",
                 narrativeHook = "From Eurasian continental geography to Japanese 'addition by subtraction' manufacturing, systems flow where friction is lowest.",
                 keyFrameworks = listOf(
                     "Reduce steps for good habits (lay out clothes, keep guitar in center room, prep breakfast).",
@@ -190,7 +190,7 @@ object MindsetBooksData {
                 numberLabel = "Ch 13",
                 title = "How to Stop Procrastinating by Using the Two-Minute Rule",
                 lawTag = "3rd Law · Easy",
-                pageRange = "PDF p. 134-142",
+                pageRange = "",
                 narrativeHook = "Choreographer Twyla Tharp anchored decades of creative output on one simple morning cab ritual—the entry door to her routine.",
                 keyFrameworks = listOf(
                     "Two-Minute Rule: scale every starting habit down under two minutes.",
@@ -204,7 +204,7 @@ object MindsetBooksData {
                 numberLabel = "Ch 14",
                 title = "How to Make Good Habits Inevitable and Bad Habits Impossible",
                 lawTag = "3rd Law · Inversion",
-                pageRange = "PDF p. 143-150",
+                pageRange = "",
                 narrativeHook = "In 1830, Victor Hugo locked away all his outdoor clothes except a shawl so staying inside finishing his novel became inevitable.",
                 keyFrameworks = listOf(
                     "Commitment Devices (Ulysses Contracts): present decisions locking in future follow-through.",
@@ -218,8 +218,8 @@ object MindsetBooksData {
                 numberLabel = "Ch 15",
                 title = "The Cardinal Rule of Behavior Change",
                 lawTag = "4th Law · Satisfying",
-                pageRange = "PDF p. 151-159",
-                narrativeHook = "In Karachi, replacing free bland soap with pleasant-scented lathering soap caused handwashing rates to skyrocket.",
+                pageRange = "",
+                narrativeHook = "In Karachi, Pakistan, giving families free rich-lathering, pleasant-scented soap (compared to control households without it) gave handwashing an immediate reward and sharply cut child illness.",
                 keyFrameworks = listOf(
                     "Cardinal Rule: what is immediately rewarded is repeated; what is immediately punished is avoided.",
                     "Time-inconsistency mismatch: good habits pay off later; bad habits feel good right now.",
@@ -232,7 +232,7 @@ object MindsetBooksData {
                 numberLabel = "Ch 16",
                 title = "How to Stick with Good Habits Every Day",
                 lawTag = "4th Law · Satisfying",
-                pageRange = "PDF p. 160-175",
+                pageRange = "",
                 narrativeHook = "Young stockbroker Trent Dyrsmid moved 120 paper clips from jar to jar each morning—building a massive business one visual click at a time.",
                 keyFrameworks = listOf(
                     "Visual Habit Tracking (paper clips, Seinfeld chains, PebbleShift streaks) stays obvious, attractive, and satisfying.",
@@ -246,8 +246,8 @@ object MindsetBooksData {
                 numberLabel = "Ch 17",
                 title = "How an Accountability Partner Can Change Everything",
                 lawTag = "4th Law · Inversion",
-                pageRange = "PDF p. 176-183",
-                narrativeHook = "Nashville founder Bryan Harris paired his weekly publishing pledge with an immediate $100 penalty witnessed by his wife and coach.",
+                pageRange = "",
+                narrativeHook = "Nashville entrepreneur Bryan Harris paired his weight-loss and daily food-tracking pledge with immediate cash penalties witnessed by his wife and personal trainer.",
                 keyFrameworks = listOf(
                     "Habit Contracts specify clear expectations plus immediate financial or social penalties.",
                     "We avoid letting trusted people down—making social accountability potent.",
@@ -260,10 +260,10 @@ object MindsetBooksData {
                 numberLabel = "Ch 18",
                 title = "The Truth About Talent",
                 lawTag = "Advanced Tactics",
-                pageRange = "PDF p. 184-192",
+                pageRange = "",
                 narrativeHook = "Swimmer Michael Phelps and runner Hicham El Guerrouj dominated completely different events because each matched his exact physical blueprint.",
                 keyFrameworks = listOf(
-                    "Genes and Big Five personality traits determine where progress feels natural.",
+                    "Genes and Big Five personality traits (openness, conscientiousness, extroversion, agreeableness, emotional sensitivity) shape where progress feels natural.",
                     "Explore widely first, then double down where aptitude and curiosity intersect.",
                     "Pick a game built for your strengths."
                 ),
@@ -274,10 +274,10 @@ object MindsetBooksData {
                 numberLabel = "Ch 19",
                 title = "The Goldilocks Rule: How to Stay Motivated in Life and Work",
                 lawTag = "Advanced Tactics",
-                pageRange = "PDF p. 193-203",
+                pageRange = "",
                 narrativeHook = "Comedian Steve Martin spent ten quiet years refining material at clubs—staying inside the sweet spot of challenge—before bursting onto the national stage.",
                 keyFrameworks = listOf(
-                    "Peak motivation thrives on tasks roughly ~4% beyond current ability.",
+                    "Peak motivation thrives on tasks roughly 4% beyond current ability.",
                     "Flow needs just-manageable challenge, prompt feedback, and room for mastery.",
                     "Boredom—not failure—is the deadliest threat to long-term streaks."
                 ),
@@ -288,7 +288,7 @@ object MindsetBooksData {
                 numberLabel = "Ch 20",
                 title = "The Downside of Creating Good Habits",
                 lawTag = "Advanced Tactics",
-                pageRange = "PDF p. 204-210",
+                pageRange = "",
                 narrativeHook = "Chess masters and championship teams like Pat Riley's Lakers guard against automaticity by pairing habits with rigorous tracking and review.",
                 keyFrameworks = listOf(
                     "Automatic habits free mental bandwidth yet quietly blind you to small repeating errors.",
@@ -302,7 +302,7 @@ object MindsetBooksData {
                 numberLabel = "End",
                 title = "The Secret to Results That Last",
                 lawTag = "Conclusion",
-                pageRange = "PDF p. 211-216",
+                pageRange = "",
                 narrativeHook = "Success isn't a finish line to cross once—it is an endless system of gentle 1% improvements sustained across years.",
                 keyFrameworks = listOf(
                     "Continue casting small daily identity votes.",
@@ -316,7 +316,7 @@ object MindsetBooksData {
                 numberLabel = "Bonus",
                 title = "Little Lessons, Business & Parenting",
                 lawTag = "Appendix",
-                pageRange = "PDF p. 217-236",
+                pageRange = "",
                 narrativeHook = "Distilled psychological notes and practical guides translating the Four Laws to teams, products, and family life.",
                 keyFrameworks = listOf(
                     "Awareness comes before desire; happiness lives between one fulfilled desire and the next.",
@@ -337,8 +337,8 @@ object MindsetBooksData {
                 author = "Charles Duhigg",
                 year = "2012",
                 focusArea = "Habit Neuroscience & Loops",
-                coreFramework = "Cue -> Routine -> Reward driven by anticipation craving; Golden Rule keeps cue/reward and swaps routine; Keystone habits trigger system-wide cascades.",
-                keyChapters = listOf("Ch 1 Habit Loop (Basal Ganglia)", "Ch 2 Craving Brain (Pepsodent/Febreze)", "Ch 3 Golden Rule", "Ch 4 Keystone Habits (ALCOA)", "Ch 5 Willpower Habit"),
+                coreFramework = "Cue → Routine → Reward driven by anticipation craving; Golden Rule keeps cue/reward and swaps routine; Keystone habits trigger system-wide cascades.",
+                keyChapters = listOf("Ch 1 Habit Loop (Basal Ganglia)", "Ch 2 Craving Brain (Pepsodent/Febreze)", "Ch 3 Golden Rule", "Ch 4 Keystone Habits (Alcoa)", "Ch 5 Willpower Habit"),
                 atomicParallel = "Duhigg's Cue-Routine-Reward laid the foundation for Clear's 4-stage loop; Keystones mirror high-leverage identity votes.",
                 topTakeaway = "Diagnose the exact craving behind any routine and protect one central keystone habit."
             ),
@@ -385,8 +385,8 @@ object MindsetBooksData {
                 author = "Angela Duckworth",
                 year = "2016",
                 focusArea = "Passion + Perseverance",
-                coreFramework = "Talent x Effort = Skill, Skill x Effort = Achievement; sustained Interest, Deliberate Practice, Purpose, and Hope plus the Hard Thing Rule.",
-                keyChapters = listOf("Ch 2-3 Effort Counts Twice", "Ch 4 Grit Scale", "Ch 5 Interest", "Ch 6 Deliberate Practice", "Ch 7-8 Purpose & Hope"),
+                coreFramework = "Talent × Effort = Skill, Skill × Effort = Achievement; sustained Interest, Practice, Purpose, and Hope plus the Hard Thing Rule.",
+                keyChapters = listOf("Ch 2-3 Effort Counts Twice", "Ch 4 Grit Scale", "Ch 6 Interest", "Ch 7 Practice", "Ch 8-9 Purpose & Hope"),
                 atomicParallel = "Mirrors Plateau patience, Goldilocks deliberate stretch, and Talent vs. consistency balance.",
                 topTakeaway = "Effort counts twice—commit long-term and pair practice with immediate feedback."
             ),
@@ -397,7 +397,7 @@ object MindsetBooksData {
                 author = "Daniel Kahneman",
                 year = "2011",
                 focusArea = "Decision Biases & Heuristics",
-                coreFramework = "Fast intuitive System 1 vs. slow rational System 2; WYSIATI, Anchoring, Planning Fallacy, Loss Aversion, and Peak-End Remembering Self.",
+                coreFramework = "Fast intuitive System 1 vs. slow rational System 2; WYSIATI (“What You See Is All There Is”), Anchoring, Planning Fallacy, Loss Aversion, and Peak-End Remembering Self.",
                 keyChapters = listOf("Part 1 Two Systems", "Part 2 Biases & WYSIATI", "Part 3 Overconfidence", "Part 4 Prospect Theory & Loss Aversion", "Part 5 Experiencing vs Remembering"),
                 atomicParallel = "Explains immediate reward bias (Cardinal Rule) and shows why Peak-End habit finishes lock in tomorrow's repeat.",
                 topTakeaway = "Pause fast System 1 urges and design upbeat finishes so habits feel rewarding."
@@ -409,7 +409,7 @@ object MindsetBooksData {
                 author = "Greg McKeown",
                 year = "2014",
                 focusArea = "Disciplined Pursuit of Less",
-                coreFramework = "Less, but better: Explore vital few, Eliminate trivial noise with graceful 'no's, Execute by removing friction and building buffers.",
+                coreFramework = "Less, but better: Explore the vital few, eliminate trivial noise with graceful refusals, and execute by removing friction and building buffers.",
                 keyChapters = listOf("Part 1 Essence & Trade-offs", "Part 2 Explore & Protect Sleep", "Part 3 Eliminate & Limits", "Part 4 Subtract & Buffer"),
                 atomicParallel = "Pairs cleanly with Law of Least Effort, reducing distractions, and safeguarding energy.",
                 topTakeaway = "If you don't prioritize your day, someone else will—protect your vital few."
@@ -433,7 +433,7 @@ object MindsetBooksData {
                 author = "Viktor Frankl",
                 year = "1946",
                 focusArea = "Purpose & Inner Freedom",
-                coreFramework = "Between stimulus and response lives space to choose attitude; meaning discovered through creative work, loving connection, and courageous endurance.",
+                coreFramework = "Popularized alongside Frankl's ideas, inner freedom lets you choose your attitude between trigger and response; meaning grows through creative work, loving connection, and courageous endurance.",
                 keyChapters = listOf("Part 1 Experiences in Concentration Camp", "Part 2 Logotherapy in a Nutshell", "Stimulus-Space-Response", "Will to Meaning"),
                 atomicParallel = "Deepens Reframing (meaning assigned to cues) and gives hard habits unshakable 'why'.",
                 topTakeaway = "Anchor tough habits in a clear personal 'why' and claim the pause before reacting."
@@ -469,8 +469,8 @@ object MindsetBooksData {
                 author = "Daniel H. Pink",
                 year = "2009",
                 focusArea = "Intrinsic Motivation 3.0",
-                coreFramework = "Type I intrinsic drive thrives on Autonomy (task/time/team/technique), Mastery (flow asymptote), and Purpose over carrots and sticks.",
-                keyChapters = listOf("Part 1 Rise of Motivation 3.0", "Autonomy", "Mastery", "Purpose", "Part 3 Toolkit & FedEx Days"),
+                coreFramework = "Intrinsic drive thrives on Autonomy (task/time/team/technique), Mastery (an asymptote—something you approach without ever finishing), and Purpose over carrots and sticks.",
+                keyChapters = listOf("Part 1 Rise of Motivation 3.0", "Autonomy", "Mastery", "Purpose", "Part 3 Toolkit & 24-Hour FedEx Days"),
                 atomicParallel = "Strengthens Law 2 (Make It Attractive) and Goldilocks flow mastery.",
                 topTakeaway = "Give yourself choice, measurable craft progress, and a larger purpose."
             ),
@@ -494,7 +494,7 @@ object MindsetBooksData {
                 year = "2016",
                 focusArea = "Values & Chosen Struggle",
                 coreFramework = "Choose which daily struggle you willingly embrace; own response regardless of fault; act first via the Do Something Principle.",
-                keyChapters = listOf("Ch 1 Don't Try", "Ch 4 Values & Chosen Struggle", "Ch 5 Responsibility vs Fault & Action", "Ch 8 Saying No"),
+                keyChapters = listOf("Ch 1 Don't Try", "Ch 4 Values & Chosen Struggle", "Ch 5 Responsibility vs. Fault", "Ch 7 Failure & Do Something", "Ch 8 Saying No"),
                 atomicParallel = "Pairs directly with Identity clarity and Action over endless planning.",
                 topTakeaway = "Pick habits whose daily sweat matches your true values, and take 5-minute action first."
             ),
@@ -505,8 +505,8 @@ object MindsetBooksData {
                 author = "Héctor García & Francesc Miralles",
                 year = "2016",
                 focusArea = "Purpose, Flow & Longevity",
-                coreFramework = "Intersect what you love, excel at, serve with, and sustain; cultivate flow, Hara Hachi Bu (80% full), gentle movement, and Moai friendship.",
-                keyChapters = listOf("Ch 1 Ikigai Venn", "Ch 2 Flow Secrets", "Ch 3-4 Okinawa Habits & Hara Hachi Bu", "Moai & Anti-Fragility"),
+                coreFramework = "Intersect what you love, do well, use to help others, and can earn a living from; cultivate flow, Hara Hachi Bu (80% full), gentle movement, and Moai friendship.",
+                keyChapters = listOf("Ch 1 Ikigai: Staying Young", "Ch 3 From Logotherapy to Ikigai", "Ch 4 Find Flow in Everything", "Ch 5 Masters of Longevity", "Ch 6-8 Okinawan Habits & Diet", "Ch 9 Resilience & Wabi-Sabi"),
                 atomicParallel = "Unites Goldilocks flow, sustainable pacing, and Tribe belonging into joyful longevity.",
                 topTakeaway = "Weave calm purpose, moderate rhythms, and close friends into daily life."
             ),
@@ -541,8 +541,8 @@ object MindsetBooksData {
                 author = "Brené Brown",
                 year = "2018",
                 focusArea = "Courage & BRAVING Trust",
-                coreFramework = "Vulnerability fuels courage; operationalize core values; build trust in tiny moments via BRAVING (Boundaries, Reliability, Accountability, Vault, Integrity, Nonjudgment, Generosity).",
-                keyChapters = listOf("Rumbling with Vulnerability", "Living Into Values", "BRAVING Trust", "Rising Strong"),
+                coreFramework = "Vulnerability fuels courage; turn core values into daily behaviors; build trust in tiny moments via BRAVING (Boundaries, Reliability, Accountability, Vault/confidentiality, Integrity, Nonjudgment, Generosity).",
+                keyChapters = listOf("Rumbling with Vulnerability", "Living Into Values", "BRAVING Trust", "Learning to Rise"),
                 atomicParallel = "Strengthens Accountability Partners and compassionate self-reflection after slips.",
                 topTakeaway = "Trust with yourself and partners grows one reliable micro-promise at a time."
             ),

@@ -159,4 +159,83 @@ class AnalyticsTest {
         assertEquals(listOf(0f, 0f, 0f, 0f, 0f, 1f), stats.monthly)
         assertEquals(5 to 16, stats.perHabit[1L])
     }
+
+    @Test fun identityLabelNormalizationStripsLeadingPhrasesAndMergesBuckets() {
+        assertEquals("a reader", normalizeIdentityLabel("  I am becoming a reader. "))
+        assertEquals("a runner", normalizeIdentityLabel("Become   a runner!"))
+        assertEquals("calm under pressure", normalizeIdentityLabel("I'm calm under pressure"))
+        assertEquals("", normalizeIdentityLabel("   "))
+
+        val h1 = Habit(id = 1, name = "Read 5 pages", identity = "I am a reader", createdEpochDay = today.minusDays(3).toEpochDay())
+        val h2 = Habit(id = 2, name = "Take book notes", identity = "becoming A Reader.", createdEpochDay = today.minusDays(3).toEpochDay())
+        val h3 = Habit(id = 3, name = "Walk", identity = "an active person", createdEpochDay = today.minusDays(3).toEpochDay())
+        val h4 = Habit(id = 4, name = "Drink water", identity = "", createdEpochDay = today.minusDays(3).toEpochDay())
+        val entries = listOf(
+            entry(1, today.minusDays(1)),
+            entry(1, today),
+            entry(2, today),
+            entry(3, today.minusDays(2)),
+            entry(3, today.minusDays(1)),
+            entry(4, today)
+        )
+        val stats = calculateStats(listOf(h1, h2, h3, h4), entries, today)
+        assertEquals(2, stats.identityVotes.size)
+        assertEquals(1, stats.unlinkedIdentityHabitCount)
+        val reader = stats.identityVotes[0]
+        assertEquals("a reader", reader.label)
+        assertEquals(2, reader.todayVotes)
+        assertEquals(3, reader.totalVotes)
+        assertEquals(8, reader.scheduledTotal)
+        assertEquals(37, reader.majorityPercent)
+        assertEquals(5, reader.nextMilestone)
+        assertEquals(2, reader.habitCount)
+        val active = stats.identityVotes[1]
+        assertEquals("an active person", active.label)
+        assertEquals(0, active.todayVotes)
+        assertEquals(2, active.totalVotes)
+    }
+
+    @Test fun bounceBackCountsSingleMissEpisodesFairlyAndFlagsComebackToday() {
+        // h1: done d-5, missed d-4, done d-3 (bounce back #1), missed d-2, missed d-1 (1 double-miss episode), open today (not comeback since already missed twice)
+        val h1 = habit(id = 1, start = today.minusDays(5))
+        // h2: done d-2, missed d-1, open today -> comeback ready today, not penalized yet
+        val h2 = habit(id = 2, start = today.minusDays(2))
+        val entries = listOf(
+            entry(1, today.minusDays(5)),
+            entry(1, today.minusDays(3)),
+            entry(2, today.minusDays(2))
+        )
+        val before = calculateStats(listOf(h1, h2), entries, today)
+        assertEquals(1, before.bounceBacks)
+        assertEquals(2, before.resolvedMisses)
+        assertEquals(setOf(2L), before.comebackHabitIds)
+
+        // Completing h2 today converts its comeback into a recovered bounce-back
+        val after = calculateStats(listOf(h1, h2), entries + entry(2, today), today)
+        assertEquals(2, after.bounceBacks)
+        assertEquals(3, after.resolvedMisses)
+        assertTrue(after.comebackHabitIds.isEmpty())
+    }
+
+    @Test fun todayVotesNarrativeAvoidsOverAttributingUnlinkedVotes() {
+        val h1 = Habit(id = 1, name = "Read", identity = "a reader", createdEpochDay = today.toEpochDay())
+        val h2 = Habit(id = 2, name = "Water", identity = "", createdEpochDay = today.toEpochDay())
+        val stats = calculateStats(listOf(h1, h2), listOf(entry(1, today), entry(2, today)), today)
+        val text = buildTodayVotesAnnotated(
+            stats = stats,
+            profileMotto = "",
+            emphasisColor = androidx.compose.ui.graphics.Color.White,
+            identityColor = androidx.compose.ui.graphics.Color.Yellow
+        ).text
+        assertEquals("Today you cast 2 votes — including 1 vote toward becoming a reader.", text)
+        assertEquals(1, stats.activeDays)
+        assertEquals(1, stats.majorityDays)
+        assertEquals(5, nextVoteMilestone(4))
+        assertEquals(66, nextVoteMilestone(50))
+        assertEquals(null, habitStageLabel(0))
+        assertEquals("Seeding", habitStageLabel(5))
+        assertEquals("Growing", habitStageLabel(18))
+        assertEquals("Rooting", habitStageLabel(45))
+        assertEquals("Anchored", habitStageLabel(66))
+    }
 }

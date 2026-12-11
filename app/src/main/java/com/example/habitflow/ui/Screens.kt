@@ -3103,10 +3103,10 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                     ScreenHeading(
                         eyebrow = "Overview",
                         title = "Progress",
-                        subtitle = if (active.isNotEmpty()) {
-                            "${stats.percent}% consistency · ${stats.completed} completions"
-                        } else {
-                            "Track your consistency and rhythm."
+                        subtitle = when {
+                            active.isEmpty() -> "Cast small votes for who you're becoming."
+                            stats.todayTotal == 0 -> "${pluralVotes(stats.completed)} total · rest day today"
+                            else -> "${stats.todayCompleted}/${stats.todayTotal} votes today · ${stats.completed} total"
                         }
                     )
                 }
@@ -3268,99 +3268,45 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                     }
                 } else {
                     item(key = "summary-hero", contentType = "hero") {
-                        val todayRatio = if (stats.todayTotal == 0) 0f else stats.todayCompleted.toFloat() / stats.todayTotal
-                        val animatedTodayRatio by animateFloatAsState(
-                            targetValue = todayRatio.coerceIn(0f, 1f),
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-                            label = "progress hero today ring"
+                        IdentityVotesHeroCard(
+                            stats = stats,
+                            profileMotto = profile.bio,
+                            onShare = {
+                                val shareIntent = Intent(Intent.ACTION_SEND)
+                                    .setType("text/plain")
+                                    .putExtra(Intent.EXTRA_TEXT, buildShareVotesText(stats))
+                                try { context.startActivity(Intent.createChooser(shareIntent, "Share progress")) } catch (_: Exception) {}
+                            },
+                            modifier = Modifier.animateItem()
                         )
-                        LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(26.dp), smoked = true) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            SectionLabel("Total completions", color = palette.accentAmber)
-                                            LiquidGlassIconCircle(
-                                                icon = Icons.Default.Share,
-                                                contentDescription = "Share progress",
-                                                size = 28.dp,
-                                                iconSize = 14.dp,
-                                                onClick = {
-                                                    val shareIntent = Intent(Intent.ACTION_SEND)
-                                                        .setType("text/plain")
-                                                        .putExtra(Intent.EXTRA_TEXT, "I've completed ${stats.completed} habits (${stats.percent}% consistency) on PebbleShift!")
-                                                    try { context.startActivity(Intent.createChooser(shareIntent, "Share progress")) } catch (_: Exception) {}
-                                                }
-                                            )
-                                        }
-                                        Text(
-                                            text = "${stats.completed}",
-                                            style = MaterialTheme.typography.displaySmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.textPrimary
-                                        )
-                                        Text(
-                                            text = "${stats.percent}% overall consistency",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = palette.textSecondary
-                                        )
-                                    }
+                    }
 
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = palette.obsidian,
-                                        border = BorderStroke(1.dp, palette.accentRimBorder),
-                                        modifier = Modifier.size(68.dp)
-                                    ) {
-                                        Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
-                                            CircularProgressIndicator(
-                                                progress = { animatedTodayRatio },
-                                                modifier = Modifier.fillMaxSize(),
-                                                strokeWidth = 4.5.dp,
-                                                strokeCap = StrokeCap.Round,
-                                                color = palette.accentOrange,
-                                                trackColor = Color.White.copy(alpha = 0.14f)
-                                            )
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(
-                                                    "${(animatedTodayRatio * 100).roundToInt()}%",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = palette.pureWhite
-                                                )
-                                                Text(
-                                                    "today",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontSize = 9.sp,
-                                                    color = palette.textMuted
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                    item(key = "identity-ballot", contentType = "identity") {
+                        IdentityBallotCard(
+                            identities = stats.identityVotes,
+                            unlinkedCount = stats.unlinkedIdentityHabitCount,
+                            totalVotes = stats.completed,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
 
-                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                    item(key = "self-belief-row", contentType = "insights") {
+                        SelfBeliefInsightsRow(
+                            stats = stats,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    ProgressInlineStat("Current", "${stats.current}d", Modifier.weight(1f))
-                                    ProgressInlineStat("Best", "${stats.best}d", Modifier.weight(1f))
-                                    ProgressInlineStat(
-                                        "Today",
-                                        if (stats.todayTotal == 0) "Rest" else "${stats.todayCompleted}/${stats.todayTotal}",
-                                        Modifier.weight(1f)
-                                    )
-                                }
-                            }
+                    item(key = "belief-reflection", contentType = "reflection") {
+                        BeliefReflectionStrip(
+                            stats = stats,
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+
+                    item(key = "patterns-heading", contentType = "heading") {
+                        Box(Modifier.padding(top = 6.dp).animateItem()) {
+                            SectionLabel("Patterns & timing", color = palette.textSecondary)
                         }
                     }
 
@@ -3388,25 +3334,38 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                         WeekdayRhythmCard(
                             weekdayRates = stats.weekdayRates,
                             bestWeekday = stats.bestWeekday,
+                            lowestWeekday = stats.lowestWeekday,
                             modifier = Modifier.animateItem()
                         )
                     }
 
                     item(key = "breakdown", contentType = "heading") {
-                        Box(Modifier.padding(top = 6.dp).animateItem()) {
-                            SectionLabel("Habit heatmaps · 30 days", color = palette.textSecondary)
+                        Column(
+                            modifier = Modifier.padding(top = 6.dp).animateItem(),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            SectionLabel("Habit evidence · 30 days", color = palette.textSecondary)
+                            Text(
+                                text = "Stages: Seeding · Growing (18+) · Rooting (45+) · Anchored (66+ reps)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = palette.textMuted
+                            )
                         }
                     }
 
                     items(active, key = { "stat-${it.id}" }, contentType = { "breakdown" }) { h ->
                         val data = stats.perHabit[h.id] ?: (0 to 0)
                         val streakVal = streaks[h.id]?.current ?: 0
+                        val cleanIdentity = remember(h.identity) { normalizeIdentityLabel(h.identity) }
+                        val stage = remember(data.first) { habitStageLabel(data.first) }
+                        val waitingComeback = h.id in stats.comebackHabitIds
                         LiquidGlassCard(modifier = Modifier.animateItem(), shape = RoundedCornerShape(24.dp), smoked = true) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.weight(1f),
@@ -3427,20 +3386,53 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            val subtitle = buildString {
+                                                append("${pluralVotes(data.first)} · ${data.second}%")
+                                                if (stage != null) append(" · $stage")
+                                            }
                                             Text(
-                                                text = "${data.second}% · ${data.first} done",
+                                                text = subtitle,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = palette.textMuted
+                                                color = palette.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
+                                            if (cleanIdentity.isNotEmpty()) {
+                                                Text(
+                                                    text = "Becoming $cleanIdentity",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.accentAmber.copy(alpha = 0.88f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
-                                    if (streakVal > 0) {
-                                        Text(
-                                            text = "⚡ ${streakVal}d",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.accentAmber
-                                        )
+                                    when {
+                                        waitingComeback -> {
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = palette.obsidian,
+                                                border = BorderStroke(1.dp, palette.accentRimBorder)
+                                            ) {
+                                                Text(
+                                                    text = "Back today",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = palette.accentAmber,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                        streakVal > 0 -> {
+                                            Text(
+                                                text = "⚡ ${streakVal}d",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.accentAmber
+                                            )
+                                        }
                                     }
                                 }
                                 Heatmap(h, lookup, today, onGlass = true)
@@ -3483,24 +3475,6 @@ fun StatsScreen(vm: HabitViewModel, onOpenProfile: () -> Unit = {}) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ProgressInlineStat(label: String, value: String, modifier: Modifier = Modifier) {
-    val palette = PebbleTheme.palette
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = palette.pureWhite
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.textMuted
-        )
     }
 }
 

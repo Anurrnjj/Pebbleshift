@@ -390,7 +390,8 @@ internal fun MindsetTimerWidget(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    SectionLabel(title, color = labelTint)
+                    val displayTitle = if (title == "2-Minute Timer" && totalSeconds != 120) "Focus Timer" else title
+                    SectionLabel(displayTitle, color = labelTint)
                     Text(
                         text = if (finished) "Done — momentum started" else formatted,
                         style = if (finished) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
@@ -749,7 +750,7 @@ internal fun ExampleListCard(
                         text = principleLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.accentAmber,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
