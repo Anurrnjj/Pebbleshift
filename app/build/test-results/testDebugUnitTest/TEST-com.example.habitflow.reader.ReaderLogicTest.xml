@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.example.habitflow.reader.ReaderLogicTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:34:16" hostname="TBLAP2026-024" time="0.047">
+<testsuite name="com.example.habitflow.reader.ReaderLogicTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-11T08:05:17" hostname="TBLAP2026-024" time="1.068">
   <properties/>
-  <testcase name="hitTestsSmallestOverlappingAnnotationFirst" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.006"/>
-  <testcase name="parsesAndTogglesBookmarkedPagesSortedAndBounded" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.012"/>
-  <testcase name="buildsSentenceAndParagraphAnnotationsAndRejectsTinyTaps" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.002"/>
-  <testcase name="derivesCleanTitleFromPdfFileNames" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.003"/>
-  <testcase name="computesTimerClockAndFormattingAccurately" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.012"/>
-  <testcase name="clampsAndCalculatesReadingProgress" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.003"/>
-  <testcase name="exportsSortedReadableAnnotationsSummary" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.004"/>
-  <testcase name="calculatesReadingStatsStreaksAndWeeklyTotals" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.002"/>
-  <testcase name="rejectsNonFiniteCoordinatesInAnnotationRect" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.0"/>
+  <testcase name="hitTestsSmallestOverlappingAnnotationFirst" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.033"/>
+  <testcase name="parsesAndTogglesBookmarkedPagesSortedAndBounded" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.113"/>
+  <testcase name="buildsSentenceAndParagraphAnnotationsAndRejectsTinyTaps" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.049"/>
+  <testcase name="derivesCleanTitleFromPdfFileNames" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.021"/>
+  <testcase name="computesTimerClockAndFormattingAccurately" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.279"/>
+  <testcase name="clampsAndCalculatesReadingProgress" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.069"/>
+  <testcase name="exportsSortedReadableAnnotationsSummary" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.321"/>
+  <testcase name="calculatesReadingStatsStreaksAndWeeklyTotals" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.07"/>
+  <testcase name="rejectsNonFiniteCoordinatesInAnnotationRect" classname="com.example.habitflow.reader.ReaderLogicTest" time="0.033"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
