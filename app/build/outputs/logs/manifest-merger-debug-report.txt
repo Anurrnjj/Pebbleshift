@@ -1,9 +1,9 @@
 -- Merging decision tree log ---
 manifest
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:1:1-160:12
-INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:1:1-160:12
-INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:1:1-160:12
-INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:1:1-160:12
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:1:1-162:12
+INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:1:1-162:12
+INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:1:1-162:12
+INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:1:1-162:12
 MERGED from [androidx.activity:activity:1.9.3] C:\Users\anura\.gradle\caches\8.9\transforms\653d97b9f1f5e026ff383427932ff241\transformed\activity-1.9.3\AndroidManifest.xml:17:1-22:12
 MERGED from [androidx.compose.material3:material3-android:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\d96e8864181ff29583df1391b0ce80d0\transformed\material3-release\AndroidManifest.xml:17:1-22:12
 MERGED from [androidx.compose.material:material-android:1.7.6] C:\Users\anura\.gradle\caches\8.9\transforms\e4da9ba5ca3b0e832bae2d51d6963217\transformed\material-release\AndroidManifest.xml:2:1-7:12
@@ -76,8 +76,8 @@ ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:4
 	android:name
 		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:4:22-78
 application
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:5:5-159:19
-INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:5:5-159:19
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:5:5-161:19
+INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:5:5-161:19
 MERGED from [androidx.compose.ui:ui-tooling-android:1.7.6] C:\Users\anura\.gradle\caches\8.9\transforms\c9dd8068a09a11253e12fa541aa38a70\transformed\ui-tooling-release\AndroidManifest.xml:22:5-26:19
 MERGED from [androidx.compose.ui:ui-tooling-android:1.7.6] C:\Users\anura\.gradle\caches\8.9\transforms\c9dd8068a09a11253e12fa541aa38a70\transformed\ui-tooling-release\AndroidManifest.xml:22:5-26:19
 MERGED from [androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:23:5-33:19
@@ -219,97 +219,105 @@ ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:9
 	android:name
 		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:95:19-61
 receiver#com.example.habitflow.reminders.BootReceiver
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:96:9-108:20
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:96:9-110:20
 	android:enabled
 		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:98:13-35
 	android:exported
 		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:99:13-36
 	android:name
 		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:97:13-51
-intent-filter#action:name:android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED+action:name:android.intent.action.BOOT_COMPLETED+action:name:android.intent.action.DATE_CHANGED+action:name:android.intent.action.MY_PACKAGE_REPLACED+action:name:android.intent.action.TIMEZONE_CHANGED+action:name:android.intent.action.TIME_SET
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:100:13-107:29
+intent-filter#action:name:android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED+action:name:android.intent.action.BOOT_COMPLETED+action:name:android.intent.action.DATE_CHANGED+action:name:android.intent.action.MY_PACKAGE_REPLACED+action:name:android.intent.action.QUICKBOOT_POWERON+action:name:android.intent.action.TIMEZONE_CHANGED+action:name:android.intent.action.TIME_SET+action:name:com.htc.intent.action.QUICKBOOT_POWERON
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:100:13-109:29
 action#android.intent.action.BOOT_COMPLETED
 ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:101:17-79
 	android:name
 		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:101:25-76
+action#android.intent.action.QUICKBOOT_POWERON
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:102:17-82
+	android:name
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:102:25-79
+action#com.htc.intent.action.QUICKBOOT_POWERON
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:103:17-82
+	android:name
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:103:25-79
 action#android.intent.action.MY_PACKAGE_REPLACED
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:102:17-84
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:104:17-84
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:102:25-81
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:104:25-81
 action#android.intent.action.DATE_CHANGED
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:103:17-77
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:105:17-77
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:103:25-74
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:105:25-74
 action#android.intent.action.TIME_SET
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:104:17-73
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:106:17-73
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:104:25-70
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:106:25-70
 action#android.intent.action.TIMEZONE_CHANGED
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:105:17-81
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:107:17-81
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:105:25-78
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:107:25-78
 action#android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:106:17-107
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:108:17-107
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:106:25-104
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:108:25-104
 receiver#com.example.habitflow.widget.HabitsWidgetProvider
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:110:9-120:20
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:112:9-122:20
 	android:label
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:13-56
+	android:exported
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:114:13-36
+	android:name
 		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:113:13-56
-	android:exported
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:112:13-36
-	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:111:13-56
 intent-filter#action:name:android.appwidget.action.APPWIDGET_UPDATE
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:114:13-116:29
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:116:13-118:29
 action#android.appwidget.action.APPWIDGET_UPDATE
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:17-84
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:17-84
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:25-81
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:25-81
 meta-data#android.appwidget.provider
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:13-119:62
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:119:13-121:62
 	android:resource
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:119:17-59
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:121:17-59
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:118:17-58
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:120:17-58
 service#com.example.habitflow.widget.HabitsWidgetService
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:122:9-125:72
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:124:9-127:72
 	android:exported
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:124:13-37
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:126:13-37
 	android:permission
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:125:13-69
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:127:13-69
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:123:13-55
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:125:13-55
 receiver#com.example.habitflow.widget.TasksWidgetProvider
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:127:9-137:20
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:129:9-139:20
 	android:label
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:132:13-55
+	android:exported
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:131:13-36
+	android:name
 		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:130:13-55
-	android:exported
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:129:13-36
-	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:128:13-55
 service#com.example.habitflow.widget.TasksWidgetService
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:139:9-142:72
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:141:9-144:72
 	android:exported
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:141:13-37
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:143:13-37
 	android:permission
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:142:13-69
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:144:13-69
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:140:13-54
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:142:13-54
 receiver#com.example.habitflow.widget.MindsetWidgetProvider
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:144:9-154:20
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:146:9-156:20
 	android:label
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:149:13-57
+	android:exported
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:148:13-36
+	android:name
 		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:147:13-57
-	android:exported
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:146:13-36
-	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:145:13-57
 receiver#com.example.habitflow.widget.WidgetRefreshReceiver
-ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:156:9-158:40
+ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:158:9-160:40
 	android:exported
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:158:13-37
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:160:13-37
 	android:name
-		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:157:13-57
+		ADDED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:159:13-57
 uses-sdk
 INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml

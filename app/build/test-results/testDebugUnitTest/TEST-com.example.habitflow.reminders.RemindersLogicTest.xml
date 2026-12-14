@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.habitflow.reminders.RemindersLogicTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-14T11:12:57" hostname="TBLAP2026-024" time="0.005">
+  <properties/>
+  <testcase name="nextHabitTriggerWrapsFullWeekForSingleWeekdayHabit" classname="com.example.habitflow.reminders.RemindersLogicTest" time="0.003"/>
+  <testcase name="nextHabitTriggerAdvancesToNextScheduledWeekdayWhenPassed" classname="com.example.habitflow.reminders.RemindersLogicTest" time="0.0"/>
+  <testcase name="nextHabitTriggerWithMinEpochDayPreventsEarlyFireDuplicate" classname="com.example.habitflow.reminders.RemindersLogicTest" time="0.001"/>
+  <testcase name="nextHabitTriggerRespectsFutureStartDateAndRejectsArchived" classname="com.example.habitflow.reminders.RemindersLogicTest" time="0.0"/>
+  <testcase name="habitScheduledOnDayValidatesLateNightOccurrenceDay" classname="com.example.habitflow.reminders.RemindersLogicTest" time="0.0"/>
+  <testcase name="catchUpEligibilityDeliversDelayedRemindersOnceWithinWindow" classname="com.example.habitflow.reminders.RemindersLogicTest" time="0.001"/>
+  <testcase name="nextHabitTriggerSchedulesSameDayWhenInFuture" classname="com.example.habitflow.reminders.RemindersLogicTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

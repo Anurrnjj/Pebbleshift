@@ -32,6 +32,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 private val taskSheetDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy")
@@ -430,12 +431,23 @@ private fun TaskDetailInfoRow(
 }
 
 internal fun rescheduleTaskToDate(task: Task, targetDate: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Task {
-    val newDueAt = task.dueAt?.let { existing ->
-        val time = Instant.ofEpochMilli(existing).atZone(zone).toLocalTime()
-        LocalDateTime.of(targetDate, time).atZone(zone).toInstant().toEpochMilli()
+    val oldDueZdt = task.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone) }
+    val newDueAt = oldDueZdt?.let { existing ->
+        LocalDateTime.of(targetDate, existing.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
+    }
+    val newReminderAt = task.reminderAt?.let { existingRem ->
+        val remZdt = Instant.ofEpochMilli(existingRem).atZone(zone)
+        val shiftedDate = if (oldDueZdt != null) {
+            val dayDelta = ChronoUnit.DAYS.between(oldDueZdt.toLocalDate(), targetDate)
+            remZdt.toLocalDate().plusDays(dayDelta)
+        } else {
+            targetDate
+        }
+        LocalDateTime.of(shiftedDate, remZdt.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
     }
     return task.copy(
         dueAt = newDueAt,
+        reminderAt = newReminderAt,
         createdEpochDay = if (newDueAt == null) targetDate.toEpochDay() else task.createdEpochDay
     )
 }

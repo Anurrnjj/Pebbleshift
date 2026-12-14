@@ -1,6 +1,5 @@
 package com.example.habitflow.ui
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -64,7 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -73,6 +71,7 @@ import androidx.room.withTransaction
 import com.example.habitflow.HabitApp
 import com.example.habitflow.R
 import com.example.habitflow.data.*
+import com.example.habitflow.reminders.TestNotificationResult
 import com.example.habitflow.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -359,10 +358,6 @@ private fun ProfileGlassInputField(
     }
 }
 
-private fun hasNotificationPermission(context: Context): Boolean =
-    Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
 @Composable
 fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     val palette = PebbleTheme.palette
@@ -424,13 +419,27 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     }
 
     var exactAllowed by remember { mutableStateOf(app.reminders.canScheduleExact()) }
-    var notifPermissionGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var notifPermissionGranted by remember { mutableStateOf(app.reminders.areSystemNotificationsEnabled()) }
+    var channelsEnabled by remember { mutableStateOf(app.reminders.areAllChannelsEnabled()) }
+    var batteryUnrestricted by remember { mutableStateOf(app.reminders.isIgnoringBatteryOptimizations()) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, app, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                exactAllowed = app.reminders.canScheduleExact()
-                notifPermissionGranted = hasNotificationPermission(context)
+                val prevExact = exactAllowed
+                val prevReady = notifPermissionGranted && channelsEnabled
+                val nextExact = app.reminders.canScheduleExact()
+                val nextPerm = app.reminders.areSystemNotificationsEnabled()
+                val nextChannels = app.reminders.areAllChannelsEnabled()
+                exactAllowed = nextExact
+                notifPermissionGranted = nextPerm
+                channelsEnabled = nextChannels
+                batteryUnrestricted = app.reminders.isIgnoringBatteryOptimizations()
+                if ((!prevExact && nextExact) || (!prevReady && nextPerm && nextChannels)) {
+                    scope.launch { app.reminders.reschedule() }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -440,8 +449,6 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     var backupBusy by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
     var deleteArchivedTarget by remember { mutableStateOf<Habit?>(null) }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
 
     fun showNotice(msg: String) {
         scope.launch {
@@ -1057,8 +1064,16 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         SettingsDivider()
                         SettingsRow(
                             title = "Notification settings",
-                            subtitle = if (notifPermissionGranted) null else "Permission off — tap to allow",
-                            subtitleColor = if (notifPermissionGranted) null else Color(0xFFFFB2B8),
+                            subtitle = when {
+                                !notifPermissionGranted -> "Permission off — tap to allow"
+                                !channelsEnabled -> "Channel muted — tap to enable"
+                                else -> "Allowed"
+                            },
+                            subtitleColor = when {
+                                !notifPermissionGranted -> Color(0xFFFFB2B8)
+                                !channelsEnabled -> palette.accentAmber
+                                else -> palette.textMuted
+                            },
                             onClick = {
                                 openSettings(
                                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -1071,7 +1086,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                             SettingsDivider()
                             SettingsRow(
                                 title = "Exact alarms",
-                                subtitle = if (exactAllowed) "Allowed" else "Tap to allow timely reminders",
+                                subtitle = if (exactAllowed) "Allowed" else "Off — reminders may be delayed",
                                 subtitleColor = if (exactAllowed) palette.textMuted else palette.accentAmber,
                                 onClick = {
                                     openSettings(
@@ -1084,6 +1099,40 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                 trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
                             )
                         }
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Battery optimization",
+                            subtitle = if (batteryUnrestricted) "Unrestricted" else "Optimized — may delay or drop reminders",
+                            subtitleColor = if (batteryUnrestricted) palette.textMuted else palette.accentAmber,
+                            onClick = {
+                                val batteryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                try {
+                                    context.startActivity(batteryIntent)
+                                } catch (_: Exception) {
+                                    openSettings(
+                                        Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
+                                }
+                            },
+                            trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Send test notification",
+                            subtitle = "Check if alerts arrive right away",
+                            onClick = {
+                                when (app.reminders.sendTestNotification()) {
+                                    TestNotificationResult.SENT -> showNotice("Test notification sent.")
+                                    TestNotificationResult.APP_REMINDERS_OFF -> showNotice("Turn on Reminders above first.")
+                                    TestNotificationResult.SYSTEM_NOTIFICATIONS_OFF -> showNotice("Notifications are turned off in system settings.")
+                                    TestNotificationResult.CHANNEL_DISABLED -> showNotice("A reminder channel is muted in system settings.")
+                                }
+                            },
+                            trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
+                        )
                     }
 
                     // Preferences group
@@ -1589,6 +1638,7 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
     }
     oldHabits.forEach { app.reminders.cancel("habit", it.id) }
     oldTasks.forEach { app.reminders.cancel("task", it.id) }
+    app.reminders.clearAllState()
     app.reminders.reschedule()
     WidgetUpdater.refreshAllNow(app)
     return habits.size to tasks.size

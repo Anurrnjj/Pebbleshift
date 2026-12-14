@@ -30,7 +30,7 @@
 19-->[androidx.core:core:1.13.1] C:\Users\anura\.gradle\caches\8.9\transforms\af19c7e1dff59c494b00b46e212ebbae\transformed\core-1.13.1\AndroidManifest.xml:26:22-94
 20
 21    <application
-21-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:5:5-159:19
+21-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:5:5-161:19
 22        android:name="com.example.habitflow.HabitApp"
 22-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:6:9-33
 23        android:allowBackup="true"
@@ -214,7 +214,7 @@
 117            android:exported="false" />
 117-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:95:62-86
 118        <receiver
-118-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:96:9-108:20
+118-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:96:9-110:20
 119            android:name="com.example.habitflow.reminders.BootReceiver"
 119-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:97:13-51
 120            android:enabled="true"
@@ -222,201 +222,207 @@
 121            android:exported="true" >
 121-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:99:13-36
 122            <intent-filter>
-122-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:100:13-107:29
+122-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:100:13-109:29
 123                <action android:name="android.intent.action.BOOT_COMPLETED" />
 123-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:101:17-79
 123-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:101:25-76
-124                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-124-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:102:17-84
-124-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:102:25-81
-125                <action android:name="android.intent.action.DATE_CHANGED" />
-125-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:103:17-77
-125-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:103:25-74
-126                <action android:name="android.intent.action.TIME_SET" />
-126-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:104:17-73
-126-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:104:25-70
-127                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-127-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:105:17-81
-127-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:105:25-78
-128                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
-128-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:106:17-107
-128-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:106:25-104
-129            </intent-filter>
-130        </receiver>
-131        <receiver
-131-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:110:9-120:20
-132            android:name="com.example.habitflow.widget.HabitsWidgetProvider"
-132-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:111:13-56
-133            android:exported="true"
-133-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:112:13-36
-134            android:label="@string/widget_habits_label" >
+124                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+124-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:102:17-82
+124-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:102:25-79
+125                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+125-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:103:17-82
+125-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:103:25-79
+126                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+126-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:104:17-84
+126-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:104:25-81
+127                <action android:name="android.intent.action.DATE_CHANGED" />
+127-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:105:17-77
+127-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:105:25-74
+128                <action android:name="android.intent.action.TIME_SET" />
+128-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:106:17-73
+128-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:106:25-70
+129                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+129-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:107:17-81
+129-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:107:25-78
+130                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+130-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:108:17-107
+130-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:108:25-104
+131            </intent-filter>
+132        </receiver>
+133        <receiver
+133-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:112:9-122:20
+134            android:name="com.example.habitflow.widget.HabitsWidgetProvider"
 134-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:113:13-56
-135            <intent-filter>
-135-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:114:13-116:29
-136                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-136-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:17-84
-136-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:25-81
-137            </intent-filter>
-138
-139            <meta-data
-139-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:13-119:62
-140                android:name="android.appwidget.provider"
-140-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:118:17-58
-141                android:resource="@xml/widget_habits_info" />
-141-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:119:17-59
-142        </receiver>
-143
-144        <service
-144-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:122:9-125:72
-145            android:name="com.example.habitflow.widget.HabitsWidgetService"
-145-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:123:13-55
-146            android:exported="false"
-146-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:124:13-37
-147            android:permission="android.permission.BIND_REMOTEVIEWS" />
-147-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:125:13-69
-148
-149        <receiver
-149-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:127:9-137:20
-150            android:name="com.example.habitflow.widget.TasksWidgetProvider"
-150-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:128:13-55
-151            android:exported="true"
-151-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:129:13-36
-152            android:label="@string/widget_tasks_label" >
+135            android:exported="true"
+135-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:114:13-36
+136            android:label="@string/widget_habits_label" >
+136-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:13-56
+137            <intent-filter>
+137-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:116:13-118:29
+138                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+138-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:17-84
+138-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:25-81
+139            </intent-filter>
+140
+141            <meta-data
+141-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:119:13-121:62
+142                android:name="android.appwidget.provider"
+142-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:120:17-58
+143                android:resource="@xml/widget_habits_info" />
+143-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:121:17-59
+144        </receiver>
+145
+146        <service
+146-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:124:9-127:72
+147            android:name="com.example.habitflow.widget.HabitsWidgetService"
+147-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:125:13-55
+148            android:exported="false"
+148-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:126:13-37
+149            android:permission="android.permission.BIND_REMOTEVIEWS" />
+149-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:127:13-69
+150
+151        <receiver
+151-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:129:9-139:20
+152            android:name="com.example.habitflow.widget.TasksWidgetProvider"
 152-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:130:13-55
-153            <intent-filter>
-153-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:114:13-116:29
-154                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-154-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:17-84
-154-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:25-81
-155            </intent-filter>
-156
-157            <meta-data
-157-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:13-119:62
-158                android:name="android.appwidget.provider"
-158-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:118:17-58
-159                android:resource="@xml/widget_tasks_info" />
-159-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:119:17-59
-160        </receiver>
-161
-162        <service
-162-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:139:9-142:72
-163            android:name="com.example.habitflow.widget.TasksWidgetService"
-163-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:140:13-54
-164            android:exported="false"
-164-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:141:13-37
-165            android:permission="android.permission.BIND_REMOTEVIEWS" />
-165-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:142:13-69
-166
-167        <receiver
-167-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:144:9-154:20
-168            android:name="com.example.habitflow.widget.MindsetWidgetProvider"
-168-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:145:13-57
-169            android:exported="true"
-169-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:146:13-36
-170            android:label="@string/widget_mindset_label" >
+153            android:exported="true"
+153-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:131:13-36
+154            android:label="@string/widget_tasks_label" >
+154-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:132:13-55
+155            <intent-filter>
+155-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:116:13-118:29
+156                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+156-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:17-84
+156-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:25-81
+157            </intent-filter>
+158
+159            <meta-data
+159-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:119:13-121:62
+160                android:name="android.appwidget.provider"
+160-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:120:17-58
+161                android:resource="@xml/widget_tasks_info" />
+161-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:121:17-59
+162        </receiver>
+163
+164        <service
+164-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:141:9-144:72
+165            android:name="com.example.habitflow.widget.TasksWidgetService"
+165-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:142:13-54
+166            android:exported="false"
+166-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:143:13-37
+167            android:permission="android.permission.BIND_REMOTEVIEWS" />
+167-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:144:13-69
+168
+169        <receiver
+169-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:146:9-156:20
+170            android:name="com.example.habitflow.widget.MindsetWidgetProvider"
 170-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:147:13-57
-171            <intent-filter>
-171-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:114:13-116:29
-172                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-172-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:17-84
-172-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:115:25-81
-173            </intent-filter>
-174
-175            <meta-data
-175-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:13-119:62
-176                android:name="android.appwidget.provider"
-176-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:118:17-58
-177                android:resource="@xml/widget_mindset_info" />
-177-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:119:17-59
-178        </receiver>
-179        <receiver
-179-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:156:9-158:40
-180            android:name="com.example.habitflow.widget.WidgetRefreshReceiver"
-180-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:157:13-57
-181            android:exported="false" />
-181-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:158:13-37
-182
-183        <activity
-183-->[androidx.compose.ui:ui-tooling-android:1.7.6] C:\Users\anura\.gradle\caches\8.9\transforms\c9dd8068a09a11253e12fa541aa38a70\transformed\ui-tooling-release\AndroidManifest.xml:23:9-25:39
-184            android:name="androidx.compose.ui.tooling.PreviewActivity"
-184-->[androidx.compose.ui:ui-tooling-android:1.7.6] C:\Users\anura\.gradle\caches\8.9\transforms\c9dd8068a09a11253e12fa541aa38a70\transformed\ui-tooling-release\AndroidManifest.xml:24:13-71
-185            android:exported="true" />
-185-->[androidx.compose.ui:ui-tooling-android:1.7.6] C:\Users\anura\.gradle\caches\8.9\transforms\c9dd8068a09a11253e12fa541aa38a70\transformed\ui-tooling-release\AndroidManifest.xml:25:13-36
-186
-187        <provider
-187-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
-188            android:name="androidx.startup.InitializationProvider"
-188-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
-189            android:authorities="com.example.habitflow.androidx-startup"
-189-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
-190            android:exported="false" >
-190-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
-191            <meta-data
-191-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
-192                android:name="androidx.emoji2.text.EmojiCompatInitializer"
-192-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
-193                android:value="androidx.startup" />
-193-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
-194            <meta-data
-194-->[androidx.lifecycle:lifecycle-process:2.8.7] C:\Users\anura\.gradle\caches\8.9\transforms\3cb277b44e02ffc06265797d094f7a8b\transformed\lifecycle-process-2.8.7\AndroidManifest.xml:29:13-31:52
-195                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
-195-->[androidx.lifecycle:lifecycle-process:2.8.7] C:\Users\anura\.gradle\caches\8.9\transforms\3cb277b44e02ffc06265797d094f7a8b\transformed\lifecycle-process-2.8.7\AndroidManifest.xml:30:17-78
-196                android:value="androidx.startup" />
-196-->[androidx.lifecycle:lifecycle-process:2.8.7] C:\Users\anura\.gradle\caches\8.9\transforms\3cb277b44e02ffc06265797d094f7a8b\transformed\lifecycle-process-2.8.7\AndroidManifest.xml:31:17-49
-197            <meta-data
-197-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:29:13-31:52
-198                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
-198-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:30:17-85
-199                android:value="androidx.startup" />
-199-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:31:17-49
-200        </provider>
-201
-202        <service
-202-->[androidx.room:room-runtime:2.6.1] C:\Users\anura\.gradle\caches\8.9\transforms\6a8d99c9c4f1e9c3dea20ea6e378d2fd\transformed\room-runtime-2.6.1\AndroidManifest.xml:24:9-28:63
-203            android:name="androidx.room.MultiInstanceInvalidationService"
-203-->[androidx.room:room-runtime:2.6.1] C:\Users\anura\.gradle\caches\8.9\transforms\6a8d99c9c4f1e9c3dea20ea6e378d2fd\transformed\room-runtime-2.6.1\AndroidManifest.xml:25:13-74
-204            android:directBootAware="true"
-204-->[androidx.room:room-runtime:2.6.1] C:\Users\anura\.gradle\caches\8.9\transforms\6a8d99c9c4f1e9c3dea20ea6e378d2fd\transformed\room-runtime-2.6.1\AndroidManifest.xml:26:13-43
-205            android:exported="false" />
-205-->[androidx.room:room-runtime:2.6.1] C:\Users\anura\.gradle\caches\8.9\transforms\6a8d99c9c4f1e9c3dea20ea6e378d2fd\transformed\room-runtime-2.6.1\AndroidManifest.xml:27:13-37
-206
-207        <receiver
-207-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:34:9-52:20
-208            android:name="androidx.profileinstaller.ProfileInstallReceiver"
-208-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:35:13-76
-209            android:directBootAware="false"
-209-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:36:13-44
-210            android:enabled="true"
-210-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:37:13-35
-211            android:exported="true"
-211-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:38:13-36
-212            android:permission="android.permission.DUMP" >
-212-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:39:13-57
-213            <intent-filter>
-213-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:40:13-42:29
-214                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
-214-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:17-91
-214-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:25-88
-215            </intent-filter>
-216            <intent-filter>
-216-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:43:13-45:29
-217                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
-217-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:17-85
-217-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:25-82
-218            </intent-filter>
-219            <intent-filter>
-219-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:46:13-48:29
-220                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
-220-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:17-88
-220-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:25-85
-221            </intent-filter>
-222            <intent-filter>
-222-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:49:13-51:29
-223                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
-223-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:17-95
-223-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:25-92
-224            </intent-filter>
-225        </receiver>
-226    </application>
-227
-228</manifest>
+171            android:exported="true"
+171-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:148:13-36
+172            android:label="@string/widget_mindset_label" >
+172-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:149:13-57
+173            <intent-filter>
+173-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:116:13-118:29
+174                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+174-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:17-84
+174-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:117:25-81
+175            </intent-filter>
+176
+177            <meta-data
+177-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:119:13-121:62
+178                android:name="android.appwidget.provider"
+178-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:120:17-58
+179                android:resource="@xml/widget_mindset_info" />
+179-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:121:17-59
+180        </receiver>
+181        <receiver
+181-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:158:9-160:40
+182            android:name="com.example.habitflow.widget.WidgetRefreshReceiver"
+182-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:159:13-57
+183            android:exported="false" />
+183-->C:\Users\anura\Desktop\Pebbleshift\app\src\main\AndroidManifest.xml:160:13-37
+184
+185        <activity
+185-->[androidx.compose.ui:ui-tooling-android:1.7.6] C:\Users\anura\.gradle\caches\8.9\transforms\c9dd8068a09a11253e12fa541aa38a70\transformed\ui-tooling-release\AndroidManifest.xml:23:9-25:39
+186            android:name="androidx.compose.ui.tooling.PreviewActivity"
+186-->[androidx.compose.ui:ui-tooling-android:1.7.6] C:\Users\anura\.gradle\caches\8.9\transforms\c9dd8068a09a11253e12fa541aa38a70\transformed\ui-tooling-release\AndroidManifest.xml:24:13-71
+187            android:exported="true" />
+187-->[androidx.compose.ui:ui-tooling-android:1.7.6] C:\Users\anura\.gradle\caches\8.9\transforms\c9dd8068a09a11253e12fa541aa38a70\transformed\ui-tooling-release\AndroidManifest.xml:25:13-36
+188
+189        <provider
+189-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
+190            android:name="androidx.startup.InitializationProvider"
+190-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
+191            android:authorities="com.example.habitflow.androidx-startup"
+191-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
+192            android:exported="false" >
+192-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
+193            <meta-data
+193-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
+194                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+194-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
+195                android:value="androidx.startup" />
+195-->[androidx.emoji2:emoji2:1.3.0] C:\Users\anura\.gradle\caches\8.9\transforms\be67dd832882137851d4bac6e98b61a5\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
+196            <meta-data
+196-->[androidx.lifecycle:lifecycle-process:2.8.7] C:\Users\anura\.gradle\caches\8.9\transforms\3cb277b44e02ffc06265797d094f7a8b\transformed\lifecycle-process-2.8.7\AndroidManifest.xml:29:13-31:52
+197                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+197-->[androidx.lifecycle:lifecycle-process:2.8.7] C:\Users\anura\.gradle\caches\8.9\transforms\3cb277b44e02ffc06265797d094f7a8b\transformed\lifecycle-process-2.8.7\AndroidManifest.xml:30:17-78
+198                android:value="androidx.startup" />
+198-->[androidx.lifecycle:lifecycle-process:2.8.7] C:\Users\anura\.gradle\caches\8.9\transforms\3cb277b44e02ffc06265797d094f7a8b\transformed\lifecycle-process-2.8.7\AndroidManifest.xml:31:17-49
+199            <meta-data
+199-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:29:13-31:52
+200                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+200-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:30:17-85
+201                android:value="androidx.startup" />
+201-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:31:17-49
+202        </provider>
+203
+204        <service
+204-->[androidx.room:room-runtime:2.6.1] C:\Users\anura\.gradle\caches\8.9\transforms\6a8d99c9c4f1e9c3dea20ea6e378d2fd\transformed\room-runtime-2.6.1\AndroidManifest.xml:24:9-28:63
+205            android:name="androidx.room.MultiInstanceInvalidationService"
+205-->[androidx.room:room-runtime:2.6.1] C:\Users\anura\.gradle\caches\8.9\transforms\6a8d99c9c4f1e9c3dea20ea6e378d2fd\transformed\room-runtime-2.6.1\AndroidManifest.xml:25:13-74
+206            android:directBootAware="true"
+206-->[androidx.room:room-runtime:2.6.1] C:\Users\anura\.gradle\caches\8.9\transforms\6a8d99c9c4f1e9c3dea20ea6e378d2fd\transformed\room-runtime-2.6.1\AndroidManifest.xml:26:13-43
+207            android:exported="false" />
+207-->[androidx.room:room-runtime:2.6.1] C:\Users\anura\.gradle\caches\8.9\transforms\6a8d99c9c4f1e9c3dea20ea6e378d2fd\transformed\room-runtime-2.6.1\AndroidManifest.xml:27:13-37
+208
+209        <receiver
+209-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:34:9-52:20
+210            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+210-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:35:13-76
+211            android:directBootAware="false"
+211-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:36:13-44
+212            android:enabled="true"
+212-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:37:13-35
+213            android:exported="true"
+213-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:38:13-36
+214            android:permission="android.permission.DUMP" >
+214-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:39:13-57
+215            <intent-filter>
+215-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:40:13-42:29
+216                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+216-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:17-91
+216-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:25-88
+217            </intent-filter>
+218            <intent-filter>
+218-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:43:13-45:29
+219                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+219-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:17-85
+219-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:25-82
+220            </intent-filter>
+221            <intent-filter>
+221-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:46:13-48:29
+222                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+222-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:17-88
+222-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:25-85
+223            </intent-filter>
+224            <intent-filter>
+224-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:49:13-51:29
+225                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+225-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:17-95
+225-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\anura\.gradle\caches\8.9\transforms\dd8fcee0639cf7317f0856b81b89a69c\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:25-92
+226            </intent-filter>
+227        </receiver>
+228    </application>
+229
+230</manifest>

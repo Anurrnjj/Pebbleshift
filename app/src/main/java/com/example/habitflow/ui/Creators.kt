@@ -1,5 +1,10 @@
 package com.example.habitflow.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -63,10 +68,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.habitflow.HabitApp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
@@ -1503,6 +1513,7 @@ fun HabitCreatorScreen(
                                         }
                                     }
                                 }
+                                ReminderReliabilityHint(visible = minutes != null)
                             }
                         }
 
@@ -2172,6 +2183,7 @@ fun TaskCreatorScreen(
                                                 color = palette.textMuted
                                             )
                                         }
+                                        ReminderReliabilityHint(visible = !hasInvalidPastReminder && !isUnchangedPastReminder)
                                     }
                                 }
                             }
@@ -2238,5 +2250,113 @@ fun TaskCreatorScreen(
             text = { Text("Write a specific, concrete action you can start right away. On the next screen you can set its due date, time, and reminder.") },
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Got it") } }
         )
+    }
+}
+
+@Composable
+private fun ReminderReliabilityHint(visible: Boolean) {
+    if (!visible) return
+    val context = LocalContext.current
+    val app = context.applicationContext as? HabitApp ?: return
+    val palette = PebbleTheme.palette
+    val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var appEnabled by remember { mutableStateOf(app.reminders.notificationsEnabled()) }
+    var sysEnabled by remember { mutableStateOf(app.reminders.areSystemNotificationsEnabled()) }
+    var channelsEnabled by remember { mutableStateOf(app.reminders.areAllChannelsEnabled()) }
+    var exactAllowed by remember { mutableStateOf(app.reminders.canScheduleExact()) }
+
+    DisposableEffect(lifecycleOwner, app) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val prevExact = exactAllowed
+                val prevReady = sysEnabled && channelsEnabled
+                appEnabled = app.reminders.notificationsEnabled()
+                sysEnabled = app.reminders.areSystemNotificationsEnabled()
+                channelsEnabled = app.reminders.areAllChannelsEnabled()
+                exactAllowed = app.reminders.canScheduleExact()
+                if ((!prevExact && exactAllowed) || (!prevReady && sysEnabled && channelsEnabled)) {
+                    scope.launch { app.reminders.reschedule() }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val issue: Triple<String, String, () -> Unit>? = when {
+        !appEnabled -> Triple(
+            "Reminders are turned off in Profile settings.",
+            "Enable"
+        ) {
+            app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("notifications", true)
+                .apply()
+            appEnabled = true
+            scope.launch { app.reminders.reschedule() }
+        }
+        !sysEnabled || !channelsEnabled -> Triple(
+            if (!sysEnabled) "Notifications are off in system settings." else "A reminder channel is muted in system settings.",
+            "Settings"
+        ) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                )
+            }
+        }
+        !exactAllowed && Build.VERSION.SDK_INT >= 31 -> Triple(
+            "Exact alarms are off — reminders may arrive late.",
+            "Allow"
+        ) {
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                )
+            }
+        }
+        else -> null
+    }
+
+    if (issue != null) {
+        val (message, actionLabel, onAction) = issue
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = palette.accentAmber.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, palette.accentAmber.copy(alpha = 0.34f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.NotificationsOff,
+                    contentDescription = null,
+                    tint = palette.accentAmber,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                CompactGlassActionPill(
+                    label = actionLabel,
+                    selected = true,
+                    onClick = onAction
+                )
+            }
+        }
     }
 }
