@@ -7,15 +7,19 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,11 +39,15 @@ import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -448,7 +456,31 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
 
     var backupBusy by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
+    var showAboutSheet by remember { mutableStateOf(false) }
     var deleteArchivedTarget by remember { mutableStateOf<Habit?>(null) }
+
+    val appVersionText = remember(context) {
+        try {
+            val info = if (Build.VERSION.SDK_INT >= 33) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            val code = if (Build.VERSION.SDK_INT >= 28) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            "PebbleShift · v${info.versionName ?: "1.0"} (build $code)"
+        } catch (_: Exception) {
+            "PebbleShift · v1.0"
+        }
+    }
 
     fun showNotice(msg: String) {
         scope.launch {
@@ -501,6 +533,14 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
             context.startActivity(intent)
         } catch (_: Exception) {
             showNotice("Couldn't open system settings.")
+        }
+    }
+
+    fun openExternalUrl(url: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            showNotice("Couldn't open browser.")
         }
     }
 
@@ -1181,7 +1221,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         SettingsDivider()
                         SettingsRow(
                             title = "Completion sounds",
-                            subtitle = "Chime when finishing to-do items",
+                            subtitle = "Chime when completing habits and to-do items",
                             onClick = {
                                 val next = !sound
                                 sound = next
@@ -1291,28 +1331,32 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         )
                     }
 
-                    val appVersionText = remember(context) {
-                        try {
-                            val info = if (Build.VERSION.SDK_INT >= 33) {
-                                context.packageManager.getPackageInfo(
-                                    context.packageName,
-                                    PackageManager.PackageInfoFlags.of(0)
-                                )
-                            } else {
-                                @Suppress("DEPRECATION")
-                                context.packageManager.getPackageInfo(context.packageName, 0)
-                            }
-                            val code = if (Build.VERSION.SDK_INT >= 28) {
-                                info.longVersionCode
-                            } else {
-                                @Suppress("DEPRECATION")
-                                info.versionCode.toLong()
-                            }
-                            "PebbleShift · v${info.versionName ?: "1.0"} (build $code)"
-                        } catch (_: Exception) {
-                            "PebbleShift · v1.0"
-                        }
+                    // About & Open Source group
+                    Spacer(Modifier.height(2.dp))
+                    SectionLabel("About", color = palette.textSecondary)
+                    SettingsGroupCard {
+                        SettingsRow(
+                            title = "About PebbleShift",
+                            subtitle = "The story behind the app · Built by Anuranj",
+                            onClick = { showAboutSheet = true },
+                            trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Open source on GitHub",
+                            subtitle = "GNU GPLv3 · Anurrnjj/Pebbleshift",
+                            onClick = { openExternalUrl(PEBBLE_GITHUB_URL) },
+                            trailing = { Icon(Icons.Default.OpenInNew, null, tint = palette.textMuted, modifier = Modifier.size(18.dp)) }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Report a bug or suggest a feature",
+                            subtitle = "Open an issue on GitHub",
+                            onClick = { openExternalUrl(PEBBLE_GITHUB_ISSUES_URL) },
+                            trailing = { Icon(Icons.Default.OpenInNew, null, tint = palette.textMuted, modifier = Modifier.size(18.dp)) }
+                        )
                     }
+
                     Text(
                         text = appVersionText,
                         style = MaterialTheme.typography.labelSmall,
@@ -1337,6 +1381,24 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         containerColor = palette.obsidian,
                         contentColor = palette.pureWhite,
                         actionColor = palette.accentOrange
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showAboutSheet,
+                    enter = fadeIn(tween(200)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 8 },
+                    exit = fadeOut(tween(160)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 8 }
+                ) {
+                    AboutPebbleShiftSheet(
+                        versionText = appVersionText,
+                        onOpenGitHub = { openExternalUrl(PEBBLE_GITHUB_URL) },
+                        onShare = {
+                            shareAchievementText(
+                                context,
+                                "Check out PebbleShift — a free, 100% offline, open-source Android habit & task tracker inspired by Atomic Habits: $PEBBLE_GITHUB_URL"
+                            )
+                        },
+                        onDismiss = { showAboutSheet = false }
                     )
                 }
             }
@@ -1380,6 +1442,262 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
             },
             dismissButton = { TextButton(onClick = { deleteArchivedTarget = null }) { Text("Cancel") } }
         )
+    }
+}
+
+private const val PEBBLE_GITHUB_URL = "https://github.com/Anurrnjj/Pebbleshift"
+private const val PEBBLE_GITHUB_ISSUES_URL = "https://github.com/Anurrnjj/Pebbleshift/issues"
+private val aboutSheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+
+@Composable
+private fun AboutPebbleShiftSheet(
+    versionText: String,
+    onOpenGitHub: () -> Unit,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = PebbleTheme.palette
+    BackHandler(enabled = true, onBack = onDismiss)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.scrim)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 48.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
+            shape = aboutSheetShape,
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, palette.glassBorder)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.modalGradient, aboutSheetShape)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.28f))
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SectionLabel("About", color = palette.accentAmber)
+                        Text(
+                            text = "PebbleShift",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                    }
+                    LiquidGlassIconCircle(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close about",
+                        size = 36.dp,
+                        iconSize = 17.dp,
+                        onClick = onDismiss
+                    )
+                }
+
+                // Creator & Origin Story card
+                LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true, borderBrush = palette.accentRimBorder) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.obsidian,
+                                border = BorderStroke(1.dp, palette.accentRimBorder),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("A", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.accentAmber)
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = "Built by Anuranj",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = "DevOps Engineer · Indie Builder",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.accentAmber
+                                )
+                            }
+                        }
+                        Text(
+                            text = "I built PebbleShift after reading Atomic Habits. Every habit tracker I tried either hid basic features behind a paywall, punished one missed day by wiping everything to zero, or lacked real-world essentials like multi-dose daily schedules.",
+                            style = MaterialTheme.typography.bodySmall,
+                            lineHeight = 20.sp,
+                            color = palette.textSecondary
+                        )
+                        Text(
+                            text = "So I built the tracker I actually wanted to use every day — and open-sourced the entire app under GNU GPLv3 so it stays free, private, and transparent for everyone.",
+                            style = MaterialTheme.typography.bodySmall,
+                            lineHeight = 20.sp,
+                            color = palette.textSecondary
+                        )
+                    }
+                }
+
+                // Core principles card
+                LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AboutPrincipleRow(
+                            icon = Icons.Default.Lock,
+                            title = "100% Offline & Private",
+                            description = "Zero internet permission, zero accounts, zero ads. Everything stays on your phone."
+                        )
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+                        AboutPrincipleRow(
+                            icon = Icons.Default.AutoAwesome,
+                            title = "Atomic Habits First",
+                            description = "Identity votes, Never Miss Twice comebacks, and compounding EMA strength instead of streak guilt."
+                        )
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+                        AboutPrincipleRow(
+                            icon = Icons.Default.Code,
+                            title = "Free & Open Source (GPLv3)",
+                            description = "Inspect the code, report issues, or contribute improvements directly on GitHub."
+                        )
+                    }
+                }
+
+                // Action buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = onOpenGitHub,
+                        shape = RoundedCornerShape(50),
+                        color = palette.pureWhite,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenInNew,
+                                contentDescription = null,
+                                tint = palette.obsidian,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "GitHub",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.obsidian
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onShare,
+                        shape = RoundedCornerShape(50),
+                        color = palette.obsidian,
+                        border = BorderStroke(1.dp, palette.accentRimBorder),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                tint = palette.accentAmber,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Share app",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.pureWhite
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "$versionText · GNU GPLv3\nFont: Plus Jakarta Sans (SIL OFL) · Independent project inspired by Atomic Habits",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutPrincipleRow(
+    icon: ImageVector,
+    title: String,
+    description: String
+) {
+    val palette = PebbleTheme.palette
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = palette.accentAmber,
+            modifier = Modifier.padding(top = 2.dp).size(18.dp)
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                lineHeight = 18.sp,
+                color = palette.textSecondary
+            )
+        }
     }
 }
 
