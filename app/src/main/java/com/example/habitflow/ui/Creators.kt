@@ -89,7 +89,14 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.habitflow.data.Habit
+import com.example.habitflow.data.MAX_TASK_DAILY_TARGET
 import com.example.habitflow.data.Task
+import com.example.habitflow.data.defaultTimesForDailyTarget
+import com.example.habitflow.data.encodeDailyTimesMinutes
+import com.example.habitflow.data.formatRecurringSummary
+import com.example.habitflow.data.formatScheduleMinutes
+import com.example.habitflow.data.isRecurring
+import com.example.habitflow.data.slotTimesMinutes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.*
@@ -1640,10 +1647,45 @@ fun TaskCreatorScreen(
         )
     }
     var reminder by remember { mutableStateOf(existing?.reminderAt) }
+    var repeatEnabled by remember { mutableStateOf(existing?.isRecurring == true) }
+    var repeatStart by remember {
+        mutableStateOf(
+            existing?.repeatStartEpochDay?.let(LocalDate::ofEpochDay)
+                ?: initialDate
+                ?: LocalDate.now()
+        )
+    }
+    var repeatEnd by remember {
+        mutableStateOf(
+            existing?.repeatEndEpochDay?.let(LocalDate::ofEpochDay)
+                ?: (existing?.repeatStartEpochDay?.let(LocalDate::ofEpochDay) ?: initialDate ?: LocalDate.now()).plusDays(6)
+        )
+    }
+    var repeatDaysMask by remember { mutableIntStateOf(existing?.repeatDaysMask?.takeIf { it in 1..127 } ?: 127) }
+    var dailyTarget by remember { mutableIntStateOf(existing?.dailyTarget?.coerceIn(1, MAX_TASK_DAILY_TARGET) ?: 1) }
+    var useSpecificTimes by remember {
+        mutableStateOf(
+            if (existing?.isRecurring == true) existing.slotTimesMinutes().isNotEmpty() else true
+        )
+    }
+    var dailyTimes by remember {
+        mutableStateOf(
+            existing?.takeIf { it.isRecurring }?.slotTimesMinutes()?.takeIf { it.isNotEmpty() }
+                ?: defaultTimesForDailyTarget(existing?.dailyTarget ?: 1)
+        )
+    }
+    var repeatRemindOffset by remember {
+        mutableStateOf<Int?>(
+            if (existing?.isRecurring == true) existing.repeatRemindOffsetMinutes else 0
+        )
+    }
     var pickDueDate by remember { mutableStateOf(false) }
     var pickDueTime by remember { mutableStateOf(false) }
     var pickRemDate by remember { mutableStateOf(false) }
     var pickRemTime by remember { mutableStateOf(false) }
+    var pickRepeatStart by remember { mutableStateOf(false) }
+    var pickRepeatEnd by remember { mutableStateOf(false) }
+    var editingSlotIndex by remember { mutableStateOf<Int?>(null) }
     var showHelp by remember { mutableStateOf(false) }
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -1697,8 +1739,8 @@ fun TaskCreatorScreen(
     fun tomorrowAt(hour: Int, minute: Int = 0): Long =
         LocalDate.now().plusDays(1).atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-    val isUnchangedPastReminder = existing != null && reminder != null && reminder == existing.reminderAt && reminder!! <= now
-    val hasInvalidPastReminder = reminder != null && reminder!! <= now && !isUnchangedPastReminder
+    val isUnchangedPastReminder = !repeatEnabled && existing != null && reminder != null && reminder == existing.reminderAt && reminder!! <= now
+    val hasInvalidPastReminder = !repeatEnabled && reminder != null && reminder!! <= now && !isUnchangedPastReminder
 
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -1707,9 +1749,43 @@ fun TaskCreatorScreen(
 
     fun submitTask() {
         val current = System.currentTimeMillis()
+        if (title.isBlank()) return
+        if (repeatEnabled) {
+            if (!submitted) {
+                submitted = true
+                focusManager.clearFocus()
+                keyboard?.hide()
+                val safeEnd = if (repeatEnd.isBefore(repeatStart)) repeatStart else repeatEnd
+                val safeMask = repeatDaysMask.takeIf { it in 1..127 } ?: 127
+                val safeTarget = dailyTarget.coerceIn(1, MAX_TASK_DAILY_TARGET)
+                val normalizedTimes = if (useSpecificTimes) {
+                    val base = if (dailyTimes.size == safeTarget) dailyTimes else defaultTimesForDailyTarget(safeTarget)
+                    encodeDailyTimesMinutes(base)
+                } else {
+                    ""
+                }
+                val effectiveRepeatReminder = if (useSpecificTimes) repeatRemindOffset else null
+                val baseTask = existing ?: Task(title = "", createdEpochDay = repeatStart.toEpochDay())
+                onSave(
+                    baseTask.copy(
+                        title = title.capitalizeFirst(),
+                        completed = false,
+                        dueAt = null,
+                        reminderAt = null,
+                        createdEpochDay = repeatStart.toEpochDay(),
+                        repeatStartEpochDay = repeatStart.toEpochDay(),
+                        repeatEndEpochDay = safeEnd.toEpochDay(),
+                        repeatDaysMask = safeMask,
+                        dailyTarget = safeTarget,
+                        dailyTimesMinutes = normalizedTimes,
+                        repeatRemindOffsetMinutes = effectiveRepeatReminder
+                    )
+                )
+            }
+            return
+        }
         val unchangedPast = existing != null && reminder != null && reminder == existing.reminderAt && reminder!! <= current
         val effectiveReminder = if (unchangedPast) null else reminder
-        if (title.isBlank()) return
         if (effectiveReminder != null && effectiveReminder <= current) {
             now = current
             step = 1
@@ -1731,7 +1807,13 @@ fun TaskCreatorScreen(
                     title = title.capitalizeFirst(),
                     dueAt = due,
                     reminderAt = effectiveReminder,
-                    createdEpochDay = safeCreatedDay
+                    createdEpochDay = safeCreatedDay,
+                    repeatStartEpochDay = null,
+                    repeatEndEpochDay = null,
+                    repeatDaysMask = 127,
+                    dailyTarget = 1,
+                    dailyTimesMinutes = "",
+                    repeatRemindOffsetMinutes = null
                 )
             )
         }
@@ -1905,20 +1987,41 @@ fun TaskCreatorScreen(
                             singleLine = true
                         )
 
-                        // Simplified Due Date & Time card — all quick options visible at once, zero horizontal scrolling
+                        // Due Date (or Start Date when repeating) — zero clutter for one-off tasks
                         CreatorGlassCard {
                             val dueDate = due?.let { zoned(it).toLocalDate() }
                             val dueTime = due?.let { zoned(it).toLocalTime() }
+                            val activeDate = if (repeatEnabled) repeatStart else dueDate
                             val todayDate = LocalDate.now()
                             val tomorrowDate = todayDate.plusDays(1)
                             val nextWeekDate = todayDate.plusDays(7)
-                            val isCustomDueDate = dueDate != null &&
-                                dueDate != todayDate &&
-                                dueDate != tomorrowDate &&
-                                dueDate != nextWeekDate
+                            val isCustomDueDate = activeDate != null &&
+                                activeDate != todayDate &&
+                                activeDate != tomorrowDate &&
+                                activeDate != nextWeekDate
                             val presetHours = listOf(9 to "9 AM", 13 to "1 PM", 18 to "6 PM")
                             val isPresetDueTime = dueTime != null && dueTime.minute == 0 && presetHours.any { it.first == dueTime.hour }
                             val isCustomDueTime = dueTime != null && !isPresetDueTime
+
+                            fun selectStartOrDueDate(target: LocalDate, defaultHour: Int, ensureFuture: Boolean = false) {
+                                if (repeatEnabled) {
+                                    val currentSpan = (repeatEnd.toEpochDay() - repeatStart.toEpochDay()).coerceAtLeast(0L)
+                                    repeatStart = target
+                                    repeatEnd = target.plusDays(currentSpan)
+                                } else {
+                                    due = withDate(due, target, defaultHour, ensureFutureIfToday = ensureFuture)
+                                }
+                            }
+
+                            val headerSubtitle = if (repeatEnabled) {
+                                when (repeatStart) {
+                                    todayDate -> "Starts today"
+                                    tomorrowDate -> "Starts tomorrow"
+                                    else -> "Starts ${repeatStart.format(creatorDateShortFormatter)}"
+                                }
+                            } else {
+                                formatFriendly(due) ?: "No due date"
+                            }
 
                             Column(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
@@ -1926,11 +2029,11 @@ fun TaskCreatorScreen(
                             ) {
                                 ScheduleCardHeader(
                                     icon = Icons.Default.Event,
-                                    title = "Due date",
-                                    subtitle = formatFriendly(due) ?: "No due date",
-                                    subtitleHighlighted = due != null
+                                    title = if (repeatEnabled) "Start date" else "Due date",
+                                    subtitle = headerSubtitle,
+                                    subtitleHighlighted = repeatEnabled || due != null
                                 ) {
-                                    if (due != null) CompactGlassActionPill("Clear") { due = null }
+                                    if (!repeatEnabled && due != null) CompactGlassActionPill("Clear") { due = null }
                                 }
 
                                 Row(
@@ -1938,55 +2041,55 @@ fun TaskCreatorScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     CreatorGlassPill(
-                                        selected = dueDate == todayDate,
-                                        onClick = { due = withDate(due, todayDate, 18, ensureFutureIfToday = true) },
+                                        selected = activeDate == todayDate,
+                                        onClick = { selectStartOrDueDate(todayDate, 18, ensureFuture = true) },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                         modifier = Modifier.weight(0.95f).height(38.dp)
                                     ) {
                                         Text(
                                             text = "Today",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (dueDate == todayDate) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (dueDate == todayDate) palette.pureWhite else palette.textSecondary,
+                                            fontWeight = if (activeDate == todayDate) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (activeDate == todayDate) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1
                                         )
                                     }
                                     CreatorGlassPill(
-                                        selected = dueDate == tomorrowDate,
-                                        onClick = { due = withDate(due, tomorrowDate, 9) },
+                                        selected = activeDate == tomorrowDate,
+                                        onClick = { selectStartOrDueDate(tomorrowDate, 9) },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                         modifier = Modifier.weight(1.22f).height(38.dp)
                                     ) {
                                         Text(
                                             text = "Tomorrow",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (dueDate == tomorrowDate) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (dueDate == tomorrowDate) palette.pureWhite else palette.textSecondary,
+                                            fontWeight = if (activeDate == tomorrowDate) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (activeDate == tomorrowDate) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1
                                         )
                                     }
                                     CreatorGlassPill(
-                                        selected = dueDate == nextWeekDate,
-                                        onClick = { due = withDate(due, nextWeekDate, 9) },
+                                        selected = activeDate == nextWeekDate,
+                                        onClick = { selectStartOrDueDate(nextWeekDate, 9) },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                         modifier = Modifier.weight(1.03f).height(38.dp)
                                     ) {
                                         Text(
                                             text = "+1 week",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (dueDate == nextWeekDate) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (dueDate == nextWeekDate) palette.pureWhite else palette.textSecondary,
+                                            fontWeight = if (activeDate == nextWeekDate) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (activeDate == nextWeekDate) palette.pureWhite else palette.textSecondary,
                                             maxLines = 1
                                         )
                                     }
                                     CreatorGlassPill(
                                         selected = isCustomDueDate,
-                                        onClick = { pickDueDate = true },
+                                        onClick = { if (repeatEnabled) pickRepeatStart = true else pickDueDate = true },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                         modifier = Modifier.weight(0.85f).height(38.dp)
                                     ) {
                                         Text(
-                                            text = if (isCustomDueDate) dueDate.format(creatorDateShortFormatter) else "Pick",
+                                            text = if (isCustomDueDate && activeDate != null) activeDate.format(creatorDateShortFormatter) else "Pick",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (isCustomDueDate) FontWeight.Bold else FontWeight.Medium,
                                             color = if (isCustomDueDate) palette.pureWhite else palette.textSecondary,
@@ -1997,7 +2100,7 @@ fun TaskCreatorScreen(
                                 }
 
                                 AnimatedVisibility(
-                                    visible = due != null,
+                                    visible = !repeatEnabled && due != null,
                                     enter = expandVertically() + fadeIn(),
                                     exit = shrinkVertically() + fadeOut()
                                 ) {
@@ -2053,8 +2156,332 @@ fun TaskCreatorScreen(
                             }
                         }
 
-                        // Simplified Reminder card — clean toggle that expands only when enabled
+                        // Progressive-disclosure Multi-day & Multi-times-per-day card (e.g. meds 3x/day for 7 days)
+                        CreatorGlassCard(highlighted = repeatEnabled) {
+                            val spanDays = (repeatEnd.toEpochDay() - repeatStart.toEpochDay() + 1L).coerceAtLeast(1L).toInt()
+                            val durationPresets = listOf(3 to "3d", 5 to "5d", 7 to "7d", 14 to "2w", 21 to "3w", 30 to "30d")
+                            val isCustomSpan = durationPresets.none { it.first == spanDays }
+                            val activeTimes = if (useSpecificTimes) dailyTimes else emptyList()
+                            val summaryText = remember(repeatStart, repeatEnd, repeatDaysMask, dailyTarget, activeTimes) {
+                                formatRecurringSummary(repeatStart, repeatEnd, repeatDaysMask, dailyTarget, activeTimes)
+                            }
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ScheduleCardHeader(
+                                    icon = Icons.Default.Repeat,
+                                    title = "Multi-day & daily times",
+                                    subtitle = if (repeatEnabled) "${dailyTarget}×/day · $spanDays ${if (spanDays == 1) "day" else "days"}" else "One-time task",
+                                    subtitleHighlighted = repeatEnabled
+                                ) {
+                                    Switch(
+                                        checked = repeatEnabled,
+                                        onCheckedChange = { enabled ->
+                                            repeatEnabled = enabled
+                                            if (enabled) {
+                                                val baseStart = due?.let { zoned(it).toLocalDate() } ?: initialDate ?: LocalDate.now()
+                                                repeatStart = baseStart
+                                                if (repeatEnd.isBefore(baseStart)) {
+                                                    repeatEnd = baseStart.plusDays(6)
+                                                }
+                                                if (dailyTimes.size != dailyTarget) {
+                                                    dailyTimes = defaultTimesForDailyTarget(dailyTarget)
+                                                }
+                                            }
+                                        },
+                                        colors = pebbleSwitchColors()
+                                    )
+                                }
+
+                                AnimatedVisibility(
+                                    visible = repeatEnabled,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut()
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                                        // 1. Course duration presets + custom end date picker
+                                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Duration",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = palette.textPrimary
+                                                )
+                                                Text(
+                                                    text = "Ends ${repeatEnd.format(creatorDateShortFormatter)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.accentAmber
+                                                )
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                durationPresets.forEach { (daysCount, label) ->
+                                                    val selected = spanDays == daysCount
+                                                    CreatorGlassPill(
+                                                        selected = selected,
+                                                        onClick = { repeatEnd = repeatStart.plusDays((daysCount - 1).toLong()) },
+                                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                                                        modifier = Modifier.weight(1f).height(34.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = label,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                            color = if (selected) palette.pureWhite else palette.textSecondary,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                                CreatorGlassPill(
+                                                    selected = isCustomSpan,
+                                                    onClick = { pickRepeatEnd = true },
+                                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                                    modifier = Modifier.weight(1.25f).height(34.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (isCustomSpan) "${spanDays}d" else "End",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = if (isCustomSpan) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (isCustomSpan) palette.pureWhite else palette.textSecondary,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        // 2. Times per day selector + smart auto-spaced time pills
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Times per day",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = palette.textPrimary
+                                                )
+                                                CompactGlassActionPill(
+                                                    label = if (useSpecificTimes) "Specific times" else "Anytime",
+                                                    selected = useSpecificTimes
+                                                ) {
+                                                    useSpecificTimes = !useSpecificTimes
+                                                    if (useSpecificTimes && dailyTimes.size != dailyTarget) {
+                                                        dailyTimes = defaultTimesForDailyTarget(dailyTarget)
+                                                    }
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                (1..MAX_TASK_DAILY_TARGET).forEach { count ->
+                                                    val selected = dailyTarget == count
+                                                    CreatorGlassPill(
+                                                        selected = selected,
+                                                        onClick = {
+                                                            dailyTarget = count
+                                                            dailyTimes = defaultTimesForDailyTarget(count)
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                                                        modifier = Modifier.weight(1f).height(36.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "${count}×",
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                            color = if (selected) palette.pureWhite else palette.textSecondary,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (useSpecificTimes) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    dailyTimes.chunked(3).forEachIndexed { rowIdx, rowTimes ->
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                        ) {
+                                                            rowTimes.forEachIndexed { colIdx, mins ->
+                                                                val slotIdx = rowIdx * 3 + colIdx
+                                                                CreatorGlassPill(
+                                                                    selected = true,
+                                                                    onClick = { editingSlotIndex = slotIdx },
+                                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                                    modifier = Modifier.weight(1f).height(34.dp)
+                                                                ) {
+                                                                    Icon(
+                                                                        Icons.Default.Schedule,
+                                                                        contentDescription = null,
+                                                                        tint = palette.accentAmber,
+                                                                        modifier = Modifier.size(13.dp)
+                                                                    )
+                                                                    Spacer(Modifier.width(4.dp))
+                                                                    Text(
+                                                                        text = formatScheduleMinutes(mins),
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = palette.pureWhite,
+                                                                        maxLines = 1
+                                                                    )
+                                                                }
+                                                            }
+                                                            repeat(3 - rowTimes.size) {
+                                                                Spacer(Modifier.weight(1f))
+                                                            }
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "Tap any time to adjust",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = palette.textMuted
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        // 3. Days of week filter (defaults to Every day)
+                                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Days",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = palette.textPrimary
+                                                )
+                                                Text(
+                                                    text = formatRepeatSummary(repeatDaysMask),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.textMuted
+                                                )
+                                            }
+                                            val dayLetters = listOf("M", "T", "W", "T", "F", "S", "S")
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                dayLetters.forEachIndexed { idx, letter ->
+                                                    val bit = 1 shl idx
+                                                    val on = (repeatDaysMask and bit) != 0
+                                                    CreatorGlassPill(
+                                                        selected = on,
+                                                        onClick = {
+                                                            val next = repeatDaysMask xor bit
+                                                            if (next != 0) repeatDaysMask = next
+                                                        },
+                                                        contentPadding = PaddingValues(0.dp),
+                                                        modifier = Modifier.weight(1f).height(34.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = letter,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                                            color = if (on) palette.pureWhite else palette.textMuted,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // 4. Live human-readable summary safety net
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = Color.White.copy(alpha = 0.06f),
+                                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = summaryText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.accentAmber,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Reminder card — adapts cleanly for one-off vs multi-dose recurring tasks
                         CreatorGlassCard {
+                            if (repeatEnabled) {
+                                val repeatRemOn = useSpecificTimes && repeatRemindOffset != null
+                                val offsetLabel = when (repeatRemindOffset) {
+                                    null -> "Off"
+                                    0 -> "At each scheduled time"
+                                    else -> "${repeatRemindOffset}m before each time"
+                                }
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    ScheduleCardHeader(
+                                        icon = Icons.Default.Notifications,
+                                        title = "Reminders",
+                                        subtitle = if (useSpecificTimes) offsetLabel else "Needs specific times",
+                                        subtitleHighlighted = repeatRemOn
+                                    ) {
+                                        Switch(
+                                            checked = repeatRemOn,
+                                            enabled = useSpecificTimes,
+                                            onCheckedChange = { enabled ->
+                                                repeatRemindOffset = if (enabled) 0 else null
+                                            },
+                                            colors = pebbleSwitchColors()
+                                        )
+                                    }
+                                    AnimatedVisibility(
+                                        visible = repeatRemOn,
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut()
+                                    ) {
+                                        val offsets = listOf(0 to "At time", 5 to "5m early", 15 to "15m early", 30 to "30m early")
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                offsets.forEach { (mins, label) ->
+                                                    val selected = repeatRemindOffset == mins
+                                                    CreatorGlassPill(
+                                                        selected = selected,
+                                                        onClick = { repeatRemindOffset = mins },
+                                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                                        modifier = Modifier.weight(1f).height(36.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = label,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                            color = if (selected) palette.pureWhite else palette.textSecondary,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            ReminderReliabilityHint(visible = true)
+                                        }
+                                    }
+                                }
+                            } else {
                             val reminderEnabled = reminder != null
                             Column(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
@@ -2187,6 +2614,7 @@ fun TaskCreatorScreen(
                                     }
                                 }
                             }
+                            }
                         }
 
                         Spacer(Modifier.height(2.dp))
@@ -2243,11 +2671,58 @@ fun TaskCreatorScreen(
             onConfirm = { hour, min -> reminder = withTime(reminder ?: due, hour, min); now = System.currentTimeMillis(); pickRemTime = false }
         )
     }
+    if (pickRepeatStart) {
+        PebbleDatePickerDialog(
+            initialDate = repeatStart,
+            onDismiss = { pickRepeatStart = false },
+            onConfirm = { date ->
+                val span = (repeatEnd.toEpochDay() - repeatStart.toEpochDay()).coerceAtLeast(0L)
+                repeatStart = date
+                repeatEnd = date.plusDays(span)
+                pickRepeatStart = false
+            }
+        )
+    }
+    if (pickRepeatEnd) {
+        PebbleDatePickerDialog(
+            initialDate = repeatEnd,
+            onDismiss = { pickRepeatEnd = false },
+            onConfirm = { date ->
+                repeatEnd = if (date.isBefore(repeatStart)) repeatStart else date
+                pickRepeatEnd = false
+            }
+        )
+    }
+    editingSlotIndex?.let { slotIdx ->
+        val currentMins = dailyTimes.getOrElse(slotIdx) { 9 * 60 }
+        PebbleTimePickerDialog(
+            initialHour = currentMins / 60,
+            initialMinute = currentMins % 60,
+            onDismiss = { editingSlotIndex = null },
+            onConfirm = { hour, min ->
+                val picked = (hour * 60 + min).coerceIn(0, 1439)
+                val updated = dailyTimes.toMutableList()
+                if (slotIdx in updated.indices) {
+                    updated[slotIdx] = picked
+                }
+                // Keep unique sorted slots; nudge by 1 minute if user picked an exact duplicate.
+                val deduped = mutableListOf<Int>()
+                updated.sorted().forEach { m ->
+                    var candidate = m
+                    while (candidate in deduped && candidate < 1439) candidate++
+                    while (candidate in deduped && candidate > 0) candidate--
+                    deduped.add(candidate)
+                }
+                dailyTimes = deduped.sorted()
+                editingSlotIndex = null
+            }
+        )
+    }
     if (showHelp) {
         AlertDialog(
             onDismissRequest = { showHelp = false },
             title = { Text("Clear next action") },
-            text = { Text("Write a specific, concrete action you can start right away. On the next screen you can set its due date, time, and reminder.") },
+            text = { Text("Write a specific, concrete action. On the next screen you can set a due date, or turn on Multi-day & daily times for courses like taking meds multiple times a day.") },
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Got it") } }
         )
     }

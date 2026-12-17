@@ -106,6 +106,35 @@ class HabitApp : Application() {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE Task ADD COLUMN completedAt INTEGER")
                     }
+                },
+                object : Migration(7, 8) {
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE Task ADD COLUMN repeatStartEpochDay INTEGER")
+                        db.execSQL("ALTER TABLE Task ADD COLUMN repeatEndEpochDay INTEGER")
+                        db.execSQL("ALTER TABLE Task ADD COLUMN repeatDaysMask INTEGER NOT NULL DEFAULT 127")
+                        db.execSQL("ALTER TABLE Task ADD COLUMN dailyTarget INTEGER NOT NULL DEFAULT 1")
+                        db.execSQL("ALTER TABLE Task ADD COLUMN dailyTimesMinutes TEXT NOT NULL DEFAULT ''")
+                        db.execSQL("ALTER TABLE Task ADD COLUMN repeatRemindOffsetMinutes INTEGER")
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `TaskOccurrenceLog` (
+                                `taskId` INTEGER NOT NULL,
+                                `epochDay` INTEGER NOT NULL,
+                                `slotIndex` INTEGER NOT NULL,
+                                `status` INTEGER NOT NULL,
+                                `completedAt` INTEGER,
+                                PRIMARY KEY(`taskId`, `epochDay`, `slotIndex`),
+                                FOREIGN KEY(`taskId`) REFERENCES `Task`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS `index_TaskOccurrenceLog_taskId` ON `TaskOccurrenceLog` (`taskId`)"
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS `index_TaskOccurrenceLog_epochDay` ON `TaskOccurrenceLog` (`epochDay`)"
+                        )
+                    }
                 }
             )
             .build()

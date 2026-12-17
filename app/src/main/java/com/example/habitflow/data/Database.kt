@@ -30,6 +30,35 @@ data class HabitEntry(
     val dueAt: Long? = null,
     val reminderAt: Long? = null,
     @ColumnInfo(defaultValue = "0") val createdEpochDay: Long = java.time.LocalDate.now().toEpochDay(),
+    val completedAt: Long? = null,
+    val repeatStartEpochDay: Long? = null,
+    val repeatEndEpochDay: Long? = null,
+    @ColumnInfo(defaultValue = "127") val repeatDaysMask: Int = 127,
+    @ColumnInfo(defaultValue = "1") val dailyTarget: Int = 1,
+    @ColumnInfo(defaultValue = "") val dailyTimesMinutes: String = "",
+    val repeatRemindOffsetMinutes: Int? = null
+)
+
+@Entity(
+    primaryKeys = ["taskId", "epochDay", "slotIndex"],
+    foreignKeys = [
+        ForeignKey(
+            entity = Task::class,
+            parentColumns = ["id"],
+            childColumns = ["taskId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["taskId"], name = "index_TaskOccurrenceLog_taskId"),
+        Index(value = ["epochDay"], name = "index_TaskOccurrenceLog_epochDay")
+    ]
+)
+data class TaskOccurrenceLog(
+    val taskId: Long,
+    val epochDay: Long,
+    val slotIndex: Int,
+    val status: Int, // 0 NONE (unchecked, preserving first completedAt), 1 DONE
     val completedAt: Long? = null
 )
 
@@ -133,12 +162,25 @@ data class BookAnnotationCount(
 }
 @Dao interface TaskDao {
     @Query("DELETE FROM Task") suspend fun clearAll()
+    @Query("DELETE FROM TaskOccurrenceLog") suspend fun clearAllLogs()
     @Query("SELECT * FROM Task ORDER BY COALESCE(dueAt, 9223372036854775807), id DESC") fun observe(): Flow<List<Task>>
     @Query("SELECT * FROM Task") suspend fun all(): List<Task>
     @Query("SELECT * FROM Task WHERE completed = 0") suspend fun active(): List<Task>
     @Query("SELECT * FROM Task WHERE id = :id") suspend fun get(id: Long): Task?
     @Upsert suspend fun save(task: Task): Long
     @Delete suspend fun delete(task: Task)
+
+    @Query("SELECT * FROM TaskOccurrenceLog") fun observeLogs(): Flow<List<TaskOccurrenceLog>>
+    @Query("SELECT * FROM TaskOccurrenceLog") suspend fun allLogs(): List<TaskOccurrenceLog>
+    @Query("SELECT * FROM TaskOccurrenceLog WHERE taskId = :taskId AND epochDay = :epochDay")
+    suspend fun logsForDay(taskId: Long, epochDay: Long): List<TaskOccurrenceLog>
+    @Query("SELECT * FROM TaskOccurrenceLog WHERE taskId = :taskId AND epochDay = :epochDay AND slotIndex = :slotIndex")
+    suspend fun log(taskId: Long, epochDay: Long, slotIndex: Int): TaskOccurrenceLog?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun setLog(log: TaskOccurrenceLog)
+    @Query("DELETE FROM TaskOccurrenceLog WHERE taskId = :taskId AND epochDay = :epochDay AND slotIndex = :slotIndex")
+    suspend fun clearLog(taskId: Long, epochDay: Long, slotIndex: Int)
+    @Query("DELETE FROM TaskOccurrenceLog WHERE taskId = :taskId AND slotIndex >= :dailyTarget")
+    suspend fun pruneExcessSlotLogs(taskId: Long, dailyTarget: Int)
 }
 @Dao interface ReaderDao {
     @Query("SELECT * FROM PdfBook ORDER BY lastReadAt DESC, id DESC") fun observeBooks(): Flow<List<PdfBook>>
@@ -168,8 +210,8 @@ data class BookAnnotationCount(
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertSession(session: ReadingSession): Long
 }
 @Database(
-    entities = [Habit::class, HabitEntry::class, Task::class, PdfBook::class, BookAnnotation::class, ReadingSession::class],
-    version = 7,
+    entities = [Habit::class, HabitEntry::class, Task::class, TaskOccurrenceLog::class, PdfBook::class, BookAnnotation::class, ReadingSession::class],
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

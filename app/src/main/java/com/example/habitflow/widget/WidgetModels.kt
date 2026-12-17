@@ -3,6 +3,13 @@ package com.example.habitflow.widget
 import com.example.habitflow.data.Habit
 import com.example.habitflow.data.HabitEntry
 import com.example.habitflow.data.Task
+import com.example.habitflow.data.TaskOccurrenceLog
+import com.example.habitflow.data.effectiveDailyTarget
+import com.example.habitflow.data.formatScheduleMinutes
+import com.example.habitflow.data.isRecurring
+import com.example.habitflow.data.isScheduledOn
+import com.example.habitflow.data.slotTimeMillis
+import com.example.habitflow.data.slotTimesMinutes
 import com.example.habitflow.mindset.MindsetDailyEngine
 import com.example.habitflow.mindset.MindsetQuote
 import com.example.habitflow.ui.GlassColorTheme
@@ -161,8 +168,16 @@ fun buildTasksWidgetSnapshot(
     tasks: List<Task>,
     today: LocalDate = LocalDate.now(),
     nowMillis: Long = System.currentTimeMillis(),
-    zone: ZoneId = ZoneId.systemDefault()
+    zone: ZoneId = ZoneId.systemDefault(),
+    taskLogs: List<TaskOccurrenceLog> = emptyList()
 ): WidgetTasksSnapshot {
+    val todayEpoch = today.toEpochDay()
+    val doneSlotsByTask = HashMap<Long, HashSet<Int>>()
+    for (log in taskLogs) {
+        if (log.epochDay == todayEpoch && log.status == 1) {
+            doneSlotsByTask.getOrPut(log.taskId) { HashSet() }.add(log.slotIndex)
+        }
+    }
     val visible = filterVisibleTasks(
         tasks = tasks,
         selected = today,
@@ -174,26 +189,59 @@ fun buildTasksWidgetSnapshot(
     var doneCount = 0
     val rows = ArrayList<WidgetTaskRow>(visible.size)
     for (task in visible) {
-        if (task.completed) doneCount++ else openCount++
-        val dueAt = task.dueAt
-        val isOverdue = !task.completed && dueAt != null && dueAt < nowMillis
-        val meta = when {
-            dueAt != null -> {
-                val timeStr = Instant.ofEpochMilli(dueAt).atZone(zone).format(widgetTimeFmt)
-                if (isOverdue) "Overdue · $timeStr" else "Due $timeStr"
+        if (task.isRecurring) {
+            val target = task.effectiveDailyTarget
+            val doneSet = doneSlotsByTask[task.id].orEmpty()
+            val doneSlots = (0 until target).count { it in doneSet }
+            val allDone = doneSlots >= target
+            if (allDone) doneCount++ else openCount++
+            val times = task.slotTimesMinutes()
+            val nextPendingIdx = (0 until target).firstOrNull { it !in doneSet }
+            val nextSlotMs = nextPendingIdx?.let { task.slotTimeMillis(todayEpoch, it, zone) }
+            val isOverdue = !allDone && nextSlotMs != null && nextSlotMs < nowMillis
+            val meta = when {
+                allDone && target > 1 -> "All $target done"
+                allDone -> "Done today"
+                nextPendingIdx != null && times.size == target -> {
+                    val timeStr = formatScheduleMinutes(times[nextPendingIdx])
+                    val prefix = if (target > 1) "$doneSlots/$target · " else ""
+                    if (isOverdue) "${prefix}Overdue $timeStr" else "${prefix}Next $timeStr"
+                }
+                target > 1 -> "$doneSlots/$target today"
+                else -> "Scheduled today"
             }
-            else -> ""
-        }
-        rows.add(
-            WidgetTaskRow(
-                id = task.id,
-                title = task.title.capitalizeFirst().ifEmpty { "Task" },
-                meta = meta,
-                isOverdue = isOverdue,
-                completed = task.completed
+            rows.add(
+                WidgetTaskRow(
+                    id = task.id,
+                    title = task.title.capitalizeFirst().ifEmpty { "Task" },
+                    meta = meta,
+                    isOverdue = isOverdue,
+                    completed = allDone
+                )
             )
-        )
+        } else {
+            if (task.completed) doneCount++ else openCount++
+            val dueAt = task.dueAt
+            val isOverdue = !task.completed && dueAt != null && dueAt < nowMillis
+            val meta = when {
+                dueAt != null -> {
+                    val timeStr = Instant.ofEpochMilli(dueAt).atZone(zone).format(widgetTimeFmt)
+                    if (isOverdue) "Overdue · $timeStr" else "Due $timeStr"
+                }
+                else -> ""
+            }
+            rows.add(
+                WidgetTaskRow(
+                    id = task.id,
+                    title = task.title.capitalizeFirst().ifEmpty { "Task" },
+                    meta = meta,
+                    isOverdue = isOverdue,
+                    completed = task.completed
+                )
+            )
+        }
     }
+    rows.sortBy { it.completed }
 
     return WidgetTasksSnapshot(
         dateLabel = today.format(widgetDateFmt),

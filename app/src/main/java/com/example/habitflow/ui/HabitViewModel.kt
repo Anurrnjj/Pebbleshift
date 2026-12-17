@@ -95,7 +95,28 @@ data class Stats(
     val resolvedMisses: Int = 0,
     val comebackHabitIds: Set<Long> = emptySet(),
     val identityVotes: List<IdentityVoteSummary> = emptyList(),
-    val unlinkedIdentityHabitCount: Int = 0
+    val unlinkedIdentityHabitCount: Int = 0,
+    val systemStrength: Int = 0,
+    val systemStrengthDelta: Int = 0,
+    val perHabitStrength: Map<Long, Int> = emptyMap(),
+    val perHabitStrengthDelta: Map<Long, Int> = emptyMap(),
+    val perHabitRecent14: Map<Long, Int> = emptyMap(),
+    val heatmap84: List<Float> = List(84) { -1f }
+)
+
+data class CourseProgressSummary(
+    val taskId: Long,
+    val title: String,
+    val dailyTarget: Int,
+    val currentDay: Int,
+    val totalDays: Int,
+    val todayDone: Int,
+    val dueSoFarSlots: Int,
+    val completedSoFarSlots: Int,
+    val totalCourseSlots: Int,
+    val adherencePercent: Int,
+    val isActiveToday: Boolean,
+    val isFinished: Boolean
 )
 
 data class TaskStats(
@@ -106,7 +127,19 @@ data class TaskStats(
     val totalCompleted: Int = 0,
     val totalTasks: Int = 0,
     val overallPercent: Int = 0,
-    val weeklyCompleted: List<Int> = emptyList()
+    val weeklyCompleted: List<Int> = emptyList(),
+    val prevWeekCompleted: Int = 0,
+    val rolling30Done: Int = 0,
+    val rolling30Total: Int = 0,
+    val rolling30Percent: Int = 0,
+    val onTimeCompleted: Int = 0,
+    val dueTrackedCompleted: Int = 0,
+    val onTimePercent: Int? = null,
+    val carryOverOpen: Int = 0,
+    val next7DaysLoad: List<Int> = List(7) { 0 },
+    val taskTimeOfDayCounts: List<Int> = List(4) { 0 },
+    val peakTaskHour: Int? = null,
+    val activeCourses: List<CourseProgressSummary> = emptyList()
 )
 class HabitViewModel(app: Application) : AndroidViewModel(app) {
     private val application = app as HabitApp
@@ -117,10 +150,12 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     private val habitsSource = repo.habits.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
     private val entriesSource = repo.entries.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
     private val tasksSource = repo.tasks.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+    private val taskLogsSource = repo.taskLogs.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
     val today: StateFlow<LocalDate> = todayFlow.asStateFlow()
     val habits = habitsSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val entries = entriesSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val tasks = tasksSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val taskLogs = taskLogsSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val streaks = combine(habitsSource, entriesSource, todayFlow) { habits, entries, currentDay ->
         val doneByHabit = buildDoneDaysByHabit(entries)
         val todayEpoch = currentDay.toEpochDay()
@@ -134,8 +169,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val stats = combine(habitsSource, entriesSource, todayFlow) { h, e, currentDay -> calculateStats(h, e, currentDay) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Stats())
-    val taskStats = combine(tasksSource, todayFlow) { t, currentDay -> calculateTaskStats(t, currentDay) }
-        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TaskStats())
+    val taskStats = combine(tasksSource, taskLogsSource, todayFlow) { t, logs, currentDay ->
+        calculateTaskStats(t, currentDay, taskLogs = logs)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TaskStats())
     fun refreshDate() { val now = LocalDate.now(); if (todayFlow.value != now) todayFlow.value = now }
     fun setDone(id: Long, day: Long, done: Boolean) {
         refreshDate()
@@ -172,7 +208,16 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             taskMutex.withLock {
                 val id = repo.saveTask(t)
                 val target = if (t.id == 0L) t.copy(id = id) else t
-                withContext(Dispatchers.IO) { application.reminders.task(target) }
+                withContext(Dispatchers.IO) {
+                    if (target.isRecurring) {
+                        val completed = application.db.tasks().allLogs()
+                            .filter { it.taskId == target.id && it.status == 1 }
+                            .mapTo(HashSet()) { it.epochDay to it.slotIndex }
+                        application.reminders.task(target, completedSlots = completed)
+                    } else {
+                        application.reminders.task(target)
+                    }
+                }
             }
         }
     }
@@ -181,6 +226,40 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             taskMutex.withLock {
                 repo.deleteTask(t)
                 withContext(Dispatchers.IO) { application.reminders.cancel("task", t.id) }
+            }
+        }
+    }
+    fun setTaskSlotDone(task: Task, epochDay: Long, slotIndex: Int, done: Boolean) {
+        refreshDate()
+        viewModelScope.launch {
+            taskMutex.withLock {
+                repo.setTaskSlotDone(task.id, epochDay, slotIndex, done)
+                withContext(Dispatchers.IO) {
+                    if (done && epochDay == LocalDate.now().toEpochDay()) {
+                        application.reminders.dismiss("task", task.id)
+                    }
+                    val completed = application.db.tasks().allLogs()
+                        .filter { it.taskId == task.id && it.status == 1 }
+                        .mapTo(HashSet()) { it.epochDay to it.slotIndex }
+                    application.reminders.task(task, completedSlots = completed)
+                }
+            }
+        }
+    }
+    fun toggleNextTaskSlot(task: Task, epochDay: Long) {
+        refreshDate()
+        viewModelScope.launch {
+            taskMutex.withLock {
+                val markedDone = repo.toggleNextTaskSlot(task, epochDay)
+                withContext(Dispatchers.IO) {
+                    if (markedDone && epochDay == LocalDate.now().toEpochDay()) {
+                        application.reminders.dismiss("task", task.id)
+                    }
+                    val completed = application.db.tasks().allLogs()
+                        .filter { it.taskId == task.id && it.status == 1 }
+                        .mapTo(HashSet()) { it.epochDay to it.slotIndex }
+                    application.reminders.task(task, completedSlots = completed)
+                }
             }
         }
     }
@@ -293,6 +372,13 @@ fun calculateStats(
     val perTotal = IntArray(activeCount)
     val perTodayDone = IntArray(activeCount)
     val perWeekDone = IntArray(activeCount)
+    val perRecent14Done = IntArray(activeCount)
+    val perRecent14Total = IntArray(activeCount)
+    // Exponential Moving Average (EMA) habit strength (0.0..1.0); alpha = 0.052 matches
+    // Loop Habit Tracker's 13-day half-life so consistency compounds and a single slip never resets to 0.
+    val emaAlpha = 0.052
+    val perEma = DoubleArray(activeCount)
+    val perEma7DaysAgo = DoubleArray(activeCount)
     val curStreak = IntArray(activeCount)
     val bestStreak = IntArray(activeCount)
     val consecutiveMisses = IntArray(activeCount)
@@ -301,6 +387,8 @@ fun calculateStats(
     val weekdayTotal = IntArray(7)
     val last30Done = IntArray(30)
     val last30Total = IntArray(30)
+    val last84Done = IntArray(84)
+    val last84Total = IntArray(84)
 
     val todayEpoch = today.toEpochDay()
     val first = active.minOfOrNull { it.createdEpochDay } ?: todayEpoch
@@ -328,6 +416,13 @@ fun calculateStats(
                 perTotal[i]++
                 val doneSet = activeDoneSets[i]
                 val isDone = doneSet != null && doneSet.contains(epochDay)
+                if (daysAgo in 0L..13L) {
+                    perRecent14Total[i]++
+                    if (isDone) perRecent14Done[i]++
+                }
+                if (isDone || epochDay < todayEpoch) {
+                    perEma[i] = perEma[i] * (1.0 - emaAlpha) + if (isDone) emaAlpha else 0.0
+                }
                 if (consecutiveMisses[i] == 1) {
                     if (isDone) {
                         bounceBacks++
@@ -352,6 +447,9 @@ fun calculateStats(
                     consecutiveMisses[i]++
                 }
             }
+            if (daysAgo == 7L) {
+                perEma7DaysAgo[i] = perEma[i]
+            }
         }
         done += dayDone
         total += dayTotal
@@ -370,6 +468,11 @@ fun calculateStats(
             val idx = daysAgo.toInt()
             last30Done[idx] = dayDone
             last30Total[idx] = dayTotal
+        }
+        if (daysAgo < 84L) {
+            val idx = daysAgo.toInt()
+            last84Done[idx] = dayDone
+            last84Total[idx] = dayTotal
         }
         if (epochDay == todayEpoch) {
             todayDone = dayDone
@@ -393,16 +496,37 @@ fun calculateStats(
         }
         if (bucketTotal == 0) 0f else bucketDone.toFloat() / bucketTotal
     }
+    val heatmap84 = List(84) { idx ->
+        val ago = 83 - idx
+        val t = last84Total[ago]
+        if (t == 0) -1f else last84Done[ago].toFloat() / t
+    }
     val per = HashMap<Long, Pair<Int, Int>>(activeCount * 2)
+    val perStrength = HashMap<Long, Int>(activeCount * 2)
+    val perStrengthDelta = HashMap<Long, Int>(activeCount * 2)
+    val perRecent14 = HashMap<Long, Int>(activeCount * 2)
     var maxCurrent = 0
     var maxBest = 0
+    var strengthSum = 0.0
+    var strength7Sum = 0.0
     for (i in 0 until activeCount) {
+        val hId = active[i].id
         val a = perDone[i]
         val b = perTotal[i]
-        per[active[i].id] = a to if (b == 0) 0 else a * 100 / b
+        per[hId] = a to if (b == 0) 0 else a * 100 / b
+        val curPct = (perEma[i] * 100.0).roundToInt().coerceIn(0, 100)
+        val prevPct = (perEma7DaysAgo[i] * 100.0).roundToInt().coerceIn(0, 100)
+        perStrength[hId] = curPct
+        perStrengthDelta[hId] = curPct - prevPct
+        perRecent14[hId] = if (perRecent14Total[i] == 0) 0 else perRecent14Done[i] * 100 / perRecent14Total[i]
+        strengthSum += perEma[i]
+        strength7Sum += perEma7DaysAgo[i]
         if (curStreak[i] > maxCurrent) maxCurrent = curStreak[i]
         if (bestStreak[i] > maxBest) maxBest = bestStreak[i]
     }
+    val systemStrength = if (activeCount == 0) 0 else ((strengthSum / activeCount) * 100.0).roundToInt().coerceIn(0, 100)
+    val prevSystemStrength = if (activeCount == 0) 0 else ((strength7Sum / activeCount) * 100.0).roundToInt().coerceIn(0, 100)
+    val systemStrengthDelta = systemStrength - prevSystemStrength
 
     val peakHour = if (timedCount == 0) null else hourly.indices.maxByOrNull { hourly[it] }
     val avgMinute = if (timedCount == 0) null else {
@@ -514,23 +638,166 @@ fun calculateStats(
         resolvedMisses = resolvedMisses,
         comebackHabitIds = comebackHabitIds,
         identityVotes = identityVotes,
-        unlinkedIdentityHabitCount = unlinkedIdentityHabitCount
+        unlinkedIdentityHabitCount = unlinkedIdentityHabitCount,
+        systemStrength = systemStrength,
+        systemStrengthDelta = systemStrengthDelta,
+        perHabitStrength = perStrength,
+        perHabitStrengthDelta = perStrengthDelta,
+        perHabitRecent14 = perRecent14,
+        heatmap84 = heatmap84
     )
 }
 
 fun calculateTaskStats(
     tasks: List<Task>,
     today: LocalDate = LocalDate.now(),
-    zone: ZoneId = ZoneId.systemDefault()
+    zone: ZoneId = ZoneId.systemDefault(),
+    taskLogs: List<TaskOccurrenceLog> = emptyList()
 ): TaskStats {
     val todayEpoch = today.toEpochDay()
+    val rollingStart = todayEpoch - 29L
+    val onTimeGraceMs = 15 * 60_000L
+
+    val logsByTask = HashMap<Long, MutableList<TaskOccurrenceLog>>()
+    for (log in taskLogs) {
+        if (log.status == 1) {
+            logsByTask.getOrPut(log.taskId) { mutableListOf() }.add(log)
+        }
+    }
+
     var todayCompleted = 0
     var todayTotal = 0
     var upcomingOpen = 0
     var totalCompleted = 0
+    var totalTasks = 0
+    var prevWeekCompleted = 0
+    var rolling30Done = 0
+    var rolling30Total = 0
+    var onTimeCompleted = 0
+    var dueTrackedCompleted = 0
+    var carryOverOpen = 0
     val weeklyCounts = IntArray(7)
+    val next7Load = IntArray(7)
+    val hourly = IntArray(24)
+    val tod = IntArray(4)
+    var timedCount = 0
+    val courses = mutableListOf<CourseProgressSummary>()
+
+    fun recordCompletionTime(ts: Long?) {
+        if (ts == null || ts <= 0L) return
+        val h = Instant.ofEpochMilli(ts).atZone(zone).hour
+        hourly[h]++
+        val bucket = when (h) {
+            in 5..11 -> 0
+            in 12..16 -> 1
+            in 17..20 -> 2
+            else -> 3
+        }
+        tod[bucket]++
+        timedCount++
+    }
+
     for (task in tasks) {
-        if (task.completed) totalCompleted++
+        if (task.isRecurring) {
+            val target = task.effectiveDailyTarget
+            val start = task.repeatStartEpochDay!!
+            val end = minOf(task.repeatEndEpochDay!!, start + 3650L)
+            val taskDoneLogs = logsByTask[task.id].orEmpty()
+            val doneLogByKey = HashMap<Pair<Long, Int>, TaskOccurrenceLog>(taskDoneLogs.size * 2)
+            for (l in taskDoneLogs) {
+                if (l.slotIndex in 0 until target && task.isScheduledOn(l.epochDay)) {
+                    doneLogByKey[l.epochDay to l.slotIndex] = l
+                }
+            }
+
+            var scheduledDays = 0
+            var dueSoFarDays = 0
+            var completedSoFar = 0
+            var todayDoneSlots = 0
+            var isActiveToday = false
+
+            for (day in start..end) {
+                if (!task.isScheduledOn(day)) continue
+                scheduledDays++
+                val dayDone = (0 until target).count { (day to it) in doneLogByKey }
+                if (day <= todayEpoch) {
+                    dueSoFarDays++
+                    completedSoFar += dayDone
+                }
+                if (day == todayEpoch) {
+                    isActiveToday = true
+                    todayDoneSlots = dayDone
+                    todayTotal += target
+                    todayCompleted += dayDone
+                } else if (day > todayEpoch) {
+                    val remaining = (target - dayDone).coerceAtLeast(0)
+                    upcomingOpen += remaining
+                }
+                val ahead = day - todayEpoch
+                if (ahead in 0L..6L) {
+                    next7Load[ahead.toInt()] += (target - dayDone).coerceAtLeast(0)
+                }
+                if (day in rollingStart..todayEpoch) {
+                    rolling30Total += target
+                    rolling30Done += dayDone
+                }
+                for (slot in 0 until target) {
+                    val log = doneLogByKey[day to slot] ?: continue
+                    val delta = todayEpoch - day
+                    if (delta in 0L..6L) weeklyCounts[6 - delta.toInt()]++
+                    else if (delta in 7L..13L) prevWeekCompleted++
+                    recordCompletionTime(log.completedAt)
+                    val slotDueMs = task.slotTimeMillis(day, slot, zone)
+                    if (slotDueMs != null && log.completedAt != null && log.completedAt > 0L) {
+                        dueTrackedCompleted++
+                        if (log.completedAt <= slotDueMs + onTimeGraceMs) onTimeCompleted++
+                    }
+                }
+            }
+
+            val totalCourseSlots = scheduledDays * target
+            val dueSoFarSlots = dueSoFarDays * target
+            totalTasks += totalCourseSlots
+            totalCompleted += doneLogByKey.size
+            val denom = dueSoFarSlots.coerceAtLeast(if (doneLogByKey.isNotEmpty()) doneLogByKey.size else 1)
+            val adherence = if (dueSoFarSlots == 0 && doneLogByKey.isEmpty()) 0 else (completedSoFar * 100 / denom).coerceIn(0, 100)
+            val currentDayOrd = when {
+                todayEpoch < start -> 0
+                todayEpoch > end -> scheduledDays
+                else -> task.dayNumberInCourse(todayEpoch) ?: dueSoFarDays
+            }
+            val isFinished = todayEpoch > end
+            // Include active, upcoming, and recently finished courses (last 14 days).
+            if (!isFinished || (todayEpoch - end) <= 14L) {
+                courses.add(
+                    CourseProgressSummary(
+                        taskId = task.id,
+                        title = task.title,
+                        dailyTarget = target,
+                        currentDay = currentDayOrd,
+                        totalDays = scheduledDays,
+                        todayDone = todayDoneSlots,
+                        dueSoFarSlots = dueSoFarSlots,
+                        completedSoFarSlots = completedSoFar,
+                        totalCourseSlots = totalCourseSlots,
+                        adherencePercent = adherence,
+                        isActiveToday = isActiveToday,
+                        isFinished = isFinished
+                    )
+                )
+            }
+            continue
+        }
+
+        totalTasks++
+        if (task.completed) {
+            totalCompleted++
+            recordCompletionTime(task.completedAt)
+            if (task.dueAt != null && task.completedAt != null && task.completedAt > 0L) {
+                dueTrackedCompleted++
+                if (task.completedAt <= task.dueAt + onTimeGraceMs) onTimeCompleted++
+            }
+        }
         val day = taskEffectiveDate(task, zone) ?: continue
         val epoch = day.toEpochDay()
         if (epoch == todayEpoch) {
@@ -538,17 +805,34 @@ fun calculateTaskStats(
             if (task.completed) todayCompleted++
         } else if (!task.completed && epoch > todayEpoch) {
             upcomingOpen++
+        } else if (!task.completed && epoch < todayEpoch) {
+            carryOverOpen++
+        }
+        if (!task.completed) {
+            val ahead = epoch - todayEpoch
+            if (ahead in 0L..6L) next7Load[ahead.toInt()]++
+        }
+        if (epoch in rollingStart..todayEpoch) {
+            rolling30Total++
+            if (task.completed) rolling30Done++
         }
         if (task.completed) {
             val delta = todayEpoch - epoch
             if (delta in 0L..6L) {
                 weeklyCounts[6 - delta.toInt()]++
+            } else if (delta in 7L..13L) {
+                prevWeekCompleted++
             }
         }
     }
-    val totalTasks = tasks.size
+
     val todayPercent = if (todayTotal == 0) 0 else todayCompleted * 100 / todayTotal
     val overallPercent = if (totalTasks == 0) 0 else totalCompleted * 100 / totalTasks
+    val rolling30Percent = if (rolling30Total == 0) 0 else rolling30Done * 100 / rolling30Total
+    val onTimePercent = if (dueTrackedCompleted == 0) null else onTimeCompleted * 100 / dueTrackedCompleted
+    val peakTaskHour = if (timedCount == 0) null else hourly.indices.maxByOrNull { hourly[it] }
+    courses.sortWith(compareByDescending<CourseProgressSummary> { it.isActiveToday }.thenBy { it.isFinished }.thenByDescending { it.adherencePercent })
+
     return TaskStats(
         todayCompleted = todayCompleted,
         todayTotal = todayTotal,
@@ -557,7 +841,19 @@ fun calculateTaskStats(
         totalCompleted = totalCompleted,
         totalTasks = totalTasks,
         overallPercent = overallPercent,
-        weeklyCompleted = weeklyCounts.toList()
+        weeklyCompleted = weeklyCounts.toList(),
+        prevWeekCompleted = prevWeekCompleted,
+        rolling30Done = rolling30Done,
+        rolling30Total = rolling30Total,
+        rolling30Percent = rolling30Percent,
+        onTimeCompleted = onTimeCompleted,
+        dueTrackedCompleted = dueTrackedCompleted,
+        onTimePercent = onTimePercent,
+        carryOverOpen = carryOverOpen,
+        next7DaysLoad = next7Load.toList(),
+        taskTimeOfDayCounts = tod.toList(),
+        peakTaskHour = peakTaskHour,
+        activeCourses = courses
     )
 }
 

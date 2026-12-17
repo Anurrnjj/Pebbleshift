@@ -255,4 +255,44 @@ class BackupTest {
             )
         )
     }
+
+    @Test
+    fun acceptsRecurringTaskAndOccurrenceLogsInBackup() {
+        val course = Task(
+            id = 5L,
+            title = "Eye drops",
+            createdEpochDay = 20428L,
+            repeatStartEpochDay = 20428L,
+            repeatEndEpochDay = 20434L,
+            repeatDaysMask = 127,
+            dailyTarget = 3,
+            dailyTimesMinutes = "480,840,1200",
+            repeatRemindOffsetMinutes = 0
+        )
+        val logs = listOf(
+            TaskOccurrenceLog(taskId = 5L, epochDay = 20428L, slotIndex = 0, status = 1, completedAt = 1_700_000_000_000L)
+        )
+        validateBackupPayload(
+            BackupPayload(
+                format = BACKUP_FORMAT_V2,
+                habits = emptyList(),
+                entries = emptyList(),
+                tasks = listOf(course),
+                taskLogs = logs
+            )
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOrphanTaskOccurrenceLogs() {
+        validateBackupPayload(
+            BackupPayload(
+                format = BACKUP_FORMAT_V2,
+                habits = emptyList(),
+                entries = emptyList(),
+                tasks = emptyList(),
+                taskLogs = listOf(TaskOccurrenceLog(taskId = 999L, epochDay = 20428L, slotIndex = 0, status = 1))
+            )
+        )
+    }
 }

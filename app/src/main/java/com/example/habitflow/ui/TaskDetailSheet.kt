@@ -18,13 +18,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.habitflow.data.Task
+import com.example.habitflow.data.dayNumberInCourse
+import com.example.habitflow.data.effectiveDailyTarget
+import com.example.habitflow.data.formatScheduleMinutes
+import com.example.habitflow.data.formatScheduleMinutesFull
+import com.example.habitflow.data.isRecurring
+import com.example.habitflow.data.scheduledDaysCount
+import com.example.habitflow.data.slotTimeMillis
+import com.example.habitflow.data.slotTimesMinutes
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -65,8 +75,12 @@ internal fun TaskDetailSheet(
     completed: Boolean,
     today: LocalDate,
     nowMillis: Long,
+    occurrenceDate: LocalDate? = null,
+    completedSlotsForDay: Set<Int> = emptySet(),
+    totalCourseCompletedSlots: Int = 0,
     backHandlerEnabled: Boolean = true,
     onToggleComplete: (Boolean) -> Unit,
+    onToggleSlot: ((Int, Boolean) -> Unit)? = null,
     onReschedule: (LocalDate) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -79,17 +93,38 @@ internal fun TaskDetailSheet(
 
     BackHandler(enabled = backHandlerEnabled, onBack = onDismiss)
 
-    val effectiveDate = remember(task, zone) { taskEffectiveDate(task, zone) }
-    val overdue = !completed && task.dueAt != null && task.dueAt < nowMillis
+    val isRec = task.isRecurring
+    val target = task.effectiveDailyTarget
+    val occDate = occurrenceDate ?: today
+    val occEpoch = occDate.toEpochDay()
+    val slotTimes = remember(task.dailyTimesMinutes, target, isRec) { task.slotTimesMinutes() }
+    val doneSlotsCount = if (isRec) (0 until target).count { it in completedSlotsForDay } else if (completed) 1 else 0
+    val effectiveCompleted = if (isRec) doneSlotsCount >= target else completed
+    val totalDays = remember(task) { if (isRec) task.scheduledDaysCount() else 0 }
+    val totalCourseSlots = totalDays * target
+    val dayNumber = remember(task, occEpoch) { if (isRec) task.dayNumberInCourse(occEpoch) else null }
+
+    val effectiveDate = remember(task, zone, occDate, isRec) { if (isRec) occDate else taskEffectiveDate(task, zone) }
+    val overdue = if (isRec) {
+        !effectiveCompleted && (0 until target).any { slot ->
+            slot !in completedSlotsForDay && (task.slotTimeMillis(occEpoch, slot, zone)?.let { it < nowMillis } == true)
+        }
+    } else {
+        !completed && task.dueAt != null && task.dueAt < nowMillis
+    }
     val displayTitle = remember(task.title) { task.title.capitalizeFirst() }
 
     val statusLabel = when {
+        isRec && effectiveCompleted -> "All done · $target/$target"
+        isRec && doneSlotsCount > 0 -> "In progress · $doneSlotsCount/$target"
+        isRec && overdue -> "Dose due"
+        isRec -> "Scheduled course"
         completed -> "Completed"
         overdue -> "Overdue"
         else -> "Open"
     }
     val statusColor = when {
-        completed -> Color(0xFF52D17A)
+        effectiveCompleted -> Color(0xFF52D17A)
         overdue -> Color(0xFFFFA6AE)
         else -> palette.accentAmber
     }
@@ -249,10 +284,28 @@ internal fun TaskDetailSheet(
                                 text = displayTitle,
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
-                                textDecoration = if (completed) TextDecoration.LineThrough else TextDecoration.None,
-                                color = if (completed) palette.pureWhite.copy(alpha = 0.72f) else palette.textPrimary
+                                textDecoration = if (effectiveCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                                color = if (effectiveCompleted) palette.pureWhite.copy(alpha = 0.72f) else palette.textPrimary
                             )
-                            if (dueRelative != null) {
+                            if (isRec) {
+                                val courseSub = buildString {
+                                    if (dayNumber != null && totalDays > 0) append("Day $dayNumber of $totalDays")
+                                    else if (totalDays > 0) append("$totalDays-day course")
+                                    if (totalCourseSlots > 0) {
+                                        val pct = (totalCourseCompletedSlots * 100 / totalCourseSlots).coerceIn(0, 100)
+                                        if (isNotEmpty()) append(" · ")
+                                        append("$totalCourseCompletedSlots/$totalCourseSlots total ($pct%)")
+                                    }
+                                }
+                                if (courseSub.isNotEmpty()) {
+                                    Text(
+                                        text = courseSub,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.accentAmber
+                                    )
+                                }
+                            } else if (dueRelative != null) {
                                 Text(
                                     text = dueRelative,
                                     style = MaterialTheme.typography.labelMedium,
@@ -262,11 +315,95 @@ internal fun TaskDetailSheet(
                             }
                         }
 
+                        if (isRec && totalCourseSlots > 0) {
+                            LinearProgressIndicator(
+                                progress = { (totalCourseCompletedSlots.toFloat() / totalCourseSlots).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                                color = palette.accentOrange,
+                                trackColor = Color.White.copy(alpha = 0.12f),
+                                strokeCap = StrokeCap.Round
+                            )
+                        }
+
+                        if (isRec && onToggleSlot != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "$scheduledText · $doneSlotsCount of $target completed",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
+                                (0 until target).forEach { slotIdx ->
+                                    val isDone = slotIdx in completedSlotsForDay
+                                    val slotTimeMs = task.slotTimeMillis(occEpoch, slotIdx, zone)
+                                    val slotOverdue = !isDone && slotTimeMs != null && slotTimeMs < nowMillis
+                                    val slotLabel = slotTimes.getOrNull(slotIdx)?.let(::formatScheduleMinutesFull)
+                                        ?: "Check-in #${slotIdx + 1}"
+                                    Surface(
+                                        onClick = { onToggleSlot(slotIdx, !isDone) },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isDone) palette.obsidian else Color.White.copy(alpha = 0.07f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            when {
+                                                isDone -> palette.accentRimBorder
+                                                slotOverdue -> androidx.compose.ui.graphics.SolidColor(Color(0xFFFFA6AE).copy(alpha = 0.55f))
+                                                else -> palette.glassSubtleBorder
+                                            }
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                                    contentDescription = null,
+                                                    tint = when {
+                                                        isDone -> Color(0xFF52D17A)
+                                                        slotOverdue -> Color(0xFFFFA6AE)
+                                                        else -> palette.textSecondary
+                                                    },
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = slotLabel,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (isDone) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = if (isDone) palette.pureWhite.copy(alpha = 0.78f) else palette.textPrimary,
+                                                    textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None
+                                                )
+                                            }
+                                            Text(
+                                                text = when {
+                                                    isDone -> "Done"
+                                                    slotOverdue -> "Overdue"
+                                                    else -> "Tap to log"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = when {
+                                                    isDone -> Color(0xFF52D17A)
+                                                    slotOverdue -> Color(0xFFFFA6AE)
+                                                    else -> palette.textMuted
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Surface(
-                            onClick = { onToggleComplete(!completed) },
+                            onClick = { onToggleComplete(!effectiveCompleted) },
                             shape = RoundedCornerShape(50),
-                            color = if (completed) palette.pureWhite else palette.obsidian,
-                            border = if (completed) null else BorderStroke(1.dp, palette.accentRimBorder),
+                            color = if (effectiveCompleted) palette.pureWhite else palette.obsidian,
+                            border = if (effectiveCompleted) null else BorderStroke(1.dp, palette.accentRimBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -275,17 +412,22 @@ internal fun TaskDetailSheet(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    imageVector = if (completed) Icons.Default.CheckCircle else Icons.Default.Check,
+                                    imageVector = if (effectiveCompleted) Icons.Default.CheckCircle else Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = if (completed) palette.obsidian else palette.accentAmber,
+                                    tint = if (effectiveCompleted) palette.obsidian else palette.accentAmber,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = if (completed) "Completed · Mark incomplete" else "Mark task complete",
+                                    text = when {
+                                        isRec && effectiveCompleted -> "All done today · Reset"
+                                        isRec -> "Log next check-in (${doneSlotsCount + 1}/$target)"
+                                        effectiveCompleted -> "Completed · Mark incomplete"
+                                        else -> "Mark task complete"
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (completed) palette.obsidian else palette.pureWhite
+                                    color = if (effectiveCompleted) palette.obsidian else palette.pureWhite
                                 )
                             }
                         }
@@ -295,49 +437,83 @@ internal fun TaskDetailSheet(
                 // Schedule details card
                 LiquidGlassCard(shape = RoundedCornerShape(24.dp), smoked = true) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TaskDetailInfoRow(
-                            icon = Icons.Default.Event,
-                            label = "Scheduled",
-                            value = scheduledText
-                        )
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
-                        TaskDetailInfoRow(
-                            icon = Icons.Default.Schedule,
-                            label = "Due time",
-                            value = dueText ?: "No deadline",
-                            valueColor = if (overdue) Color(0xFFFFA6AE) else if (dueText != null) palette.textPrimary else palette.textMuted
-                        )
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
-                        TaskDetailInfoRow(
-                            icon = Icons.Default.Notifications,
-                            label = "Reminder",
-                            value = reminderText ?: "No reminder",
-                            hint = reminderStatus,
-                            valueColor = if (task.reminderAt != null && task.reminderAt > nowMillis && !completed) palette.accentAmber else palette.textMuted
-                        )
-                        if (completedAtText != null) {
+                        if (isRec) {
+                            val startDate = LocalDate.ofEpochDay(task.repeatStartEpochDay!!)
+                            val endDate = LocalDate.ofEpochDay(task.repeatEndEpochDay!!)
+                            val rangeFormatter = remember { DateTimeFormatter.ofPattern("MMM d") }
+                            val timesSummary = if (slotTimes.isNotEmpty()) {
+                                slotTimes.joinToString(", ") { formatScheduleMinutes(it) }
+                            } else {
+                                "Anytime"
+                            }
+                            val repeatRemText = when (val off = task.repeatRemindOffsetMinutes) {
+                                null -> "Off"
+                                0 -> "At each scheduled time"
+                                else -> "${off}m before each time"
+                            }
+                            TaskDetailInfoRow(
+                                icon = Icons.Default.Repeat,
+                                label = "Course",
+                                value = "${startDate.format(rangeFormatter)} – ${endDate.format(rangeFormatter)} ($totalDays days)"
+                            )
                             HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
                             TaskDetailInfoRow(
-                                icon = Icons.Default.CheckCircle,
-                                label = "Completed",
-                                value = completedAtText,
-                                valueColor = Color(0xFF52D17A)
+                                icon = Icons.Default.Schedule,
+                                label = "Daily times",
+                                value = "${target}×/day · $timesSummary"
                             )
-                        }
-                        if (createdText != null) {
                             HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
                             TaskDetailInfoRow(
-                                icon = Icons.Default.History,
-                                label = "Created",
-                                value = createdText,
-                                valueColor = palette.textSecondary
+                                icon = Icons.Default.Notifications,
+                                label = "Reminders",
+                                value = repeatRemText,
+                                valueColor = if (task.repeatRemindOffsetMinutes != null) palette.accentAmber else palette.textMuted
                             )
+                        } else {
+                            TaskDetailInfoRow(
+                                icon = Icons.Default.Event,
+                                label = "Scheduled",
+                                value = scheduledText
+                            )
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+                            TaskDetailInfoRow(
+                                icon = Icons.Default.Schedule,
+                                label = "Due time",
+                                value = dueText ?: "No deadline",
+                                valueColor = if (overdue) Color(0xFFFFA6AE) else if (dueText != null) palette.textPrimary else palette.textMuted
+                            )
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+                            TaskDetailInfoRow(
+                                icon = Icons.Default.Notifications,
+                                label = "Reminder",
+                                value = reminderText ?: "No reminder",
+                                hint = reminderStatus,
+                                valueColor = if (task.reminderAt != null && task.reminderAt > nowMillis && !completed) palette.accentAmber else palette.textMuted
+                            )
+                            if (completedAtText != null) {
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+                                TaskDetailInfoRow(
+                                    icon = Icons.Default.CheckCircle,
+                                    label = "Completed",
+                                    value = completedAtText,
+                                    valueColor = Color(0xFF52D17A)
+                                )
+                            }
+                            if (createdText != null) {
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+                                TaskDetailInfoRow(
+                                    icon = Icons.Default.History,
+                                    label = "Created",
+                                    value = createdText,
+                                    valueColor = palette.textSecondary
+                                )
+                            }
                         }
                     }
                 }
 
-                // Quick move / reschedule pills (only for open tasks)
-                if (!completed) {
+                // Quick move / reschedule pills (only for open one-off tasks)
+                if (!isRec && !completed) {
                     val moveTargets = remember(today) {
                         listOf(
                             "Today" to today,
@@ -382,7 +558,7 @@ internal fun TaskDetailSheet(
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFFB2B8), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Delete task", color = Color(0xFFFFB2B8), fontWeight = FontWeight.SemiBold)
+                    Text(if (isRec) "Delete schedule" else "Delete task", color = Color(0xFFFFB2B8), fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -89,7 +89,8 @@ data class BackupPayload(
     val habits: List<Habit>,
     val entries: List<HabitEntry>,
     val tasks: List<Task>,
-    val settings: BackupSettings? = null
+    val settings: BackupSettings? = null,
+    val taskLogs: List<TaskOccurrenceLog> = emptyList()
 )
 
 fun normalizeThemeMode(raw: String?): String = when (raw) {
@@ -129,11 +130,34 @@ fun validateBackupPayload(payload: BackupPayload) {
     val taskIdSet = HashSet<Long>(payload.tasks.size * 2)
     for (t in payload.tasks) {
         require(taskIdSet.add(t.id)) { "Duplicate task IDs in backup." }
+        val validRecurrence = (t.repeatStartEpochDay == null && t.repeatEndEpochDay == null) ||
+            (t.repeatStartEpochDay != null &&
+                t.repeatEndEpochDay != null &&
+                t.repeatStartEpochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY &&
+                t.repeatEndEpochDay in t.repeatStartEpochDay..MAX_BACKUP_EPOCH_DAY &&
+                t.repeatDaysMask in 1..127 &&
+                t.dailyTarget in 1..MAX_TASK_DAILY_TARGET)
         require(
             t.id > 0 &&
                 t.title.isNotBlank() &&
                 t.createdEpochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY &&
-                (t.completedAt == null || t.completedAt >= 0L)
+                (t.completedAt == null || t.completedAt >= 0L) &&
+                validRecurrence &&
+                (t.repeatRemindOffsetMinutes == null || t.repeatRemindOffsetMinutes in 0..120)
         ) { "Backup contains invalid task data." }
+    }
+
+    val taskLogKeys = HashSet<Triple<Long, Long, Int>>(payload.taskLogs.size * 2)
+    for (log in payload.taskLogs) {
+        require(
+            log.taskId in taskIdSet &&
+                log.epochDay in MIN_BACKUP_EPOCH_DAY..MAX_BACKUP_EPOCH_DAY &&
+                log.slotIndex in 0 until MAX_TASK_DAILY_TARGET &&
+                log.status in 0..1 &&
+                (log.completedAt == null || log.completedAt >= 0L)
+        ) { "Backup contains invalid task schedule logs." }
+        require(taskLogKeys.add(Triple(log.taskId, log.epochDay, log.slotIndex))) {
+            "Duplicate task schedule logs in backup."
+        }
     }
 }

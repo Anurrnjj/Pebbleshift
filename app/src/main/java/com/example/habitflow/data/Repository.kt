@@ -14,6 +14,7 @@ class Repository(
     val habits = db.habits().observeHabits()
     val entries = db.habits().observeEntries()
     val tasks = db.tasks().observe()
+    val taskLogs = db.tasks().observeLogs()
     val books = db.reader().observeBooks()
     val annotationCounts = db.reader().observeAnnotationCounts()
     val readingSessions = db.reader().observeSessions()
@@ -62,7 +63,12 @@ class Repository(
                 existing = existing,
                 nowMillis = System.currentTimeMillis()
             )
-            db.tasks().save(resolved)
+            val savedId = db.tasks().save(resolved)
+            val targetId = if (resolved.id != 0L) resolved.id else savedId
+            if (resolved.isRecurring) {
+                db.tasks().pruneExcessSlotLogs(targetId, resolved.effectiveDailyTarget)
+            }
+            targetId
         }
         if (refreshWidgets) {
             appContext?.let(WidgetUpdater::refreshTasks)
@@ -72,6 +78,82 @@ class Repository(
     suspend fun deleteTask(t: Task) = withContext(Dispatchers.IO) {
         db.tasks().delete(t)
         appContext?.let(WidgetUpdater::refreshTasks)
+    }
+    suspend fun setTaskSlotDone(
+        taskId: Long,
+        epochDay: Long,
+        slotIndex: Int,
+        done: Boolean,
+        refreshWidgets: Boolean = true
+    ) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val task = db.tasks().get(taskId) ?: return@withTransaction
+            if (slotIndex !in 0 until task.effectiveDailyTarget) return@withTransaction
+            val existing = db.tasks().log(taskId, epochDay, slotIndex)
+            val next = nextTaskOccurrenceLogOnToggle(
+                existing = existing,
+                taskId = taskId,
+                epochDay = epochDay,
+                slotIndex = slotIndex,
+                done = done,
+                nowMillis = System.currentTimeMillis()
+            )
+            if (next != null) {
+                db.tasks().setLog(next)
+            } else {
+                db.tasks().clearLog(taskId, epochDay, slotIndex)
+            }
+        }
+        if (refreshWidgets) {
+            appContext?.let(WidgetUpdater::refreshTasks)
+        }
+    }
+    /**
+     * Quick single-tap progression for a recurring task on [epochDay]:
+     * checks off the next pending slot, or clears all slots if all are already done.
+     * Returns true if a slot was marked done, false if the day was reset.
+     */
+    suspend fun toggleNextTaskSlot(
+        task: Task,
+        epochDay: Long,
+        refreshWidgets: Boolean = true
+    ): Boolean = withContext(Dispatchers.IO) {
+        val markedDone = db.withTransaction {
+            val current = db.tasks().get(task.id) ?: return@withTransaction false
+            val target = current.effectiveDailyTarget
+            val existingBySlot = db.tasks().logsForDay(current.id, epochDay).associateBy { it.slotIndex }
+            val nextPending = (0 until target).firstOrNull { existingBySlot[it]?.status != 1 }
+            val now = System.currentTimeMillis()
+            if (nextPending != null) {
+                val next = nextTaskOccurrenceLogOnToggle(
+                    existing = existingBySlot[nextPending],
+                    taskId = current.id,
+                    epochDay = epochDay,
+                    slotIndex = nextPending,
+                    done = true,
+                    nowMillis = now
+                )
+                if (next != null) db.tasks().setLog(next)
+                true
+            } else {
+                for (slot in 0 until target) {
+                    val next = nextTaskOccurrenceLogOnToggle(
+                        existing = existingBySlot[slot],
+                        taskId = current.id,
+                        epochDay = epochDay,
+                        slotIndex = slot,
+                        done = false,
+                        nowMillis = now
+                    )
+                    if (next != null) db.tasks().setLog(next) else db.tasks().clearLog(current.id, epochDay, slot)
+                }
+                false
+            }
+        }
+        if (refreshWidgets) {
+            appContext?.let(WidgetUpdater::refreshTasks)
+        }
+        markedDone
     }
 
     fun observeAnnotations(bookId: Long): Flow<List<BookAnnotation>> = db.reader().observeAnnotations(bookId)

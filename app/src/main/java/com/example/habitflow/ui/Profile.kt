@@ -1455,6 +1455,13 @@ private fun applyRestoredSettings(app: HabitApp, settings: BackupSettings) {
         .apply()
 }
 
+private data class BackupParsedData(
+    val habits: List<Habit>,
+    val entries: List<HabitEntry>,
+    val tasks: List<Task>,
+    val taskLogs: List<TaskOccurrenceLog>
+)
+
 suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
     val db = app.db
     val settings = readCurrentSettings(app)
@@ -1462,6 +1469,7 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
         val habitsList = db.habits().all()
         val entriesList = db.habits().allEntries()
         val tasksList = db.tasks().all()
+        val taskLogsList = db.tasks().allLogs()
         val hs = JSONArray().apply {
             habitsList.forEach { h ->
                 put(
@@ -1501,6 +1509,24 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
                         .put("reminderAt", t.reminderAt ?: JSONObject.NULL)
                         .put("createdEpochDay", t.createdEpochDay)
                         .put("completedAt", t.completedAt ?: JSONObject.NULL)
+                        .put("repeatStartEpochDay", t.repeatStartEpochDay ?: JSONObject.NULL)
+                        .put("repeatEndEpochDay", t.repeatEndEpochDay ?: JSONObject.NULL)
+                        .put("repeatDaysMask", t.repeatDaysMask)
+                        .put("dailyTarget", t.dailyTarget)
+                        .put("dailyTimesMinutes", t.dailyTimesMinutes)
+                        .put("repeatRemindOffsetMinutes", t.repeatRemindOffsetMinutes ?: JSONObject.NULL)
+                )
+            }
+        }
+        val tls = JSONArray().apply {
+            taskLogsList.forEach { l ->
+                put(
+                    JSONObject()
+                        .put("taskId", l.taskId)
+                        .put("epochDay", l.epochDay)
+                        .put("slotIndex", l.slotIndex)
+                        .put("status", l.status)
+                        .put("completedAt", l.completedAt ?: JSONObject.NULL)
                 )
             }
         }
@@ -1523,6 +1549,7 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             .put("habits", hs)
             .put("entries", es)
             .put("tasks", ts)
+            .put("taskLogs", tls)
             .put("settings", settingsObj)
         Triple(habitsList.size, tasksList.size, payloadObj)
     }
@@ -1549,7 +1576,8 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
     val hs = root.optJSONArray("habits") ?: error("Backup missing habits list.")
     val es = root.optJSONArray("entries") ?: JSONArray()
     val ts = root.optJSONArray("tasks") ?: JSONArray()
-    val (habits, entries, tasks) = try {
+    val tls = root.optJSONArray("taskLogs") ?: JSONArray()
+    val (habits, entries, tasks, taskLogs) = try {
         val parsedHabits = (0 until hs.length()).map {
             val o = hs.getJSONObject(it)
             Habit(
@@ -1587,10 +1615,26 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
                 dueAt = nullableLong(o, "dueAt"),
                 reminderAt = nullableLong(o, "reminderAt"),
                 createdEpochDay = createdDay,
+                completedAt = nullableLong(o, "completedAt"),
+                repeatStartEpochDay = nullableLong(o, "repeatStartEpochDay"),
+                repeatEndEpochDay = nullableLong(o, "repeatEndEpochDay"),
+                repeatDaysMask = o.optInt("repeatDaysMask", 127),
+                dailyTarget = o.optInt("dailyTarget", 1),
+                dailyTimesMinutes = optSafeString(o, "dailyTimesMinutes", ""),
+                repeatRemindOffsetMinutes = nullableInt(o, "repeatRemindOffsetMinutes")
+            )
+        }
+        val parsedTaskLogs = (0 until tls.length()).map {
+            val o = tls.getJSONObject(it)
+            TaskOccurrenceLog(
+                taskId = o.getLong("taskId"),
+                epochDay = o.getLong("epochDay"),
+                slotIndex = o.getInt("slotIndex"),
+                status = o.getInt("status"),
                 completedAt = nullableLong(o, "completedAt")
             )
         }
-        Triple(parsedHabits, parsedEntries, parsedTasks)
+        BackupParsedData(parsedHabits, parsedEntries, parsedTasks, parsedTaskLogs)
     } catch (_: JSONException) {
         error("Backup file is corrupted or missing required fields.")
     }
@@ -1616,7 +1660,14 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             matchAppIcon = s.optBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
         )
     }
-    val payload = BackupPayload(format = format, habits = habits, entries = entries, tasks = tasks, settings = settings)
+    val payload = BackupPayload(
+        format = format,
+        habits = habits,
+        entries = entries,
+        tasks = tasks,
+        settings = settings,
+        taskLogs = taskLogs
+    )
     validateBackupPayload(payload)
 
     val db = app.db
@@ -1628,6 +1679,7 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
         habits.forEach { db.habits().save(it) }
         entries.forEach { db.habits().setEntry(it) }
         tasks.forEach { db.tasks().save(it) }
+        taskLogs.forEach { db.tasks().setLog(it) }
         app.getSharedPreferences("achievements_seen", Context.MODE_PRIVATE).edit().clear().apply()
         prevHabits to prevTasks
     }

@@ -340,7 +340,7 @@ internal fun IdentityVotesHeroCard(
 }
 
 @Composable
-private fun MajorityBallotBar(fraction: Float, modifier: Modifier = Modifier) {
+internal fun MajorityBallotBar(fraction: Float, modifier: Modifier = Modifier) {
     val palette = PebbleTheme.palette
     val animated by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
@@ -810,7 +810,7 @@ internal fun ConsistencyTrendCard(
 }
 
 @Composable
-private fun TrendTogglePill(
+internal fun TrendTogglePill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
@@ -838,7 +838,7 @@ private fun TrendTogglePill(
 }
 
 @Composable
-private fun SmoothAreaTrendChart(values: List<Float>) {
+internal fun SmoothAreaTrendChart(values: List<Float>) {
     val palette = PebbleTheme.palette
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }

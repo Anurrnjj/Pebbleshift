@@ -3,6 +3,9 @@ package com.example.habitflow.ui
 import com.example.habitflow.data.Habit
 import com.example.habitflow.data.HabitEntry
 import com.example.habitflow.data.Task
+import com.example.habitflow.data.TaskOccurrenceLog
+import com.example.habitflow.data.defaultTimesForDailyTarget
+import com.example.habitflow.data.encodeDailyTimesMinutes
 import java.time.LocalDate
 import java.time.ZoneOffset
 import org.junit.Assert.*
@@ -237,5 +240,70 @@ class AnalyticsTest {
         assertEquals("Growing", habitStageLabel(18))
         assertEquals("Rooting", habitStageLabel(45))
         assertEquals("Anchored", habitStageLabel(66))
+    }
+
+    @Test fun emaStrengthCompoundsAndDecaysGentlyOnSingleSlip() {
+        val h = habit(id = 1, start = today.minusDays(29))
+        val all30 = (0L..29L).map { entry(1, today.minusDays(it)) }
+        val fullStats = calculateStats(listOf(h), all30, today)
+        assertTrue(fullStats.systemStrength >= 75)
+        assertEquals(84, fullStats.heatmap84.size)
+        assertEquals(1f, fullStats.heatmap84.last(), 0.001f)
+
+        // Missing a single day (yesterday) should gently dip strength rather than resetting to 0
+        val slipped = all30.filterNot { it.epochDay == today.minusDays(1).toEpochDay() }
+        val slippedStats = calculateStats(listOf(h), slipped, today)
+        assertTrue(slippedStats.systemStrength in 65 until fullStats.systemStrength)
+        assertEquals(slippedStats.systemStrength, slippedStats.perHabitStrength[1L])
+    }
+
+    @Test fun taskStatsTrackRecurringCoursesVelocityOnTimeAndCarryOver() {
+        val zone = ZoneOffset.UTC
+        val start = today.minusDays(2)
+        val end = today.plusDays(4)
+        val medCourse = Task(
+            id = 10L,
+            title = "Vitamin D",
+            createdEpochDay = start.toEpochDay(),
+            repeatStartEpochDay = start.toEpochDay(),
+            repeatEndEpochDay = end.toEpochDay(),
+            repeatDaysMask = 127,
+            dailyTarget = 2,
+            dailyTimesMinutes = encodeDailyTimesMinutes(defaultTimesForDailyTarget(2)) // 9 AM, 9 PM
+        )
+        val dueToday10am = today.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val doneToday930am = today.atTime(9, 30).atZone(zone).toInstant().toEpochMilli()
+        val onTimeOneOff = Task(
+            id = 11L,
+            title = "Email report",
+            completed = true,
+            dueAt = dueToday10am,
+            completedAt = doneToday930am,
+            createdEpochDay = today.toEpochDay()
+        )
+        val carryOver = Task(
+            id = 12L,
+            title = "Old open task",
+            completed = false,
+            createdEpochDay = today.minusDays(2).toEpochDay()
+        )
+        val logs = listOf(
+            TaskOccurrenceLog(10L, start.toEpochDay(), 0, 1, start.atTime(9, 5).atZone(zone).toInstant().toEpochMilli()),
+            TaskOccurrenceLog(10L, start.toEpochDay(), 1, 1, start.atTime(21, 0).atZone(zone).toInstant().toEpochMilli()),
+            TaskOccurrenceLog(10L, today.toEpochDay(), 0, 1, today.atTime(9, 0).atZone(zone).toInstant().toEpochMilli())
+        )
+        val ts = calculateTaskStats(listOf(medCourse, onTimeOneOff, carryOver), today, zone, taskLogs = logs)
+
+        assertEquals(1, ts.carryOverOpen)
+        assertEquals(100, ts.onTimePercent)
+        assertEquals(1, ts.activeCourses.size)
+        val course = ts.activeCourses.single()
+        assertEquals("Vitamin D", course.title)
+        assertEquals(3, course.currentDay)
+        assertEquals(7, course.totalDays)
+        assertEquals(1, course.todayDone)
+        assertEquals(50, course.adherencePercent) // 3 completed out of 6 due so far (3 days × 2/day)
+        assertTrue(course.isActiveToday)
+        assertFalse(course.isFinished)
     }
 }

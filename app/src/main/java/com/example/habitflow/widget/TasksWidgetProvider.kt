@@ -14,6 +14,7 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.example.habitflow.HabitApp
 import com.example.habitflow.R
+import com.example.habitflow.data.isRecurring
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,9 +60,18 @@ class TasksWidgetProvider : AppWidgetProvider() {
             WidgetUpdater.scope.launch {
                 try {
                     val existing = app.db.tasks().get(taskId) ?: return@launch
-                    val updated = existing.copy(completed = !existing.completed)
-                    app.repository.saveTask(updated, refreshWidgets = false)
-                    app.reminders.task(updated)
+                    if (existing.isRecurring) {
+                        val todayEpoch = LocalDate.now().toEpochDay()
+                        app.repository.toggleNextTaskSlot(existing, todayEpoch, refreshWidgets = false)
+                        val completed = app.db.tasks().allLogs()
+                            .filter { it.taskId == existing.id && it.status == 1 }
+                            .mapTo(HashSet()) { it.epochDay to it.slotIndex }
+                        app.reminders.task(existing, completedSlots = completed)
+                    } else {
+                        val updated = existing.copy(completed = !existing.completed)
+                        app.repository.saveTask(updated, refreshWidgets = false)
+                        app.reminders.task(updated)
+                    }
                     WidgetUpdater.refreshTasksNow(app)
                 } catch (e: CancellationException) {
                     throw e
@@ -86,7 +96,8 @@ class TasksWidgetProvider : AppWidgetProvider() {
         ) {
             val app = context.applicationContext as? HabitApp ?: return
             val tasks = app.db.tasks().all()
-            val snapshot = buildTasksWidgetSnapshot(tasks, LocalDate.now(), System.currentTimeMillis())
+            val taskLogs = app.db.tasks().allLogs()
+            val snapshot = buildTasksWidgetSnapshot(tasks, LocalDate.now(), System.currentTimeMillis(), taskLogs = taskLogs)
             val themeStyle = WidgetGraphics.resolveThemeStyle(context)
             val bgRes = WidgetGraphics.resolveCardBackgroundRes(themeStyle.themeId)
 
@@ -168,7 +179,8 @@ private class TasksRemoteViewsFactory(
             themeStyle = WidgetGraphics.resolveThemeStyle(context)
             val snapshot = runBlocking(Dispatchers.IO) {
                 val tasks = app.db.tasks().all()
-                buildTasksWidgetSnapshot(tasks, LocalDate.now(), System.currentTimeMillis())
+                val taskLogs = app.db.tasks().allLogs()
+                buildTasksWidgetSnapshot(tasks, LocalDate.now(), System.currentTimeMillis(), taskLogs = taskLogs)
             }
             rows = snapshot.items
         } catch (_: Throwable) {
