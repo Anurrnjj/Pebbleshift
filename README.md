@@ -10,20 +10,28 @@
 
 ---
 
-## Screenshots
+## Installation
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/habits.jpg" width="220" alt="Habits screen" /><br /><b>Habits</b></td>
-    <td align="center"><img src="docs/screenshots/todo_meds.jpg" width="220" alt="To-Do with multi-dose schedule" /><br /><b>To-Do &amp; Multi-Dose</b></td>
-    <td align="center"><img src="docs/screenshots/progress_habits.jpg" width="220" alt="Habit progress and system strength" /><br /><b>Habit Progress</b></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/progress_todo.jpg" width="220" alt="To-Do progress and course adherence" /><br /><b>To-Do Analytics</b></td>
-    <td align="center"><img src="docs/screenshots/mindset.jpg" width="220" alt="Mindset daily quotes and challenges" /><br /><b>Mindset &amp; Tools</b></td>
-    <td align="center"><img src="docs/screenshots/themes.jpg" width="220" alt="Liquid glass themes and icons" /><br /><b>Themes &amp; Settings</b></td>
-  </tr>
-</table>
+### Option 1: Download the APK (Easiest)
+1. Open the [**Releases**](https://github.com/Anurrnjj/Pebbleshift/releases) page.
+2. Download the latest `.apk` file on your Android phone (Android 8.0 / API 26 or newer).
+3. Tap the downloaded file to install (allow installing from your browser or file manager if Android asks).
+
+### Option 2: Build from Source
+Requirements: **JDK 17** and the **Android SDK** (`compileSdk 35`).
+
+```bash
+git clone https://github.com/Anurrnjj/Pebbleshift.git
+cd Pebbleshift
+
+# Run unit tests
+./gradlew testDebugUnitTest
+
+# Build debug APK
+./gradlew assembleDebug
+```
+
+The APK will be generated in `app/build/outputs/apk/debug/`.
 
 ---
 
@@ -41,7 +49,7 @@ So I decided to build the exact app I wanted to use every day — and open-sourc
 
 ---
 
-## What PebbleShift Does (Simply Explained)
+## Features
 
 ### 1. Habits — Build Who You Want to Become
 Instead of checking off boring chores, each habit connects to **when** you'll do it, **where** you'll do it, and **who you're becoming** (e.g., *"I will read a book at 8:15 AM so I become a lifelong reader"*).
@@ -79,6 +87,23 @@ Split cleanly into three views — **Habits**, **To-Do**, and **Badges** — so 
 
 ---
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/habits.jpg" width="220" alt="Habits screen" /><br /><b>Habits</b></td>
+    <td align="center"><img src="docs/screenshots/todo_meds.jpg" width="220" alt="To-Do with multi-dose schedule" /><br /><b>To-Do &amp; Multi-Dose</b></td>
+    <td align="center"><img src="docs/screenshots/progress_habits.jpg" width="220" alt="Habit progress and system strength" /><br /><b>Habit Progress</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/progress_todo.jpg" width="220" alt="To-Do progress and course adherence" /><br /><b>To-Do Analytics</b></td>
+    <td align="center"><img src="docs/screenshots/mindset.jpg" width="220" alt="Mindset daily quotes and challenges" /><br /><b>Mindset &amp; Tools</b></td>
+    <td align="center"><img src="docs/screenshots/themes.jpg" width="220" alt="Liquid glass themes and icons" /><br /><b>Themes &amp; Settings</b></td>
+  </tr>
+</table>
+
+---
+
 ## Privacy & Offline Guarantee
 
 PebbleShift has **zero network permissions** — `android.permission.INTERNET` is not even declared in `AndroidManifest.xml`.
@@ -89,31 +114,6 @@ The only permissions it asks for are:
 - **Run at Startup (`RECEIVE_BOOT_COMPLETED`)** — so your reminders still fire after restarting your phone.
 
 No accounts. No servers. No analytics. No ads. Your data never leaves your device.
-
----
-
-## Installation
-
-### Option 1: Download the APK (Easiest)
-1. Open the [**Releases**](https://github.com/Anurrnjj/Pebbleshift/releases) page.
-2. Download the latest `.apk` file on your Android phone (Android 8.0 / API 26 or newer).
-3. Tap the downloaded file to install (allow installing from your browser or file manager if Android asks).
-
-### Option 2: Build from Source
-Requirements: **JDK 17** and the **Android SDK** (`compileSdk 35`).
-
-```bash
-git clone https://github.com/Anurrnjj/Pebbleshift.git
-cd Pebbleshift
-
-# Run unit tests
-./gradlew testDebugUnitTest
-
-# Build debug APK
-./gradlew assembleDebug
-```
-
-The APK will be generated in `app/build/outputs/apk/debug/`.
 
 ---
 
