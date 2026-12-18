@@ -8,6 +8,7 @@ const val MAX_BACKUP_EPOCH_DAY = 73050L  // 2170-01-01
 const val PREF_COMPACT_MODE_LEGACY = "compact_mode"
 const val PREF_COMPACT_HABITS = "compact_habits"
 const val PREF_COMPACT_TASKS = "compact_tasks"
+const val PREF_AUTO_FOLLOWUP = "auto_followup"
 
 fun resolveCompactMode(explicitValue: Boolean?, legacyValue: Boolean): Boolean =
     explicitValue ?: legacyValue
@@ -79,6 +80,7 @@ data class BackupSettings(
     val compactHabits: Boolean = false,
     val compactTasks: Boolean = false,
     val notifications: Boolean = true,
+    val autoFollowup: Boolean = true,
     val sound: Boolean = true,
     val haptics: Boolean = true,
     val matchAppIcon: Boolean = true

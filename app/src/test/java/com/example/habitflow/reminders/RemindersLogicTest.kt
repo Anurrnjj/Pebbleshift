@@ -157,4 +157,40 @@ class RemindersLogicTest {
         assertTrue(habitScheduledOnDay(habit, friday.toEpochDay()))
         assertFalse(habitScheduledOnDay(habit, saturday.toEpochDay()))
     }
+
+    @Test
+    fun snoozeDurationClampsTo20To60MinutesRange() {
+        assertEquals(20, normalizeSnoozeMinutes(null))
+        assertEquals(20, normalizeSnoozeMinutes(5))
+        assertEquals(20, normalizeSnoozeMinutes(15))
+        assertEquals(20, normalizeSnoozeMinutes(20))
+        assertEquals(30, normalizeSnoozeMinutes(30))
+        assertEquals(45, normalizeSnoozeMinutes(45))
+        assertEquals(60, normalizeSnoozeMinutes(60))
+        assertEquals(60, normalizeSnoozeMinutes(90))
+        assertEquals(20 * 60_000L, snoozeDurationMillis(null))
+        assertEquals(45 * 60_000L, snoozeDurationMillis(45))
+        assertEquals(60 * 60_000L, snoozeDurationMillis(120))
+    }
+
+    @Test
+    fun snoozePickerOptionsCover30To60MinutesAndFormatLabels() {
+        assertEquals(listOf(30, 45, 60), SNOOZE_PICKER_MINUTES.toList())
+        assertEquals("20 min", formatSnoozeActionLabel(20))
+        assertEquals("30 min", formatSnoozeActionLabel(30))
+        assertEquals("45 min", formatSnoozeActionLabel(45))
+        assertEquals("1 hour", formatSnoozeActionLabel(60))
+    }
+
+    @Test
+    fun autoFollowupAdvancesEvery10MinUpToCapAndRespectsToggle() {
+        assertEquals(10, AUTO_FOLLOWUP_DELAY_MINUTES)
+        assertEquals(10 * 60_000L, AUTO_FOLLOWUP_MILLIS)
+        assertEquals(1, nextAutoFollowupCount(0, autoFollowupEnabled = true))
+        assertEquals(2, nextAutoFollowupCount(1, autoFollowupEnabled = true))
+        assertEquals(3, nextAutoFollowupCount(2, autoFollowupEnabled = true))
+        assertNull(nextAutoFollowupCount(3, autoFollowupEnabled = true))
+        assertNull(nextAutoFollowupCount(0, autoFollowupEnabled = false))
+        assertEquals(1, nextAutoFollowupCount(-2, autoFollowupEnabled = true))
+    }
 }

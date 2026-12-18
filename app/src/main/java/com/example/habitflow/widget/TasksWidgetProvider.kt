@@ -62,7 +62,10 @@ class TasksWidgetProvider : AppWidgetProvider() {
                     val existing = app.db.tasks().get(taskId) ?: return@launch
                     if (existing.isRecurring) {
                         val todayEpoch = LocalDate.now().toEpochDay()
-                        app.repository.toggleNextTaskSlot(existing, todayEpoch, refreshWidgets = false)
+                        val markedDone = app.repository.toggleNextTaskSlot(existing, todayEpoch, refreshWidgets = false)
+                        if (markedDone) {
+                            app.reminders.dismiss("task", existing.id)
+                        }
                         val completed = app.db.tasks().allLogs()
                             .filter { it.taskId == existing.id && it.status == 1 }
                             .mapTo(HashSet()) { it.epochDay to it.slotIndex }

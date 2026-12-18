@@ -45,11 +45,13 @@ class BackupTest {
                 compactHabits = true,
                 compactTasks = false,
                 notifications = true,
+                autoFollowup = false,
                 sound = false,
                 haptics = true
             )
         )
         validateBackupPayload(payload)
+        assertEquals(true, BackupSettings().autoFollowup)
     }
 
     @Test(expected = IllegalArgumentException::class)

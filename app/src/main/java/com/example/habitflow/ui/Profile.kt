@@ -79,7 +79,6 @@ import androidx.room.withTransaction
 import com.example.habitflow.HabitApp
 import com.example.habitflow.R
 import com.example.habitflow.data.*
-import com.example.habitflow.reminders.TestNotificationResult
 import com.example.habitflow.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -381,6 +380,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
     var colorTheme by remember { mutableStateOf(GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id))) }
     var matchAppIcon by remember { mutableStateOf(prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)) }
     var notifications by remember { mutableStateOf(prefs.getBoolean("notifications", true)) }
+    var autoFollowup by remember { mutableStateOf(prefs.getBoolean(PREF_AUTO_FOLLOWUP, true)) }
     var compactHabits by remember { mutableStateOf(prefs.isHabitsCompact()) }
     var compactTasks by remember { mutableStateOf(prefs.isTasksCompact()) }
     var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
@@ -396,6 +396,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
             colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id))
             matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
             notifications = prefs.getBoolean("notifications", true)
+            autoFollowup = prefs.getBoolean(PREF_AUTO_FOLLOWUP, true)
             compactHabits = prefs.isHabitsCompact()
             compactTasks = prefs.isTasksCompact()
             haptics = prefs.getBoolean("haptics", true)
@@ -411,6 +412,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                 "color_theme" -> colorTheme = GlassColorTheme.fromId(prefs.getString("color_theme", GlassColorTheme.VIOLET.id))
                 AppIconManager.PREF_MATCH_APP_ICON -> matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
                 "notifications" -> notifications = prefs.getBoolean("notifications", true)
+                PREF_AUTO_FOLLOWUP -> autoFollowup = prefs.getBoolean(PREF_AUTO_FOLLOWUP, true)
                 PREF_COMPACT_HABITS -> compactHabits = prefs.isHabitsCompact()
                 PREF_COMPACT_TASKS -> compactTasks = prefs.isTasksCompact()
                 PREF_COMPACT_MODE_LEGACY -> {
@@ -1089,6 +1091,11 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                             prefs.edit().putBoolean("notifications", enabled).apply()
                             scope.launch { app.reminders.reschedule() }
                         }
+                        val setAutoFollowup: (Boolean) -> Unit = { enabled ->
+                            autoFollowup = enabled
+                            prefs.edit().putBoolean(PREF_AUTO_FOLLOWUP, enabled).apply()
+                            scope.launch { app.reminders.reschedule() }
+                        }
                         SettingsRow(
                             title = "Reminders",
                             subtitle = "Notify at scheduled habit & task times",
@@ -1097,6 +1104,21 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                 Switch(
                                     checked = notifications,
                                     onCheckedChange = setNotifications,
+                                    colors = pebbleSwitchColors()
+                                )
+                            }
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            title = "Auto-remind if missed",
+                            subtitle = "Notify again after 10 min if there's no reply",
+                            enabled = notifications,
+                            onClick = { setAutoFollowup(!autoFollowup) },
+                            trailing = {
+                                Switch(
+                                    checked = autoFollowup,
+                                    enabled = notifications,
+                                    onCheckedChange = setAutoFollowup,
                                     colors = pebbleSwitchColors()
                                 )
                             }
@@ -1155,20 +1177,6 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                             Uri.parse("package:${context.packageName}")
                                         )
                                     )
-                                }
-                            },
-                            trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
-                        )
-                        SettingsDivider()
-                        SettingsRow(
-                            title = "Send test notification",
-                            subtitle = "Check if alerts arrive right away",
-                            onClick = {
-                                when (app.reminders.sendTestNotification()) {
-                                    TestNotificationResult.SENT -> showNotice("Test notification sent.")
-                                    TestNotificationResult.APP_REMINDERS_OFF -> showNotice("Turn on Reminders above first.")
-                                    TestNotificationResult.SYSTEM_NOTIFICATIONS_OFF -> showNotice("Notifications are turned off in system settings.")
-                                    TestNotificationResult.CHANNEL_DISABLED -> showNotice("A reminder channel is muted in system settings.")
                                 }
                             },
                             trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
@@ -1750,6 +1758,7 @@ private fun readCurrentSettings(app: HabitApp): BackupSettings {
         compactHabits = prefs.isHabitsCompact(),
         compactTasks = prefs.isTasksCompact(),
         notifications = prefs.getBoolean("notifications", true),
+        autoFollowup = prefs.getBoolean(PREF_AUTO_FOLLOWUP, true),
         sound = prefs.getBoolean("sound", true),
         haptics = prefs.getBoolean("haptics", true),
         matchAppIcon = prefs.getBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
@@ -1767,6 +1776,7 @@ private fun applyRestoredSettings(app: HabitApp, settings: BackupSettings) {
         .putBoolean(PREF_COMPACT_TASKS, settings.compactTasks)
         .remove(PREF_COMPACT_MODE_LEGACY)
         .putBoolean("notifications", settings.notifications)
+        .putBoolean(PREF_AUTO_FOLLOWUP, settings.autoFollowup)
         .putBoolean("sound", settings.sound)
         .putBoolean("haptics", settings.haptics)
         .putBoolean(AppIconManager.PREF_MATCH_APP_ICON, settings.matchAppIcon)
@@ -1858,6 +1868,7 @@ suspend fun exportBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
             .put(PREF_COMPACT_TASKS, settings.compactTasks)
             .put(PREF_COMPACT_MODE_LEGACY, settings.compactHabits && settings.compactTasks)
             .put("notifications", settings.notifications)
+            .put(PREF_AUTO_FOLLOWUP, settings.autoFollowup)
             .put("sound", settings.sound)
             .put("haptics", settings.haptics)
             .put(AppIconManager.PREF_MATCH_APP_ICON, settings.matchAppIcon)
@@ -1973,6 +1984,7 @@ suspend fun importBackup(app: HabitApp, uri: Uri): Pair<Int, Int> {
                 legacyValue = legacyCompact
             ),
             notifications = s.optBoolean("notifications", true),
+            autoFollowup = s.optBoolean(PREF_AUTO_FOLLOWUP, true),
             sound = s.optBoolean("sound", true),
             haptics = s.optBoolean("haptics", true),
             matchAppIcon = s.optBoolean(AppIconManager.PREF_MATCH_APP_ICON, true)
