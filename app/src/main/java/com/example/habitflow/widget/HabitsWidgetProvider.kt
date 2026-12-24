@@ -63,7 +63,7 @@ class HabitsWidgetProvider : AppWidgetProvider() {
                     val nextDone = existing?.status != 1
                     app.repository.setDone(habitId, todayEpoch, nextDone, refreshWidgets = false)
                     if (nextDone) {
-                        app.reminders.dismiss("habit", habitId)
+                        app.reminders.dismissHabitForDay(habitId, todayEpoch)
                     }
                     WidgetUpdater.refreshHabitsNow(app)
                 } catch (e: CancellationException) {

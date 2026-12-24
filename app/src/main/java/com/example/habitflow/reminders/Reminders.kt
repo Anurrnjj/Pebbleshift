@@ -2,6 +2,7 @@ package com.example.habitflow.reminders
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -12,10 +13,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.habitflow.HabitApp
+import com.example.habitflow.MainActivity
 import com.example.habitflow.R
 import com.example.habitflow.data.Habit
 import com.example.habitflow.data.PREF_AUTO_FOLLOWUP
@@ -31,6 +34,8 @@ import com.example.habitflow.data.slotTimesMinutes
 import com.example.habitflow.ui.AppIconManager
 import com.example.habitflow.ui.GlassColorTheme
 import com.example.habitflow.ui.HabitIconCatalog
+import com.example.habitflow.ui.capitalizeFirst
+import com.example.habitflow.ui.normalizeIdentityLabel
 import com.example.habitflow.widget.WidgetDestination
 import com.example.habitflow.widget.WidgetRoutes
 import com.example.habitflow.widget.WidgetUpdater
@@ -47,18 +52,20 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private const val TAG = "PebbleReminders"
 internal const val CHANNEL_HABITS = "habit_reminders"
 internal const val CHANNEL_TASKS = "task_reminders"
 private const val PREFS_STATE = "reminder_state"
+private const val KEY_LAST_ZONE_ID = "meta:last_zone_id"
 private const val ACTION_REMINDER = "com.example.habitflow.REMINDER"
 private const val ACTION_SNOOZE_FIRE = "com.example.habitflow.SNOOZE_FIRE"
 private const val ACTION_FOLLOWUP_FIRE = "com.example.habitflow.FOLLOWUP_FIRE"
 private const val ACTION_MARK_DONE = "com.example.habitflow.MARK_DONE"
 private const val ACTION_SNOOZE = "com.example.habitflow.SNOOZE"
-private const val ACTION_SNOOZE_PICKER = "com.example.habitflow.SNOOZE_PICKER"
 private const val ACTION_DISMISS_NOTIF = "com.example.habitflow.DISMISS_NOTIF"
+private const val ACTION_OPEN_FROM_NOTIF = "com.example.habitflow.OPEN_FROM_NOTIF"
 private const val EXTRA_TYPE = "type"
 private const val EXTRA_ID = "id"
 private const val EXTRA_EPOCH_DAY = "epoch_day"
@@ -70,14 +77,19 @@ private const val EXTRA_NOTIF_TOKEN = "notif_token"
 internal const val AUTO_FOLLOWUP_DELAY_MINUTES = 10
 internal const val AUTO_FOLLOWUP_MILLIS = AUTO_FOLLOWUP_DELAY_MINUTES * 60_000L
 internal const val MAX_AUTO_FOLLOWUPS = 3
-internal const val MIN_SNOOZE_MINUTES = 20
-internal const val MAX_SNOOZE_MINUTES = 60
-internal const val DEFAULT_SNOOZE_MINUTES = 20
-internal val SNOOZE_PICKER_MINUTES = intArrayOf(30, 45, 60)
+internal const val MIN_SNOOZE_MINUTES = 5
+internal const val MAX_SNOOZE_MINUTES = 180
+internal const val QUICK_SNOOZE_MINUTES = 15
+internal const val LONG_SNOOZE_MINUTES = 60
+internal const val DEFAULT_SNOOZE_MINUTES = QUICK_SNOOZE_MINUTES
 internal const val CATCH_UP_WINDOW_MILLIS = 2 * 60 * 60_000L
 internal const val SWEEP_EARLY_LEEWAY_MILLIS = 15_000L
+private const val RECEIVER_WAKE_LOCK_TIMEOUT_MS = 15_000L
 private const val ACTION_QUICKBOOT = "android.intent.action.QUICKBOOT_POWERON"
 private const val ACTION_HTC_QUICKBOOT = "com.htc.intent.action.QUICKBOOT_POWERON"
+private const val ACTION_EXACT_ALARM_STATE_CHANGED = "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+private const val ACTION_APP_BLOCK_STATE_CHANGED = "android.app.action.APP_BLOCK_STATE_CHANGED"
+private const val ACTION_CHANNEL_BLOCK_STATE_CHANGED = "android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED"
 
 private val ALLOWED_BOOT_ACTIONS = setOf(
     Intent.ACTION_BOOT_COMPLETED,
@@ -87,8 +99,15 @@ private val ALLOWED_BOOT_ACTIONS = setOf(
     Intent.ACTION_DATE_CHANGED,
     Intent.ACTION_TIME_CHANGED,
     Intent.ACTION_TIMEZONE_CHANGED,
-    "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+    ACTION_EXACT_ALARM_STATE_CHANGED,
+    ACTION_APP_BLOCK_STATE_CHANGED,
+    ACTION_CHANNEL_BLOCK_STATE_CHANGED
 )
+
+private val notifTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a")
+private val notifDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
+private val multiSpaceRegex = Regex("\\s+")
+private val leadingArticleRegex = Regex("^(A|An|The|Someone)\\b")
 
 internal data class HabitTrigger(
     val epochDay: Long,
@@ -101,6 +120,12 @@ internal data class TaskSlotTrigger(
     val triggerAtMillis: Long
 )
 
+internal data class NotificationCopy(
+    val title: String,
+    val text: String,
+    val expandedText: String? = null
+)
+
 internal fun nextRecurringTaskTrigger(
     task: Task,
     minTrigger: ZonedDateTime,
@@ -108,12 +133,16 @@ internal fun nextRecurringTaskTrigger(
     minSlotKey: Pair<Long, Int>? = null
 ): TaskSlotTrigger? {
     if (task.id <= 0L || !task.isRecurring) return null
-    val offsetMinutes = task.repeatRemindOffsetMinutes ?: return null
+    val offsetMinutes = task.repeatRemindOffsetMinutes?.takeIf { it >= 0 } ?: return null
     val times = task.slotTimesMinutes()
     if (times.isEmpty()) return null
     val startEpoch = task.repeatStartEpochDay ?: return null
     val endEpoch = minOf(task.repeatEndEpochDay ?: return null, startEpoch + 3650L)
-    val scanStart = maxOf(startEpoch, minTrigger.toLocalDate().toEpochDay() - 1L)
+    val scanStart = maxOf(
+        startEpoch,
+        minTrigger.toLocalDate().toEpochDay() - 1L,
+        minSlotKey?.first ?: Long.MIN_VALUE
+    )
     if (scanStart > endEpoch) return null
 
     for (dayEpoch in scanStart..endEpoch) {
@@ -191,15 +220,50 @@ internal enum class DeliveryKind {
     AUTO_FOLLOWUP
 }
 
+internal fun isFiredAlarmCurrent(
+    deliveryKind: DeliveryKind,
+    extraTriggerAt: Long?,
+    persistedTriggerAt: Long,
+    expectedScheduledTriggerAt: Long? = null
+): Boolean = when (deliveryKind) {
+    DeliveryKind.SNOOZE, DeliveryKind.AUTO_FOLLOWUP ->
+        persistedTriggerAt > 0L && (extraTriggerAt == null || extraTriggerAt == persistedTriggerAt)
+    DeliveryKind.SCHEDULED -> when {
+        persistedTriggerAt > 0L && extraTriggerAt != null -> extraTriggerAt == persistedTriggerAt
+        persistedTriggerAt <= 0L && extraTriggerAt != null && expectedScheduledTriggerAt != null ->
+            extraTriggerAt == expectedScheduledTriggerAt
+        persistedTriggerAt <= 0L -> false
+        else -> true
+    }
+}
+
 internal fun normalizeSnoozeMinutes(minutes: Int?): Int =
     (minutes ?: DEFAULT_SNOOZE_MINUTES).coerceIn(MIN_SNOOZE_MINUTES, MAX_SNOOZE_MINUTES)
 
 internal fun snoozeDurationMillis(minutes: Int?): Long =
     normalizeSnoozeMinutes(minutes) * 60_000L
 
-internal fun formatSnoozeActionLabel(minutes: Int): String = when (minutes) {
-    60 -> "1 hour"
-    else -> "$minutes min"
+internal fun formatSnoozeActionLabel(minutes: Int): String {
+    val normalized = normalizeSnoozeMinutes(minutes)
+    return if (normalized % 60 == 0) {
+        "Snooze ${normalized / 60}h"
+    } else {
+        "Snooze ${normalized}m"
+    }
+}
+
+internal fun formatDeliverySubText(
+    deliveryKind: DeliveryKind,
+    followupAttempt: Int = 1,
+    maxFollowups: Int = MAX_AUTO_FOLLOWUPS
+): String? = when (deliveryKind) {
+    DeliveryKind.SCHEDULED -> null
+    DeliveryKind.SNOOZE -> "Snoozed reminder"
+    DeliveryKind.AUTO_FOLLOWUP -> {
+        val safeMax = maxFollowups.coerceAtLeast(1)
+        val clamped = followupAttempt.coerceIn(1, safeMax)
+        if (clamped >= safeMax) "Final follow-up" else "Follow-up $clamped of $safeMax"
+    }
 }
 
 internal fun nextAutoFollowupCount(
@@ -212,6 +276,138 @@ internal fun nextAutoFollowupCount(
     return if (next <= maxFollowups) next else null
 }
 
+internal fun hasHabitReminderScheduleChanged(previous: Habit?, updated: Habit): Boolean {
+    if (previous == null) return false
+    return previous.reminderMinutes != updated.reminderMinutes ||
+        previous.daysMask != updated.daysMask ||
+        previous.createdEpochDay != updated.createdEpochDay ||
+        previous.archived != updated.archived
+}
+
+internal fun hasTaskReminderScheduleChanged(previous: Task?, updated: Task): Boolean {
+    if (previous == null) return false
+    return previous.completed != updated.completed ||
+        previous.reminderAt != updated.reminderAt ||
+        previous.isRecurring != updated.isRecurring ||
+        previous.repeatStartEpochDay != updated.repeatStartEpochDay ||
+        previous.repeatEndEpochDay != updated.repeatEndEpochDay ||
+        previous.repeatDaysMask != updated.repeatDaysMask ||
+        previous.dailyTarget != updated.dailyTarget ||
+        previous.dailyTimesMinutes != updated.dailyTimesMinutes ||
+        previous.repeatRemindOffsetMinutes != updated.repeatRemindOffsetMinutes
+}
+
+private fun cleanSentenceText(raw: String): String =
+    raw.trim().replace(multiSpaceRegex, " ")
+
+private fun ensureSentencePunctuation(text: String): String {
+    if (text.isEmpty()) return text
+    return when (text.last()) {
+        '.', '!', '?' -> text
+        else -> "$text."
+    }
+}
+
+private fun formatIdentityPhrase(raw: String): String {
+    val normalized = normalizeIdentityLabel(raw)
+    if (normalized.isEmpty()) return ""
+    return leadingArticleRegex.replace(normalized) { match ->
+        match.value.lowercase(Locale.ROOT)
+    }
+}
+
+internal fun formatHabitNotificationCopy(h: Habit): NotificationCopy {
+    val glyph = HabitIconCatalog.fallbackEmoji(h.emoji)
+    val displayName = cleanSentenceText(h.name).capitalizeFirst().ifEmpty { "Habit reminder" }
+    val cue = cleanSentenceText(h.cue).trimEnd('.', '!').capitalizeFirst()
+    val identity = formatIdentityPhrase(h.identity)
+    val note = cleanSentenceText(h.note)
+
+    val title = "$glyph $displayName"
+    val shortText = when {
+        cue.isNotEmpty() && identity.isNotEmpty() -> "$cue · Vote to become $identity"
+        identity.isNotEmpty() -> ensureSentencePunctuation("Cast a vote to become $identity")
+        cue.isNotEmpty() -> ensureSentencePunctuation(cue)
+        note.isNotEmpty() -> note
+        else -> "Small steps build lasting change."
+    }
+    val expandedText = when {
+        note.isNotEmpty() && (cue.isNotEmpty() || identity.isNotEmpty()) -> "$shortText\nNote: $note"
+        shortText.length > 42 -> shortText
+        else -> null
+    }
+    return NotificationCopy(title = title, text = shortText, expandedText = expandedText)
+}
+
+internal fun formatTaskNotificationCopy(
+    t: Task,
+    nowZdt: ZonedDateTime = ZonedDateTime.now()
+): NotificationCopy {
+    val title = cleanSentenceText(t.title).capitalizeFirst().ifEmpty { "To-do reminder" }
+    val dueText = t.dueAt?.let { dueMillis ->
+        val dueZdt = Instant.ofEpochMilli(dueMillis).atZone(nowZdt.zone)
+        val timeStr = dueZdt.format(notifTimeFormatter)
+        val today = nowZdt.toLocalDate()
+        when (dueZdt.toLocalDate()) {
+            today -> "Due today at $timeStr"
+            today.plusDays(1) -> "Due tomorrow at $timeStr"
+            today.minusDays(1) -> "Due yesterday at $timeStr"
+            else -> "Due ${dueZdt.format(notifDateFormatter)} at $timeStr"
+        }
+    } ?: "To-do reminder"
+    return NotificationCopy(title = title, text = dueText)
+}
+
+internal fun formatRecurringTaskNotificationCopy(
+    t: Task,
+    epochDay: Long,
+    slotIndex: Int
+): NotificationCopy {
+    val title = cleanSentenceText(t.title).capitalizeFirst().ifEmpty { "Scheduled task" }
+    val times = t.slotTimesMinutes()
+    val target = t.effectiveDailyTarget
+    val safeSlot = slotIndex.coerceIn(0, (target - 1).coerceAtLeast(0))
+    val timeText = times.getOrNull(safeSlot)?.let(::formatScheduleMinutesFull)
+    val dayNum = t.dayNumberInCourse(epochDay)
+    val totalDays = t.scheduledDaysCount()
+    val text = buildString {
+        if (timeText != null) append(timeText)
+        if (target > 1) {
+            if (isNotEmpty()) append(" · ")
+            append("Check-in ${safeSlot + 1} of $target")
+        }
+        if (dayNum != null && totalDays > 1) {
+            if (isNotEmpty()) append(" · ")
+            append("Day $dayNum of $totalDays")
+        }
+        if (isEmpty()) append("Scheduled reminder")
+    }
+    return NotificationCopy(title = title, text = text)
+}
+
+internal fun nextExactMinuteMillis(nowMillis: Long, offsetMinutes: Int): Long {
+    val baseMinute = (nowMillis / 60_000L) * 60_000L
+    val ceilMinute = if (nowMillis % 60_000L == 0L) baseMinute else baseMinute + 60_000L
+    return ceilMinute + offsetMinutes.coerceAtLeast(1) * 60_000L
+}
+
+private fun acquireReceiverWakeLock(
+    context: Context,
+    tagSuffix: String,
+    timeoutMs: Long = RECEIVER_WAKE_LOCK_TIMEOUT_MS
+): PowerManager.WakeLock? {
+    return try {
+        val pm = context.getSystemService(PowerManager::class.java) ?: return null
+        pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PebbleShift:$tagSuffix").apply {
+            setReferenceCounted(false)
+            acquire(timeoutMs)
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Unable to acquire wake lock for $tagSuffix", e)
+        null
+    }
+}
+
 class Reminders(private val context: Context) {
     private val alarm: AlarmManager? = context.getSystemService(AlarmManager::class.java)
     private val notificationsManager: NotificationManager? = context.getSystemService(NotificationManager::class.java)
@@ -219,6 +415,9 @@ class Reminders(private val context: Context) {
     private val statePrefs by lazy { context.getSharedPreferences(PREFS_STATE, Context.MODE_PRIVATE) }
     private val alarmLock = Any()
     private val rescheduleMutex = Mutex()
+
+    @Volatile
+    private var lastRescheduleElapsedMs: Long = 0L
 
     private fun schedKey(type: String, id: Long) = "sched:$type:$id"
     private fun schedDayKey(type: String, id: Long) = "sched_day:$type:$id"
@@ -232,6 +431,8 @@ class Reminders(private val context: Context) {
     private fun followupSlotKey(type: String, id: Long) = "followup_slot:$type:$id"
     private fun followupCountKey(type: String, id: Long) = "followup_count:$type:$id"
     private fun notifTokenKey(type: String, id: Long) = "notif_token:$type:$id"
+    private fun notifDayKey(type: String, id: Long) = "notif_day:$type:$id"
+    private fun notifSlotKey(type: String, id: Long) = "notif_slot:$type:$id"
 
     private fun brandColor(): Int {
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -249,14 +450,18 @@ class Reminders(private val context: Context) {
         }
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_HABITS, "Habit reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Identity-based reminders for your habits"
+                description = "Scheduled reminders for your habits"
                 enableVibration(true)
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_TASKS, "To-do reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Direct reminders for your to-do tasks"
+                description = "Scheduled reminders for your to-do tasks"
                 enableVibration(true)
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
     }
@@ -346,6 +551,29 @@ class Reminders(private val context: Context) {
         )
     }
 
+    private fun notificationLaunchPendingIntent(
+        type: String,
+        id: Long,
+        notifToken: Long
+    ): PendingIntent {
+        val destination = if (type == "task") WidgetDestination.TASKS else WidgetDestination.HABITS
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_FROM_NOTIF
+            data = Uri.parse("habitflow://open-notif/$type/$id")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(WidgetRoutes.EXTRA_DESTINATION, destination.routeKey)
+            putExtra(EXTRA_TYPE, type)
+            putExtra(EXTRA_ID, id)
+            putExtra(EXTRA_NOTIF_TOKEN, notifToken)
+        }
+        return PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     private fun cancelAlarm(action: String, uriPath: String, type: String, id: Long) {
         val existing = PendingIntent.getBroadcast(
             context,
@@ -420,6 +648,10 @@ class Reminders(private val context: Context) {
         statePrefs.edit()
             .putLong(notifiedKey(type, id), triggerAtMillis)
             .commit()
+    }
+
+    private fun clearNotified(type: String, id: Long) {
+        statePrefs.edit().remove(notifiedKey(type, id)).commit()
     }
 
     private fun getScheduledAt(type: String, id: Long): Long =
@@ -502,18 +734,35 @@ class Reminders(private val context: Context) {
     private fun getFollowupCount(type: String, id: Long): Int =
         statePrefs.getInt(followupCountKey(type, id), 1).coerceAtLeast(1)
 
-    private fun nextNotifToken(type: String, id: Long): Long {
+    private fun recordDisplayedNotification(type: String, id: Long, epochDay: Long? = null, slotIndex: Int? = null): Long {
         val prev = statePrefs.getLong(notifTokenKey(type, id), 0L)
         val token = maxOf(System.currentTimeMillis(), prev + 1L)
-        statePrefs.edit().putLong(notifTokenKey(type, id), token).commit()
+        statePrefs.edit().apply {
+            putLong(notifTokenKey(type, id), token)
+            if (epochDay != null) putLong(notifDayKey(type, id), epochDay)
+            else remove(notifDayKey(type, id))
+            if (slotIndex != null) putInt(notifSlotKey(type, id), slotIndex)
+            else remove(notifSlotKey(type, id))
+            commit()
+        }
         return token
     }
 
     private fun getNotifToken(type: String, id: Long): Long? =
         if (statePrefs.contains(notifTokenKey(type, id))) statePrefs.getLong(notifTokenKey(type, id), 0L).takeIf { it > 0L } else null
 
-    private fun clearNotifToken(type: String, id: Long) {
-        statePrefs.edit().remove(notifTokenKey(type, id)).commit()
+    private fun getNotifDay(type: String, id: Long): Long? =
+        if (statePrefs.contains(notifDayKey(type, id))) statePrefs.getLong(notifDayKey(type, id), 0L) else null
+
+    private fun getNotifSlot(type: String, id: Long): Int? =
+        if (statePrefs.contains(notifSlotKey(type, id))) statePrefs.getInt(notifSlotKey(type, id), 0) else null
+
+    private fun clearNotifMeta(type: String, id: Long) {
+        statePrefs.edit()
+            .remove(notifTokenKey(type, id))
+            .remove(notifDayKey(type, id))
+            .remove(notifSlotKey(type, id))
+            .commit()
     }
 
     private fun clearAllItemState(type: String, id: Long) {
@@ -530,6 +779,8 @@ class Reminders(private val context: Context) {
             .remove(followupSlotKey(type, id))
             .remove(followupCountKey(type, id))
             .remove(notifTokenKey(type, id))
+            .remove(notifDayKey(type, id))
+            .remove(notifSlotKey(type, id))
             .commit()
     }
 
@@ -546,7 +797,9 @@ class Reminders(private val context: Context) {
                     key.startsWith("followup_day:") ||
                     key.startsWith("followup_slot:") ||
                     key.startsWith("followup_count:") ||
-                    key.startsWith("notif_token:")
+                    key.startsWith("notif_token:") ||
+                    key.startsWith("notif_day:") ||
+                    key.startsWith("notif_slot:")
             }
             if (keysToRemove.isNotEmpty()) {
                 val editor = statePrefs.edit()
@@ -568,9 +821,55 @@ class Reminders(private val context: Context) {
             cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", type, id)
             clearSnooze(type, id)
             clearFollowup(type, id)
-            clearNotifToken(type, id)
+            clearNotifMeta(type, id)
             notificationsManager?.cancel("$type:$id", 0)
         }
+    }
+
+    fun dismissHabitForDay(habitId: Long, epochDay: Long) {
+        synchronized(alarmLock) {
+            val todayEpoch = LocalDate.now().toEpochDay()
+            val snoozeDay = getSnoozeDay("habit", habitId)
+            if (getSnoozeAt("habit", habitId) > 0L && (snoozeDay == null || snoozeDay == epochDay)) {
+                cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "habit", habitId)
+                clearSnooze("habit", habitId)
+            }
+            val followupDay = getFollowupDay("habit", habitId)
+            if (getFollowupAt("habit", habitId) > 0L && (followupDay == null || followupDay == epochDay)) {
+                cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", habitId)
+                clearFollowup("habit", habitId)
+            }
+            val notifDay = getNotifDay("habit", habitId)
+            if (notifDay == epochDay || (notifDay == null && epochDay == todayEpoch)) {
+                clearNotifMeta("habit", habitId)
+                notificationsManager?.cancel("habit:$habitId", 0)
+            }
+        }
+    }
+
+    fun reconcileRecurringTaskDone(task: Task, completedSlots: Set<Pair<Long, Int>>) {
+        if (task.id <= 0L) return
+        synchronized(alarmLock) {
+            val snoozeDay = getSnoozeDay("task", task.id)
+            val snoozeSlot = getSnoozeSlot("task", task.id)
+            if (getSnoozeAt("task", task.id) > 0L && snoozeDay != null && snoozeSlot != null && (snoozeDay to snoozeSlot) in completedSlots) {
+                cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", task.id)
+                clearSnooze("task", task.id)
+            }
+            val followupDay = getFollowupDay("task", task.id)
+            val followupSlot = getFollowupSlot("task", task.id)
+            if (getFollowupAt("task", task.id) > 0L && followupDay != null && followupSlot != null && (followupDay to followupSlot) in completedSlots) {
+                cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", task.id)
+                clearFollowup("task", task.id)
+            }
+            val notifDay = getNotifDay("task", task.id)
+            val notifSlot = getNotifSlot("task", task.id)
+            if (notifDay != null && notifSlot != null && (notifDay to notifSlot) in completedSlots) {
+                clearNotifMeta("task", task.id)
+                notificationsManager?.cancel("task:${task.id}", 0)
+            }
+        }
+        task(task, completedSlots = completedSlots)
     }
 
     fun dismissAutoFollowup(type: String, id: Long, expectedToken: Long? = null) {
@@ -581,7 +880,7 @@ class Reminders(private val context: Context) {
             }
             cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", type, id)
             clearFollowup(type, id)
-            clearNotifToken(type, id)
+            clearNotifMeta(type, id)
         }
     }
 
@@ -607,7 +906,7 @@ class Reminders(private val context: Context) {
             cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", type, id)
             clearSnooze(type, id)
             clearFollowup(type, id)
-            clearNotifToken(type, id)
+            clearNotifMeta(type, id)
             notificationsManager?.cancel("$type:$id", 0)
             if (!notificationsEnabled()) return
             val fireAt = System.currentTimeMillis() + snoozeDurationMillis(durationMinutes)
@@ -645,7 +944,40 @@ class Reminders(private val context: Context) {
         }
     }
 
-    fun habit(h: Habit) = scheduleHabit(h, ZonedDateTime.now(), minEpochDay = null)
+    fun onHabitSaved(previous: Habit?, updated: Habit) {
+        if (updated.id <= 0L) return
+        if (hasHabitReminderScheduleChanged(previous, updated)) {
+            synchronized(alarmLock) {
+                cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "habit", updated.id)
+                cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", updated.id)
+                clearSnooze("habit", updated.id)
+                clearFollowup("habit", updated.id)
+                clearNotifMeta("habit", updated.id)
+                clearNotified("habit", updated.id)
+                notificationsManager?.cancel("habit:${updated.id}", 0)
+            }
+        }
+        habit(updated)
+    }
+
+    fun onTaskSaved(previous: Task?, updated: Task, completedSlots: Set<Pair<Long, Int>> = emptySet()) {
+        if (updated.id <= 0L) return
+        if (hasTaskReminderScheduleChanged(previous, updated)) {
+            synchronized(alarmLock) {
+                cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", updated.id)
+                cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", updated.id)
+                clearSnooze("task", updated.id)
+                clearFollowup("task", updated.id)
+                clearNotifMeta("task", updated.id)
+                clearNotified("task", updated.id)
+                notificationsManager?.cancel("task:${updated.id}", 0)
+            }
+        }
+        task(updated, completedSlots = completedSlots)
+    }
+
+    fun habit(h: Habit, minTrigger: ZonedDateTime = ZonedDateTime.now()) =
+        scheduleHabit(h, minTrigger, minEpochDay = null)
 
     internal fun habitAfterFire(
         h: Habit,
@@ -673,7 +1005,7 @@ class Reminders(private val context: Context) {
                 cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", h.id)
                 clearSnooze("habit", h.id)
                 clearFollowup("habit", h.id)
-                clearNotifToken("habit", h.id)
+                clearNotifMeta("habit", h.id)
                 notificationsManager?.cancel("habit:${h.id}", 0)
                 return
             }
@@ -684,7 +1016,7 @@ class Reminders(private val context: Context) {
                 cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", h.id)
                 clearSnooze("habit", h.id)
                 clearFollowup("habit", h.id)
-                clearNotifToken("habit", h.id)
+                clearNotifMeta("habit", h.id)
                 notificationsManager?.cancel("habit:${h.id}", 0)
                 return
             }
@@ -710,13 +1042,13 @@ class Reminders(private val context: Context) {
         synchronized(alarmLock) {
             cancelAlarm(ACTION_REMINDER, "reminder", "task", t.id)
             if (t.isRecurring) {
-                if (!notificationsEnabled() || t.repeatRemindOffsetMinutes == null) {
+                if (!notificationsEnabled() || t.repeatRemindOffsetMinutes == null || t.slotTimesMinutes().isEmpty()) {
                     clearScheduled("task", t.id)
                     cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", t.id)
                     cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
                     clearSnooze("task", t.id)
                     clearFollowup("task", t.id)
-                    clearNotifToken("task", t.id)
+                    clearNotifMeta("task", t.id)
                     notificationsManager?.cancel("task:${t.id}", 0)
                     return
                 }
@@ -744,11 +1076,12 @@ class Reminders(private val context: Context) {
                 cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
                 clearSnooze("task", t.id)
                 clearFollowup("task", t.id)
-                clearNotifToken("task", t.id)
+                clearNotifMeta("task", t.id)
                 notificationsManager?.cancel("task:${t.id}", 0)
                 return
             }
-            if (reminderAt > System.currentTimeMillis()) {
+            val minTriggerMillis = minTrigger.toInstant().toEpochMilli()
+            if (reminderAt > minTriggerMillis) {
                 recordScheduled("task", t.id, reminderAt)
                 scheduleAlarm(
                     action = ACTION_REMINDER,
@@ -778,8 +1111,7 @@ class Reminders(private val context: Context) {
             val hasPendingSnooze = synchronized(alarmLock) { getSnoozeAt("habit", habit.id) > System.currentTimeMillis() }
             if (hasPendingSnooze) return false
         }
-        if (targetEpochDay < habit.createdEpochDay) return false
-        if (deliveryKind == DeliveryKind.SCHEDULED && !habitScheduledOnDay(habit, targetEpochDay)) return false
+        if (!habitScheduledOnDay(habit, targetEpochDay)) return false
         if (app.db.habits().entry(habit.id, targetEpochDay)?.status == 1) return false
 
         val alreadyNotified = synchronized(alarmLock) {
@@ -788,7 +1120,7 @@ class Reminders(private val context: Context) {
                 getLastNotifiedAt("habit", habit.id) == triggerAtMillis
         }
         if (alreadyNotified) return false
-        val delivered = notifyHabit(habit, targetEpochDay, deliveryKind)
+        val delivered = notifyHabit(habit, targetEpochDay, deliveryKind, followupAttempt)
         if (delivered) {
             if (deliveryKind == DeliveryKind.SCHEDULED && triggerAtMillis > 0L) {
                 synchronized(alarmLock) {
@@ -807,7 +1139,7 @@ class Reminders(private val context: Context) {
         deliveryKind: DeliveryKind,
         followupAttempt: Int = 0
     ): Boolean {
-        if (task.completed || !notificationsEnabled()) return false
+        if (task.completed || task.isRecurring || !notificationsEnabled()) return false
         if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) {
             if (!autoFollowupEnabled()) return false
             val hasPendingSnooze = synchronized(alarmLock) { getSnoozeAt("task", task.id) > System.currentTimeMillis() }
@@ -821,7 +1153,7 @@ class Reminders(private val context: Context) {
                 getLastNotifiedAt("task", task.id) == triggerAtMillis
         }
         if (alreadyNotified) return false
-        val delivered = notifyTask(task, deliveryKind)
+        val delivered = notifyTask(task, deliveryKind, followupAttempt)
         if (delivered) {
             if (deliveryKind == DeliveryKind.SCHEDULED && triggerAtMillis > 0L) {
                 synchronized(alarmLock) {
@@ -844,13 +1176,16 @@ class Reminders(private val context: Context) {
         followupAttempt: Int = 0
     ): Boolean {
         if (!task.isRecurring || !notificationsEnabled()) return false
+        if (slotIndex !in 0 until task.effectiveDailyTarget) return false
+        if (!task.isScheduledOn(targetEpochDay)) return false
         if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) {
             if (!autoFollowupEnabled()) return false
             val hasPendingSnooze = synchronized(alarmLock) { getSnoozeAt("task", task.id) > System.currentTimeMillis() }
             if (hasPendingSnooze) return false
         }
-        if (deliveryKind == DeliveryKind.SCHEDULED && task.repeatRemindOffsetMinutes == null) return false
-        if (deliveryKind == DeliveryKind.SCHEDULED && !task.isScheduledOn(targetEpochDay)) return false
+        if (deliveryKind == DeliveryKind.SCHEDULED &&
+            (task.repeatRemindOffsetMinutes == null || task.slotTimesMinutes().getOrNull(slotIndex) == null)
+        ) return false
         if (app.db.tasks().log(task.id, targetEpochDay, slotIndex)?.status == 1) return false
 
         val alreadyNotified = synchronized(alarmLock) {
@@ -859,7 +1194,7 @@ class Reminders(private val context: Context) {
                 getLastNotifiedAt("task", task.id) == triggerAtMillis
         }
         if (alreadyNotified) return false
-        val delivered = notifyRecurringTask(task, targetEpochDay, slotIndex, deliveryKind)
+        val delivered = notifyRecurringTask(task, targetEpochDay, slotIndex, deliveryKind, followupAttempt)
         if (delivered) {
             if (deliveryKind == DeliveryKind.SCHEDULED && triggerAtMillis > 0L) {
                 synchronized(alarmLock) {
@@ -896,90 +1231,90 @@ class Reminders(private val context: Context) {
             }
             val nowMillis = System.currentTimeMillis()
             val todayEpoch = LocalDate.now().toEpochDay()
+            var handledPrimaryItem = false
+
             if (type == "habit") {
                 val habit = app.db.habits().get(id)
                 if (habit != null && habit.reminderMinutes != null && !habit.archived) {
-                    val persistedTrigger = synchronized(alarmLock) {
+                    val (persistedTrigger, persistedDay, persistedCount) = synchronized(alarmLock) {
                         when (deliveryKind) {
-                            DeliveryKind.SNOOZE -> getSnoozeAt("habit", id)
-                            DeliveryKind.AUTO_FOLLOWUP -> getFollowupAt("habit", id)
-                            DeliveryKind.SCHEDULED -> getScheduledAt("habit", id)
+                            DeliveryKind.SNOOZE -> Triple(getSnoozeAt("habit", id), getSnoozeDay("habit", id), 0)
+                            DeliveryKind.AUTO_FOLLOWUP -> Triple(getFollowupAt("habit", id), getFollowupDay("habit", id), getFollowupCount("habit", id))
+                            DeliveryKind.SCHEDULED -> Triple(getScheduledAt("habit", id), getScheduledDay("habit", id), 0)
                         }
                     }
-                    val persistedDay = synchronized(alarmLock) {
-                        when (deliveryKind) {
-                            DeliveryKind.SNOOZE -> getSnoozeDay("habit", id)
-                            DeliveryKind.AUTO_FOLLOWUP -> getFollowupDay("habit", id)
-                            DeliveryKind.SCHEDULED -> getScheduledDay("habit", id)
+                    if (isFiredAlarmCurrent(deliveryKind, extraTriggerAt, persistedTrigger)) {
+                        val triggerAt = extraTriggerAt?.takeIf { it > 0L } ?: persistedTrigger
+                        val targetDay = extraEpochDay ?: persistedDay ?: todayEpoch
+                        val attempt = if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) {
+                            extraFollowupCount ?: persistedCount
+                        } else {
+                            0
                         }
-                    }
-                    val persistedCount = synchronized(alarmLock) {
-                        if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) getFollowupCount("habit", id) else 0
-                    }
-                    val triggerAt = extraTriggerAt?.takeIf { it > 0L } ?: persistedTrigger
-                    val targetDay = extraEpochDay ?: persistedDay ?: todayEpoch
-                    val attempt = if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) {
-                        extraFollowupCount ?: persistedCount
-                    } else {
-                        0
-                    }
-                    synchronized(alarmLock) {
-                        if (deliveryKind == DeliveryKind.SNOOZE) clearSnooze("habit", id)
-                        cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", id)
-                        clearFollowup("habit", id)
-                    }
-                    deliverHabitIfDue(app, habit, targetDay, triggerAt, deliveryKind, followupAttempt = attempt)
-                    if (deliveryKind == DeliveryKind.SCHEDULED) {
-                        habitAfterFire(habit, firedEpochDay = targetDay, firedTriggerMillis = triggerAt)
+                        synchronized(alarmLock) {
+                            if (deliveryKind == DeliveryKind.SNOOZE) {
+                                clearSnooze("habit", id)
+                            } else if (deliveryKind == DeliveryKind.SCHEDULED) {
+                                val existingSnooze = getSnoozeAt("habit", id)
+                                if (existingSnooze > 0L && existingSnooze <= nowMillis + SWEEP_EARLY_LEEWAY_MILLIS) {
+                                    cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "habit", id)
+                                    clearSnooze("habit", id)
+                                }
+                            }
+                            cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", id)
+                            clearFollowup("habit", id)
+                        }
+                        deliverHabitIfDue(app, habit, targetDay, triggerAt, deliveryKind, followupAttempt = attempt)
+                        if (deliveryKind == DeliveryKind.SCHEDULED) {
+                            habitAfterFire(habit, firedEpochDay = targetDay, firedTriggerMillis = triggerAt)
+                        }
+                        handledPrimaryItem = true
                     }
                 } else {
                     cancel("habit", id)
+                    handledPrimaryItem = true
                 }
             } else if (type == "task") {
                 val task = app.db.tasks().get(id)
                 if (task != null && task.isRecurring) {
-                    val persistedTrigger = synchronized(alarmLock) {
+                    val (persistedTrigger, persistedDay, persistedSlot) = synchronized(alarmLock) {
                         when (deliveryKind) {
-                            DeliveryKind.SNOOZE -> getSnoozeAt("task", id)
-                            DeliveryKind.AUTO_FOLLOWUP -> getFollowupAt("task", id)
-                            DeliveryKind.SCHEDULED -> getScheduledAt("task", id)
-                        }
-                    }
-                    val persistedDay = synchronized(alarmLock) {
-                        when (deliveryKind) {
-                            DeliveryKind.SNOOZE -> getSnoozeDay("task", id)
-                            DeliveryKind.AUTO_FOLLOWUP -> getFollowupDay("task", id)
-                            DeliveryKind.SCHEDULED -> getScheduledDay("task", id)
-                        }
-                    }
-                    val persistedSlot = synchronized(alarmLock) {
-                        when (deliveryKind) {
-                            DeliveryKind.SNOOZE -> getSnoozeSlot("task", id)
-                            DeliveryKind.AUTO_FOLLOWUP -> getFollowupSlot("task", id)
-                            DeliveryKind.SCHEDULED -> getScheduledSlot("task", id)
+                            DeliveryKind.SNOOZE -> Triple(getSnoozeAt("task", id), getSnoozeDay("task", id), getSnoozeSlot("task", id))
+                            DeliveryKind.AUTO_FOLLOWUP -> Triple(getFollowupAt("task", id), getFollowupDay("task", id), getFollowupSlot("task", id))
+                            DeliveryKind.SCHEDULED -> Triple(getScheduledAt("task", id), getScheduledDay("task", id), getScheduledSlot("task", id))
                         }
                     }
                     val persistedCount = synchronized(alarmLock) {
                         if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) getFollowupCount("task", id) else 0
                     }
-                    val triggerAt = extraTriggerAt?.takeIf { it > 0L } ?: persistedTrigger
-                    val targetDay = extraEpochDay ?: persistedDay ?: todayEpoch
-                    val targetSlot = extraSlotIndex ?: persistedSlot ?: 0
-                    val attempt = if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) {
-                        extraFollowupCount ?: persistedCount
-                    } else {
-                        0
-                    }
-                    synchronized(alarmLock) {
-                        if (deliveryKind == DeliveryKind.SNOOZE) clearSnooze("task", id)
-                        cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", id)
-                        clearFollowup("task", id)
-                    }
-                    deliverRecurringTaskIfDue(app, task, targetDay, targetSlot, triggerAt, deliveryKind, followupAttempt = attempt)
-                    if (deliveryKind == DeliveryKind.SCHEDULED) {
-                        val completedSlots = completedSlotKeysFor(app.db.tasks().allLogs(), task.id)
-                        val minNext = ZonedDateTime.now().plusSeconds(15)
-                        task(task, completedSlots = completedSlots, minTrigger = minNext, minSlotKey = targetDay to targetSlot)
+                    if (isFiredAlarmCurrent(deliveryKind, extraTriggerAt, persistedTrigger)) {
+                        val triggerAt = extraTriggerAt?.takeIf { it > 0L } ?: persistedTrigger
+                        val targetDay = extraEpochDay ?: persistedDay ?: todayEpoch
+                        val targetSlot = extraSlotIndex ?: persistedSlot ?: 0
+                        val attempt = if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) {
+                            extraFollowupCount ?: persistedCount
+                        } else {
+                            0
+                        }
+                        synchronized(alarmLock) {
+                            if (deliveryKind == DeliveryKind.SNOOZE) {
+                                clearSnooze("task", id)
+                            } else if (deliveryKind == DeliveryKind.SCHEDULED) {
+                                val existingSnooze = getSnoozeAt("task", id)
+                                if (existingSnooze > 0L && existingSnooze <= nowMillis + SWEEP_EARLY_LEEWAY_MILLIS) {
+                                    cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", id)
+                                    clearSnooze("task", id)
+                                }
+                            }
+                            cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", id)
+                            clearFollowup("task", id)
+                        }
+                        deliverRecurringTaskIfDue(app, task, targetDay, targetSlot, triggerAt, deliveryKind, followupAttempt = attempt)
+                        if (deliveryKind == DeliveryKind.SCHEDULED) {
+                            val completedSlots = completedSlotKeysFor(app.db.tasks().allLogs(), task.id)
+                            task(task, completedSlots = completedSlots, minTrigger = ZonedDateTime.now(), minSlotKey = targetDay to targetSlot)
+                        }
+                        handledPrimaryItem = true
                     }
                 } else if (task != null && !task.completed) {
                     val persistedTrigger = synchronized(alarmLock) {
@@ -992,30 +1327,48 @@ class Reminders(private val context: Context) {
                     val persistedCount = synchronized(alarmLock) {
                         if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) getFollowupCount("task", id) else 0
                     }
-                    val triggerAt = extraTriggerAt?.takeIf { it > 0L }
-                        ?: persistedTrigger.takeIf { it > 0L }
-                        ?: (task.reminderAt ?: 0L)
-                    val attempt = if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) {
-                        extraFollowupCount ?: persistedCount
-                    } else {
-                        0
-                    }
-                    synchronized(alarmLock) {
-                        if (deliveryKind == DeliveryKind.SNOOZE) clearSnooze("task", id)
-                        cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", id)
-                        clearFollowup("task", id)
-                    }
-                    deliverTaskIfDue(task, triggerAt, deliveryKind, followupAttempt = attempt)
-                    if (deliveryKind == DeliveryKind.SCHEDULED) {
-                        synchronized(alarmLock) { clearScheduled("task", id) }
+                    if (isFiredAlarmCurrent(deliveryKind, extraTriggerAt, persistedTrigger, expectedScheduledTriggerAt = task.reminderAt)) {
+                        val triggerAt = extraTriggerAt?.takeIf { it > 0L }
+                            ?: persistedTrigger.takeIf { it > 0L }
+                            ?: (task.reminderAt ?: 0L)
+                        val attempt = if (deliveryKind == DeliveryKind.AUTO_FOLLOWUP) {
+                            extraFollowupCount ?: persistedCount
+                        } else {
+                            0
+                        }
+                        synchronized(alarmLock) {
+                            if (deliveryKind == DeliveryKind.SNOOZE) {
+                                clearSnooze("task", id)
+                            } else if (deliveryKind == DeliveryKind.SCHEDULED) {
+                                val existingSnooze = getSnoozeAt("task", id)
+                                if (existingSnooze > 0L && existingSnooze <= nowMillis + SWEEP_EARLY_LEEWAY_MILLIS) {
+                                    cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", id)
+                                    clearSnooze("task", id)
+                                }
+                            }
+                            cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", id)
+                            clearFollowup("task", id)
+                        }
+                        deliverTaskIfDue(task, triggerAt, deliveryKind, followupAttempt = attempt)
+                        if (deliveryKind == DeliveryKind.SCHEDULED) {
+                            synchronized(alarmLock) { clearScheduled("task", id) }
+                        }
+                        handledPrimaryItem = true
                     }
                 } else {
                     cancel("task", id)
+                    handledPrimaryItem = true
                 }
             }
+
             // Coalesced sweep: deliver any other reminders due right now or recently delayed by Doze
-            // in the same wakeup, and advance their next alarm.
-            sweepDueRemindersLocked(app, nowMillis, earlyLeewayMillis = SWEEP_EARLY_LEEWAY_MILLIS)
+            // in the same wakeup, without double-delivering the primary item just handled above.
+            sweepDueRemindersLocked(
+                app = app,
+                nowMillis = nowMillis,
+                earlyLeewayMillis = SWEEP_EARLY_LEEWAY_MILLIS,
+                skipItem = if (handledPrimaryItem) type to id else null
+            )
         }
     }
 
@@ -1032,7 +1385,8 @@ class Reminders(private val context: Context) {
     private suspend fun sweepDueRemindersLocked(
         app: HabitApp,
         nowMillis: Long,
-        earlyLeewayMillis: Long
+        earlyLeewayMillis: Long,
+        skipItem: Pair<String, Long>? = null
     ) {
         if (!notificationsEnabled()) return
         val todayEpoch = LocalDate.now().toEpochDay()
@@ -1040,6 +1394,9 @@ class Reminders(private val context: Context) {
         val habits = app.db.habits().all()
         for (h in habits) {
             if (h.archived || h.reminderMinutes == null) continue
+            if (skipItem != null && skipItem.first == "habit" && skipItem.second == h.id) continue
+            var deliveredThisItem = false
+
             val (schedAt, schedDay, lastNotified) = synchronized(alarmLock) {
                 Triple(
                     getScheduledAt("habit", h.id),
@@ -1050,51 +1407,69 @@ class Reminders(private val context: Context) {
             if (isCatchUpEligible(schedAt, lastNotified, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
                 val targetDay = schedDay ?: Instant.ofEpochMilli(schedAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
                 synchronized(alarmLock) {
+                    val existingSnooze = getSnoozeAt("habit", h.id)
+                    if (existingSnooze > 0L && existingSnooze <= nowMillis + earlyLeewayMillis) {
+                        cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "habit", h.id)
+                        clearSnooze("habit", h.id)
+                    }
                     cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", h.id)
                     clearFollowup("habit", h.id)
                 }
-                deliverHabitIfDue(app, h, targetDay, schedAt, deliveryKind = DeliveryKind.SCHEDULED)
+                if (deliverHabitIfDue(app, h, targetDay, schedAt, deliveryKind = DeliveryKind.SCHEDULED)) {
+                    deliveredThisItem = true
+                }
                 habitAfterFire(h, firedEpochDay = targetDay, firedTriggerMillis = schedAt)
             }
-            val (snoozeAt, snoozeDay) = synchronized(alarmLock) {
-                getSnoozeAt("habit", h.id) to getSnoozeDay("habit", h.id)
-            }
-            if (isCatchUpEligible(snoozeAt, null, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
-                synchronized(alarmLock) {
-                    cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "habit", h.id)
-                    clearSnooze("habit", h.id)
-                    cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", h.id)
-                    clearFollowup("habit", h.id)
+
+            if (!deliveredThisItem) {
+                val (snoozeAt, snoozeDay) = synchronized(alarmLock) {
+                    getSnoozeAt("habit", h.id) to getSnoozeDay("habit", h.id)
                 }
-                deliverHabitIfDue(app, h, snoozeDay ?: todayEpoch, snoozeAt, deliveryKind = DeliveryKind.SNOOZE)
-            }
-            val (followupAt, followupDay, followupCount) = synchronized(alarmLock) {
-                Triple(getFollowupAt("habit", h.id), getFollowupDay("habit", h.id), getFollowupCount("habit", h.id))
-            }
-            if (followupAt > 0L && !followupOn) {
-                synchronized(alarmLock) {
-                    cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", h.id)
-                    clearFollowup("habit", h.id)
+                if (isCatchUpEligible(snoozeAt, null, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
+                    synchronized(alarmLock) {
+                        cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "habit", h.id)
+                        clearSnooze("habit", h.id)
+                        cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", h.id)
+                        clearFollowup("habit", h.id)
+                    }
+                    if (deliverHabitIfDue(app, h, snoozeDay ?: todayEpoch, snoozeAt, deliveryKind = DeliveryKind.SNOOZE)) {
+                        deliveredThisItem = true
+                    }
                 }
-            } else if (isCatchUpEligible(followupAt, null, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
-                synchronized(alarmLock) {
-                    cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", h.id)
-                    clearFollowup("habit", h.id)
+            }
+
+            if (!deliveredThisItem) {
+                val (followupAt, followupDay, followupCount) = synchronized(alarmLock) {
+                    Triple(getFollowupAt("habit", h.id), getFollowupDay("habit", h.id), getFollowupCount("habit", h.id))
                 }
-                deliverHabitIfDue(
-                    app = app,
-                    habit = h,
-                    targetEpochDay = followupDay ?: todayEpoch,
-                    triggerAtMillis = followupAt,
-                    deliveryKind = DeliveryKind.AUTO_FOLLOWUP,
-                    followupAttempt = followupCount
-                )
+                if (followupAt > 0L && !followupOn) {
+                    synchronized(alarmLock) {
+                        cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", h.id)
+                        clearFollowup("habit", h.id)
+                    }
+                } else if (isCatchUpEligible(followupAt, null, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
+                    synchronized(alarmLock) {
+                        cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "habit", h.id)
+                        clearFollowup("habit", h.id)
+                    }
+                    deliverHabitIfDue(
+                        app = app,
+                        habit = h,
+                        targetEpochDay = followupDay ?: todayEpoch,
+                        triggerAtMillis = followupAt,
+                        deliveryKind = DeliveryKind.AUTO_FOLLOWUP,
+                        followupAttempt = followupCount
+                    )
+                }
             }
         }
 
         val allTasks = app.db.tasks().all()
         val allTaskLogs = app.db.tasks().allLogs()
         for (t in allTasks) {
+            if (skipItem != null && skipItem.first == "task" && skipItem.second == t.id) continue
+            var deliveredThisItem = false
+
             if (t.isRecurring) {
                 if (t.repeatRemindOffsetMinutes != null) {
                     var schedAtLong = 0L
@@ -1111,21 +1486,106 @@ class Reminders(private val context: Context) {
                         val targetDay = schedDayLong ?: Instant.ofEpochMilli(schedAtLong).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
                         val targetSlot = schedSlotInt ?: 0
                         synchronized(alarmLock) {
+                            val existingSnooze = getSnoozeAt("task", t.id)
+                            if (existingSnooze > 0L && existingSnooze <= nowMillis + earlyLeewayMillis) {
+                                cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", t.id)
+                                clearSnooze("task", t.id)
+                            }
                             cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
                             clearFollowup("task", t.id)
                         }
-                        deliverRecurringTaskIfDue(app, t, targetDay, targetSlot, schedAtLong, deliveryKind = DeliveryKind.SCHEDULED)
+                        if (deliverRecurringTaskIfDue(app, t, targetDay, targetSlot, schedAtLong, deliveryKind = DeliveryKind.SCHEDULED)) {
+                            deliveredThisItem = true
+                        }
                         task(
                             t,
                             completedSlots = completedSlotKeysFor(allTaskLogs, t.id),
-                            minTrigger = ZonedDateTime.now().plusSeconds(15),
+                            minTrigger = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()),
                             minSlotKey = targetDay to targetSlot
                         )
                     }
                 }
-                val (snoozeAt, snoozeDay, snoozeSlot) = synchronized(alarmLock) {
-                    Triple(getSnoozeAt("task", t.id), getSnoozeDay("task", t.id), getSnoozeSlot("task", t.id))
+                if (!deliveredThisItem) {
+                    val (snoozeAt, snoozeDay, snoozeSlot) = synchronized(alarmLock) {
+                        Triple(getSnoozeAt("task", t.id), getSnoozeDay("task", t.id), getSnoozeSlot("task", t.id))
+                    }
+                    if (isCatchUpEligible(snoozeAt, null, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
+                        synchronized(alarmLock) {
+                            cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", t.id)
+                            clearSnooze("task", t.id)
+                            cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
+                            clearFollowup("task", t.id)
+                        }
+                        if (deliverRecurringTaskIfDue(app, t, snoozeDay ?: todayEpoch, snoozeSlot ?: 0, snoozeAt, deliveryKind = DeliveryKind.SNOOZE)) {
+                            deliveredThisItem = true
+                        }
+                    }
                 }
+                if (!deliveredThisItem) {
+                    var followupAt = 0L
+                    var followupDay: Long? = null
+                    var followupSlot: Int? = null
+                    var followupCount = 1
+                    synchronized(alarmLock) {
+                        followupAt = getFollowupAt("task", t.id)
+                        followupDay = getFollowupDay("task", t.id)
+                        followupSlot = getFollowupSlot("task", t.id)
+                        followupCount = getFollowupCount("task", t.id)
+                    }
+                    if (followupAt > 0L && !followupOn) {
+                        synchronized(alarmLock) {
+                            cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
+                            clearFollowup("task", t.id)
+                        }
+                    } else if (isCatchUpEligible(followupAt, null, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
+                        synchronized(alarmLock) {
+                            cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
+                            clearFollowup("task", t.id)
+                        }
+                        deliverRecurringTaskIfDue(
+                            app = app,
+                            task = t,
+                            targetEpochDay = followupDay ?: todayEpoch,
+                            slotIndex = followupSlot ?: 0,
+                            triggerAtMillis = followupAt,
+                            deliveryKind = DeliveryKind.AUTO_FOLLOWUP,
+                            followupAttempt = followupCount
+                        )
+                    }
+                }
+                continue
+            }
+
+            if (t.completed) continue
+            val (schedAt, lastNotified) = synchronized(alarmLock) {
+                getScheduledAt("task", t.id) to getLastNotifiedAt("task", t.id)
+            }
+            val candidateTrigger = when {
+                t.reminderAt == null -> 0L
+                schedAt > 0L && schedAt == t.reminderAt -> schedAt
+                t.reminderAt <= nowMillis + earlyLeewayMillis -> t.reminderAt
+                else -> 0L
+            }
+            if (candidateTrigger > 0L &&
+                isCatchUpEligible(candidateTrigger, lastNotified, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)
+            ) {
+                synchronized(alarmLock) {
+                    cancelAlarm(ACTION_REMINDER, "reminder", "task", t.id)
+                    clearScheduled("task", t.id)
+                    val existingSnooze = getSnoozeAt("task", t.id)
+                    if (existingSnooze > 0L && existingSnooze <= nowMillis + earlyLeewayMillis) {
+                        cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", t.id)
+                        clearSnooze("task", t.id)
+                    }
+                    cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
+                    clearFollowup("task", t.id)
+                }
+                if (deliverTaskIfDue(t, candidateTrigger, deliveryKind = DeliveryKind.SCHEDULED)) {
+                    deliveredThisItem = true
+                }
+            }
+            if (!deliveredThisItem) {
+                val snoozeAt = synchronized(alarmLock) { getSnoozeAt("task", t.id) }
                 if (isCatchUpEligible(snoozeAt, null, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
                     synchronized(alarmLock) {
                         cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", t.id)
@@ -1133,17 +1593,14 @@ class Reminders(private val context: Context) {
                         cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
                         clearFollowup("task", t.id)
                     }
-                    deliverRecurringTaskIfDue(app, t, snoozeDay ?: todayEpoch, snoozeSlot ?: 0, snoozeAt, deliveryKind = DeliveryKind.SNOOZE)
+                    if (deliverTaskIfDue(t, snoozeAt, deliveryKind = DeliveryKind.SNOOZE)) {
+                        deliveredThisItem = true
+                    }
                 }
-                var followupAt = 0L
-                var followupDay: Long? = null
-                var followupSlot: Int? = null
-                var followupCount = 1
-                synchronized(alarmLock) {
-                    followupAt = getFollowupAt("task", t.id)
-                    followupDay = getFollowupDay("task", t.id)
-                    followupSlot = getFollowupSlot("task", t.id)
-                    followupCount = getFollowupCount("task", t.id)
+            }
+            if (!deliveredThisItem) {
+                val (followupAt, followupCount) = synchronized(alarmLock) {
+                    getFollowupAt("task", t.id) to getFollowupCount("task", t.id)
                 }
                 if (followupAt > 0L && !followupOn) {
                     synchronized(alarmLock) {
@@ -1155,64 +1612,18 @@ class Reminders(private val context: Context) {
                         cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
                         clearFollowup("task", t.id)
                     }
-                    deliverRecurringTaskIfDue(
-                        app = app,
-                        task = t,
-                        targetEpochDay = followupDay ?: todayEpoch,
-                        slotIndex = followupSlot ?: 0,
-                        triggerAtMillis = followupAt,
-                        deliveryKind = DeliveryKind.AUTO_FOLLOWUP,
-                        followupAttempt = followupCount
-                    )
+                    deliverTaskIfDue(t, followupAt, deliveryKind = DeliveryKind.AUTO_FOLLOWUP, followupAttempt = followupCount)
                 }
-                continue
-            }
-            if (t.completed) continue
-            val (schedAt, lastNotified) = synchronized(alarmLock) {
-                getScheduledAt("task", t.id) to getLastNotifiedAt("task", t.id)
-            }
-            val candidateTrigger = when {
-                schedAt > 0L -> schedAt
-                t.reminderAt != null && t.reminderAt <= nowMillis + earlyLeewayMillis -> t.reminderAt
-                else -> 0L
-            }
-            if (candidateTrigger > 0L &&
-                isCatchUpEligible(candidateTrigger, lastNotified, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)
-            ) {
-                synchronized(alarmLock) {
-                    cancelAlarm(ACTION_REMINDER, "reminder", "task", t.id)
-                    clearScheduled("task", t.id)
-                    cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
-                    clearFollowup("task", t.id)
-                }
-                deliverTaskIfDue(t, candidateTrigger, deliveryKind = DeliveryKind.SCHEDULED)
-            }
-            val snoozeAt = synchronized(alarmLock) { getSnoozeAt("task", t.id) }
-            if (isCatchUpEligible(snoozeAt, null, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
-                synchronized(alarmLock) {
-                    cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", "task", t.id)
-                    clearSnooze("task", t.id)
-                    cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
-                    clearFollowup("task", t.id)
-                }
-                deliverTaskIfDue(t, snoozeAt, deliveryKind = DeliveryKind.SNOOZE)
-            }
-            val (followupAt, followupCount) = synchronized(alarmLock) {
-                getFollowupAt("task", t.id) to getFollowupCount("task", t.id)
-            }
-            if (followupAt > 0L && !followupOn) {
-                synchronized(alarmLock) {
-                    cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
-                    clearFollowup("task", t.id)
-                }
-            } else if (isCatchUpEligible(followupAt, null, nowMillis, CATCH_UP_WINDOW_MILLIS, earlyLeewayMillis)) {
-                synchronized(alarmLock) {
-                    cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", "task", t.id)
-                    clearFollowup("task", t.id)
-                }
-                deliverTaskIfDue(t, followupAt, deliveryKind = DeliveryKind.AUTO_FOLLOWUP, followupAttempt = followupCount)
             }
         }
+    }
+
+    suspend fun rescheduleIfStale(minIntervalMillis: Long = 5_000L) {
+        val elapsed = SystemClock.elapsedRealtime()
+        if (lastRescheduleElapsedMs > 0L && (elapsed - lastRescheduleElapsedMs) < minIntervalMillis) {
+            return
+        }
+        reschedule()
     }
 
     suspend fun reschedule() = withContext(Dispatchers.IO) {
@@ -1220,10 +1631,19 @@ class Reminders(private val context: Context) {
             val app = context.applicationContext as HabitApp
             val db = app.db
             val habits = db.habits().all()
+            val habitEntries = db.habits().allEntries()
             val allTasks = db.tasks().all()
             val allTaskLogs = db.tasks().allLogs()
             val activeTasks = allTasks.filter { it.isRecurring || !it.completed }
-            val nowMillis = System.currentTimeMillis()
+            val currentZone = ZoneId.systemDefault()
+
+            val zoneChanged = synchronized(alarmLock) {
+                val prevZone = statePrefs.getString(KEY_LAST_ZONE_ID, null)
+                if (prevZone != currentZone.id) {
+                    statePrefs.edit().putString(KEY_LAST_ZONE_ID, currentZone.id).commit()
+                }
+                prevZone != null && prevZone != currentZone.id
+            }
 
             if (!notificationsEnabled()) {
                 habits.forEach { h ->
@@ -1243,28 +1663,76 @@ class Reminders(private val context: Context) {
                     }
                 }
                 clearAllScheduledAndSnoozeState()
+                lastRescheduleElapsedMs = SystemClock.elapsedRealtime()
                 return@withLock
             }
+
+            // Wall-clock schedules (habits & recurring tasks) belong to the device's local timezone.
+            // If the timezone changed, clear stale wall-clock sched timestamps before sweeping so
+            // traveling west/east never fires an old-timezone reminder at the wrong local hour.
+            if (zoneChanged) {
+                synchronized(alarmLock) {
+                    habits.forEach { clearScheduled("habit", it.id) }
+                    allTasks.filter { it.isRecurring }.forEach { clearScheduled("task", it.id) }
+                }
+            }
+
+            // Capture a single instant so sweep and reschedule partition the timeline with zero gap.
+            val nowZdt = ZonedDateTime.now(currentZone)
+            val nowMillis = nowZdt.toInstant().toEpochMilli()
 
             // Deliver any delayed/recently-due reminders before rescheduling so app launch,
             // reboot, or permission changes never silently cancel a pending Doze-deferred alarm.
             sweepDueRemindersLocked(app, nowMillis, earlyLeewayMillis = 0L)
 
+            val doneHabitDays = HashSet<Pair<Long, Long>>(habitEntries.size)
+            for (e in habitEntries) {
+                if (e.status == 1) doneHabitDays.add(e.habitId to e.epochDay)
+            }
+
             habits.forEach { h ->
-                val allow = !h.archived && h.reminderMinutes != null
-                habit(h)
-                reschedulePersistedSnooze("habit", h.id, allow = allow, nowMillis = nowMillis)
-                reschedulePersistedFollowup("habit", h.id, allow = allow, nowMillis = nowMillis)
+                val allowBase = !h.archived && h.reminderMinutes != null
+                habit(h, minTrigger = nowZdt)
+                val snoozeDay = synchronized(alarmLock) { getSnoozeDay("habit", h.id) }
+                val allowSnooze = allowBase &&
+                    (snoozeDay == null || (habitScheduledOnDay(h, snoozeDay) && (h.id to snoozeDay) !in doneHabitDays))
+                reschedulePersistedSnooze("habit", h.id, allow = allowSnooze, nowMillis = nowMillis)
+
+                val followupDay = synchronized(alarmLock) { getFollowupDay("habit", h.id) }
+                val allowFollowup = allowBase &&
+                    (followupDay == null || (habitScheduledOnDay(h, followupDay) && (h.id to followupDay) !in doneHabitDays))
+                reschedulePersistedFollowup("habit", h.id, allow = allowFollowup, nowMillis = nowMillis)
             }
             activeTasks.forEach { t ->
                 if (t.isRecurring) {
-                    val allow = t.repeatRemindOffsetMinutes != null
-                    task(t, completedSlots = completedSlotKeysFor(allTaskLogs, t.id))
-                    reschedulePersistedSnooze("task", t.id, allow = allow, nowMillis = nowMillis)
-                    reschedulePersistedFollowup("task", t.id, allow = allow, nowMillis = nowMillis)
+                    val completedSlots = completedSlotKeysFor(allTaskLogs, t.id)
+                    val allowBase = t.repeatRemindOffsetMinutes != null && t.slotTimesMinutes().isNotEmpty()
+                    task(t, completedSlots = completedSlots, minTrigger = nowZdt)
+
+                    val (snoozeDay, snoozeSlot) = synchronized(alarmLock) {
+                        getSnoozeDay("task", t.id) to getSnoozeSlot("task", t.id)
+                    }
+                    val allowSnooze = allowBase &&
+                        snoozeDay != null &&
+                        snoozeSlot != null &&
+                        snoozeSlot in 0 until t.effectiveDailyTarget &&
+                        t.isScheduledOn(snoozeDay) &&
+                        (snoozeDay to snoozeSlot) !in completedSlots
+                    reschedulePersistedSnooze("task", t.id, allow = allowSnooze, nowMillis = nowMillis)
+
+                    val (followupDay, followupSlot) = synchronized(alarmLock) {
+                        getFollowupDay("task", t.id) to getFollowupSlot("task", t.id)
+                    }
+                    val allowFollowup = allowBase &&
+                        followupDay != null &&
+                        followupSlot != null &&
+                        followupSlot in 0 until t.effectiveDailyTarget &&
+                        t.isScheduledOn(followupDay) &&
+                        (followupDay to followupSlot) !in completedSlots
+                    reschedulePersistedFollowup("task", t.id, allow = allowFollowup, nowMillis = nowMillis)
                 } else {
                     val allow = !t.completed
-                    task(t)
+                    task(t, minTrigger = nowZdt)
                     reschedulePersistedSnooze("task", t.id, allow = allow, nowMillis = nowMillis)
                     reschedulePersistedFollowup("task", t.id, allow = allow, nowMillis = nowMillis)
                 }
@@ -1277,7 +1745,8 @@ class Reminders(private val context: Context) {
                     clearScheduled("task", t.id)
                     clearSnooze("task", t.id)
                     clearFollowup("task", t.id)
-                    clearNotifToken("task", t.id)
+                    clearNotifMeta("task", t.id)
+                    notificationsManager?.cancel("task:${t.id}", 0)
                 }
             }
 
@@ -1285,6 +1754,7 @@ class Reminders(private val context: Context) {
                 validHabitIds = habits.mapTo(HashSet()) { it.id },
                 validTaskIds = allTasks.mapTo(HashSet()) { it.id }
             )
+            lastRescheduleElapsedMs = SystemClock.elapsedRealtime()
         }
     }
 
@@ -1334,6 +1804,7 @@ class Reminders(private val context: Context) {
         synchronized(alarmLock) {
             val allKeys = statePrefs.all.keys
             val toRemove = mutableListOf<String>()
+            val orphanedItems = HashSet<Pair<String, Long>>()
             for (key in allKeys) {
                 val parts = key.split(':')
                 if (parts.size != 3) continue
@@ -1344,7 +1815,18 @@ class Reminders(private val context: Context) {
                     "task" -> id in validTaskIds
                     else -> false
                 }
-                if (!exists) toRemove.add(key)
+                if (!exists) {
+                    toRemove.add(key)
+                    if (type == "habit" || type == "task") {
+                        orphanedItems.add(type to id)
+                    }
+                }
+            }
+            for ((type, id) in orphanedItems) {
+                cancelAlarm(ACTION_REMINDER, "reminder", type, id)
+                cancelAlarm(ACTION_SNOOZE_FIRE, "snooze", type, id)
+                cancelAlarm(ACTION_FOLLOWUP_FIRE, "followup", type, id)
+                notificationsManager?.cancel("$type:$id", 0)
             }
             if (toRemove.isNotEmpty()) {
                 val editor = statePrefs.edit()
@@ -1358,42 +1840,46 @@ class Reminders(private val context: Context) {
         channel: String,
         type: String,
         id: Long,
-        title: String,
-        text: String,
-        expandedText: String? = null,
+        copy: NotificationCopy,
         epochDay: Long? = null,
         slotIndex: Int? = null,
-        deliveryKind: DeliveryKind = DeliveryKind.SCHEDULED
+        deliveryKind: DeliveryKind = DeliveryKind.SCHEDULED,
+        followupAttempt: Int = 0
     ): Boolean {
         if (!areSystemNotificationsEnabled()) return false
         createChannel()
         if (!isChannelEnabled(channel)) return false
         val nm = notificationsManager ?: return false
 
-        val notifToken = synchronized(alarmLock) { nextNotifToken(type, id) }
-        val destination = if (type == "task") WidgetDestination.TASKS else WidgetDestination.HABITS
-        val launch = WidgetRoutes.createLaunchPendingIntent(
-            context = context,
-            destination = destination,
-            requestCode = if (type == "task") 7502 else 7501
-        )
-        val doneAction = pendingBroadcast(ACTION_MARK_DONE, "action-done", type, id, epochDay = epochDay, slotIndex = slotIndex)
-        val quickSnoozeAction = pendingBroadcast(
-            action = ACTION_SNOOZE,
-            uriPath = "action-snooze-$DEFAULT_SNOOZE_MINUTES",
-            type = type,
-            id = id,
-            epochDay = epochDay,
-            slotIndex = slotIndex,
-            snoozeMinutes = DEFAULT_SNOOZE_MINUTES
-        )
-        val moreSnoozeAction = pendingBroadcast(
-            action = ACTION_SNOOZE_PICKER,
-            uriPath = "action-snooze-picker",
+        val notifToken = synchronized(alarmLock) {
+            recordDisplayedNotification(type, id, epochDay = epochDay, slotIndex = slotIndex)
+        }
+        val launch = notificationLaunchPendingIntent(type = type, id = id, notifToken = notifToken)
+        val doneAction = pendingBroadcast(
+            action = ACTION_MARK_DONE,
+            uriPath = "action-done",
             type = type,
             id = id,
             epochDay = epochDay,
             slotIndex = slotIndex
+        )
+        val quickSnoozeAction = pendingBroadcast(
+            action = ACTION_SNOOZE,
+            uriPath = "action-snooze-$QUICK_SNOOZE_MINUTES",
+            type = type,
+            id = id,
+            epochDay = epochDay,
+            slotIndex = slotIndex,
+            snoozeMinutes = QUICK_SNOOZE_MINUTES
+        )
+        val longSnoozeAction = pendingBroadcast(
+            action = ACTION_SNOOZE,
+            uriPath = "action-snooze-$LONG_SNOOZE_MINUTES",
+            type = type,
+            id = id,
+            epochDay = epochDay,
+            slotIndex = slotIndex,
+            snoozeMinutes = LONG_SNOOZE_MINUTES
         )
         val dismissAction = pendingBroadcast(
             action = ACTION_DISMISS_NOTIF,
@@ -1402,35 +1888,45 @@ class Reminders(private val context: Context) {
             id = id,
             notifToken = notifToken
         )
-        val subText = when (deliveryKind) {
-            DeliveryKind.AUTO_FOLLOWUP -> "Follow-up · ${AUTO_FOLLOWUP_DELAY_MINUTES}m"
-            DeliveryKind.SNOOZE -> "Snoozed reminder"
-            DeliveryKind.SCHEDULED -> null
-        }
+        val subText = formatDeliverySubText(deliveryKind, followupAttempt)
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_pebble_notif)
             .setColor(brandColor())
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(copy.title)
+            .setContentText(copy.text)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(launch)
             .setDeleteIntent(dismissAction)
             .setAutoCancel(true)
-            .addAction(0, "Mark done", doneAction)
-            .addAction(0, "Snooze ${DEFAULT_SNOOZE_MINUTES}m", quickSnoozeAction)
-            .addAction(0, "30m–1h", moreSnoozeAction)
+            .addAction(
+                NotificationCompat.Action.Builder(0, "Mark done", doneAction)
+                    .setShowsUserInterface(false)
+                    .build()
+            )
+            .addAction(
+                NotificationCompat.Action.Builder(0, formatSnoozeActionLabel(QUICK_SNOOZE_MINUTES), quickSnoozeAction)
+                    .setShowsUserInterface(false)
+                    .build()
+            )
+            .addAction(
+                NotificationCompat.Action.Builder(0, formatSnoozeActionLabel(LONG_SNOOZE_MINUTES), longSnoozeAction)
+                    .setShowsUserInterface(false)
+                    .build()
+            )
         if (subText != null) {
             builder.setSubText(subText)
         }
-        if (!expandedText.isNullOrBlank()) {
-            builder.setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+        if (!copy.expandedText.isNullOrBlank()) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(copy.expandedText))
         }
         return try {
-            if (deliveryKind != DeliveryKind.SCHEDULED) {
-                nm.cancel("$type:$id", 0)
-            }
+            // Cancel any lingering older notification for this item so sound, vibration, and heads-up
+            // always alert cleanly even if an unread notification from earlier is still in the shade.
+            nm.cancel("$type:$id", 0)
             nm.notify("$type:$id", 0, builder.build())
             true
         } catch (e: SecurityException) {
@@ -1439,155 +1935,37 @@ class Reminders(private val context: Context) {
         }
     }
 
-    internal suspend fun showSnoozePickerNotification(
-        app: HabitApp,
-        type: String,
-        id: Long,
-        epochDay: Long? = null,
-        slotIndex: Int? = null
-    ) = withContext(Dispatchers.IO) {
-        if (!notificationsEnabled() || !areSystemNotificationsEnabled()) return@withContext
-        val channel: String
-        val itemTitle: String
-        if (type == "habit") {
-            val habit = app.db.habits().get(id)
-            if (habit == null || habit.archived) {
-                dismiss("habit", id)
-                return@withContext
-            }
-            val targetDay = epochDay ?: LocalDate.now().toEpochDay()
-            if (app.db.habits().entry(id, targetDay)?.status == 1) {
-                dismiss("habit", id)
-                return@withContext
-            }
-            channel = CHANNEL_HABITS
-            itemTitle = "${HabitIconCatalog.fallbackEmoji(habit.emoji)} ${habit.name}"
-        } else if (type == "task") {
-            val task = app.db.tasks().get(id)
-            if (task == null) {
-                cancel("task", id)
-                return@withContext
-            }
-            if (task.isRecurring) {
-                if (epochDay != null && slotIndex != null && app.db.tasks().log(id, epochDay, slotIndex)?.status == 1) {
-                    dismiss("task", id)
-                    return@withContext
-                }
-            } else if (task.completed) {
-                cancel("task", id)
-                return@withContext
-            }
-            channel = CHANNEL_TASKS
-            itemTitle = task.title
-        } else {
-            return@withContext
-        }
-
-        createChannel()
-        if (!isChannelEnabled(channel)) return@withContext
-        val nm = notificationsManager ?: return@withContext
-
-        val notifToken = synchronized(alarmLock) {
-            getNotifToken(type, id) ?: nextNotifToken(type, id)
-        }
-        val destination = if (type == "task") WidgetDestination.TASKS else WidgetDestination.HABITS
-        val launch = WidgetRoutes.createLaunchPendingIntent(
-            context = context,
-            destination = destination,
-            requestCode = if (type == "task") 7502 else 7501
-        )
-        val dismissAction = pendingBroadcast(
-            action = ACTION_DISMISS_NOTIF,
-            uriPath = "action-dismiss",
-            type = type,
-            id = id,
-            notifToken = notifToken
-        )
-        val builder = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_pebble_notif)
-            .setColor(brandColor())
-            .setContentTitle("Snooze · $itemTitle")
-            .setContentText("Choose how long to snooze")
-            .setSubText("20m–1h snooze")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(launch)
-            .setDeleteIntent(dismissAction)
-            .setAutoCancel(true)
-            .setSilent(true)
-            .setOnlyAlertOnce(true)
-        for (minutes in SNOOZE_PICKER_MINUTES) {
-            val snoozeOption = pendingBroadcast(
-                action = ACTION_SNOOZE,
-                uriPath = "action-snooze-$minutes",
-                type = type,
-                id = id,
-                epochDay = epochDay,
-                slotIndex = slotIndex,
-                snoozeMinutes = minutes
-            )
-            builder.addAction(0, formatSnoozeActionLabel(minutes), snoozeOption)
-        }
-        try {
-            nm.notify("$type:$id", 0, builder.build())
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Snooze picker notification rejected for $type:$id", e)
-        }
-    }
-
     internal fun notifyHabit(
         h: Habit,
         epochDay: Long = LocalDate.now().toEpochDay(),
-        deliveryKind: DeliveryKind = DeliveryKind.SCHEDULED
+        deliveryKind: DeliveryKind = DeliveryKind.SCHEDULED,
+        followupAttempt: Int = 0
     ): Boolean {
-        val identity = h.identity.trim()
-        val cue = h.cue.trim()
-        val note = h.note.trim()
-        val glyph = HabitIconCatalog.fallbackEmoji(h.emoji)
-        val title = if (identity.isNotEmpty()) {
-            "$glyph Vote to become $identity"
-        } else {
-            "$glyph Time to ${h.name}"
-        }
-        val shortText = when {
-            identity.isNotEmpty() && cue.isNotEmpty() -> "I will ${h.name}, $cue."
-            identity.isNotEmpty() -> "${h.name} · Cast a vote for who you become."
-            cue.isNotEmpty() -> "${h.name} ($cue)"
-            note.isNotEmpty() -> note
-            else -> "Small steps build lasting change."
-        }
-        val bigText = buildString {
-            append("I will ${h.name}")
-            if (cue.isNotEmpty()) append(", $cue")
-            if (identity.isNotEmpty()) append(", so that I can become $identity")
-            append(".")
-            if (note.isNotEmpty()) append("\n2-min start: $note")
-        }
+        val copy = formatHabitNotificationCopy(h)
         return postNotification(
             channel = CHANNEL_HABITS,
             type = "habit",
             id = h.id,
-            title = title,
-            text = shortText,
-            expandedText = bigText,
+            copy = copy,
             epochDay = epochDay,
-            deliveryKind = deliveryKind
+            deliveryKind = deliveryKind,
+            followupAttempt = followupAttempt
         )
     }
 
-    internal fun notifyTask(t: Task, deliveryKind: DeliveryKind = DeliveryKind.SCHEDULED): Boolean {
-        val dueText = t.dueAt?.let {
-            "Due " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofPattern("MMM d, h:mm a"))
-        } ?: "To-do reminder"
+    internal fun notifyTask(
+        t: Task,
+        deliveryKind: DeliveryKind = DeliveryKind.SCHEDULED,
+        followupAttempt: Int = 0
+    ): Boolean {
+        val copy = formatTaskNotificationCopy(t)
         return postNotification(
             channel = CHANNEL_TASKS,
             type = "task",
             id = t.id,
-            title = t.title,
-            text = dueText,
-            deliveryKind = deliveryKind
+            copy = copy,
+            deliveryKind = deliveryKind,
+            followupAttempt = followupAttempt
         )
     }
 
@@ -1595,35 +1973,42 @@ class Reminders(private val context: Context) {
         t: Task,
         epochDay: Long,
         slotIndex: Int,
-        deliveryKind: DeliveryKind = DeliveryKind.SCHEDULED
+        deliveryKind: DeliveryKind = DeliveryKind.SCHEDULED,
+        followupAttempt: Int = 0
     ): Boolean {
-        val times = t.slotTimesMinutes()
-        val timeText = times.getOrNull(slotIndex)?.let(::formatScheduleMinutesFull)
-        val target = t.effectiveDailyTarget
-        val dayNum = t.dayNumberInCourse(epochDay)
-        val totalDays = t.scheduledDaysCount()
-        val text = buildString {
-            if (timeText != null) append(timeText)
-            if (target > 1) {
-                if (isNotEmpty()) append(" · ")
-                append("Dose ${slotIndex + 1} of $target")
-            }
-            if (dayNum != null && totalDays > 1) {
-                if (isNotEmpty()) append(" · ")
-                append("Day $dayNum of $totalDays")
-            }
-            if (isEmpty()) append("Scheduled reminder")
-        }
+        val copy = formatRecurringTaskNotificationCopy(t, epochDay, slotIndex)
         return postNotification(
             channel = CHANNEL_TASKS,
             type = "task",
             id = t.id,
-            title = t.title,
-            text = text,
+            copy = copy,
             epochDay = epochDay,
             slotIndex = slotIndex,
-            deliveryKind = deliveryKind
+            deliveryKind = deliveryKind,
+            followupAttempt = followupAttempt
         )
+    }
+
+    internal fun getDisplayedDay(type: String, id: Long): Long? = synchronized(alarmLock) { getNotifDay(type, id) }
+    internal fun getDisplayedSlot(type: String, id: Long): Int? = synchronized(alarmLock) { getNotifSlot(type, id) }
+
+    companion object {
+        fun consumeNotificationOpenIntent(intent: Intent?, app: HabitApp) {
+            if (intent == null || intent.action != ACTION_OPEN_FROM_NOTIF) return
+            val type = intent.getStringExtra(EXTRA_TYPE)
+            val id = intent.getLongExtra(EXTRA_ID, -1L)
+            val token = if (intent.hasExtra(EXTRA_NOTIF_TOKEN)) {
+                intent.getLongExtra(EXTRA_NOTIF_TOKEN, -1L).takeIf { it > 0L }
+            } else {
+                null
+            }
+            intent.removeExtra(EXTRA_TYPE)
+            intent.removeExtra(EXTRA_ID)
+            intent.removeExtra(EXTRA_NOTIF_TOKEN)
+            if (!type.isNullOrBlank() && id > 0L) {
+                app.reminders.dismissAutoFollowup(type, id, expectedToken = token)
+            }
+        }
     }
 }
 
@@ -1641,50 +2026,83 @@ class ReminderReceiver : BroadcastReceiver() {
         val extraNotifToken = if (intent.hasExtra(EXTRA_NOTIF_TOKEN)) intent.getLongExtra(EXTRA_NOTIF_TOKEN, -1L).takeIf { it > 0L } else null
         val app = context.applicationContext as? HabitApp ?: return
 
+        val wakeLock = acquireReceiverWakeLock(context, "ReminderReceiver")
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 when (action) {
                     ACTION_MARK_DONE -> {
                         if (type == "habit") {
-                            val today = LocalDate.now().toEpochDay()
-                            val targetDay = extraEpochDay?.coerceAtMost(today) ?: today
-                            app.repository.setDone(id, targetDay, done = true, refreshWidgets = false)
-                            app.reminders.dismiss("habit", id)
-                            WidgetUpdater.refreshHabitsNow(app)
-                        } else if (type == "task") {
-                            app.db.tasks().get(id)?.let { t ->
-                                if (t.isRecurring && extraEpochDay != null && extraSlotIndex != null) {
-                                    app.repository.setTaskSlotDone(id, extraEpochDay, extraSlotIndex, done = true, refreshWidgets = false)
-                                    app.reminders.dismiss("task", id)
-                                    val completed = app.db.tasks().allLogs()
-                                        .filter { it.taskId == id && it.status == 1 }
-                                        .mapTo(HashSet()) { it.epochDay to it.slotIndex }
-                                    app.reminders.task(t, completedSlots = completed)
-                                } else {
-                                    if (!t.completed) {
-                                        app.repository.saveTask(t.copy(completed = true), refreshWidgets = false)
-                                    }
-                                    app.reminders.cancel("task", id)
+                            val habit = app.db.habits().get(id)
+                            if (habit != null && !habit.archived) {
+                                val today = LocalDate.now().toEpochDay()
+                                val targetDay = (extraEpochDay ?: app.reminders.getDisplayedDay("habit", id) ?: today)
+                                    .coerceAtMost(today)
+                                if (targetDay >= habit.createdEpochDay) {
+                                    app.repository.setDone(id, targetDay, done = true, refreshWidgets = false)
                                 }
+                                app.reminders.dismiss("habit", id)
+                                WidgetUpdater.refreshHabitsNow(app)
+                            } else {
+                                app.reminders.cancel("habit", id)
                             }
-                            WidgetUpdater.refreshTasksNow(app)
+                        } else if (type == "task") {
+                            val task = app.db.tasks().get(id)
+                            if (task == null) {
+                                app.reminders.cancel("task", id)
+                            } else if (task.isRecurring) {
+                                val targetDay = extraEpochDay ?: app.reminders.getDisplayedDay("task", id) ?: LocalDate.now().toEpochDay()
+                                val targetSlot = (extraSlotIndex ?: app.reminders.getDisplayedSlot("task", id) ?: 0)
+                                    .coerceIn(0, (task.effectiveDailyTarget - 1).coerceAtLeast(0))
+                                app.repository.setTaskSlotDone(id, targetDay, targetSlot, done = true, refreshWidgets = false)
+                                val completed = app.db.tasks().allLogs()
+                                    .filter { it.taskId == id && it.status == 1 }
+                                    .mapTo(HashSet()) { it.epochDay to it.slotIndex }
+                                app.reminders.dismiss("task", id)
+                                app.reminders.task(task, completedSlots = completed)
+                                WidgetUpdater.refreshTasksNow(app)
+                            } else {
+                                if (!task.completed) {
+                                    app.repository.saveTask(task.copy(completed = true), refreshWidgets = false)
+                                }
+                                app.reminders.cancel("task", id)
+                                WidgetUpdater.refreshTasksNow(app)
+                            }
                         }
                     }
-                    ACTION_SNOOZE -> app.reminders.snooze(
-                        type = type,
-                        id = id,
-                        durationMinutes = extraSnoozeMinutes ?: DEFAULT_SNOOZE_MINUTES,
-                        epochDay = extraEpochDay,
-                        slotIndex = extraSlotIndex
-                    )
-                    ACTION_SNOOZE_PICKER -> app.reminders.showSnoozePickerNotification(
-                        app = app,
-                        type = type,
-                        id = id,
-                        epochDay = extraEpochDay,
-                        slotIndex = extraSlotIndex
-                    )
+                    ACTION_SNOOZE -> {
+                        val minutes = normalizeSnoozeMinutes(extraSnoozeMinutes)
+                        if (type == "habit") {
+                            val habit = app.db.habits().get(id)
+                            val targetDay = extraEpochDay ?: app.reminders.getDisplayedDay("habit", id) ?: LocalDate.now().toEpochDay()
+                            val alreadyDone = habit != null && app.db.habits().entry(id, targetDay)?.status == 1
+                            if (habit == null || habit.archived) {
+                                app.reminders.cancel("habit", id)
+                            } else if (alreadyDone) {
+                                app.reminders.dismiss("habit", id)
+                            } else {
+                                app.reminders.snooze("habit", id, durationMinutes = minutes, epochDay = targetDay)
+                            }
+                        } else if (type == "task") {
+                            val task = app.db.tasks().get(id)
+                            if (task == null) {
+                                app.reminders.cancel("task", id)
+                            } else if (task.isRecurring) {
+                                val targetDay = extraEpochDay ?: app.reminders.getDisplayedDay("task", id) ?: LocalDate.now().toEpochDay()
+                                val targetSlot = extraSlotIndex ?: app.reminders.getDisplayedSlot("task", id) ?: 0
+                                val alreadyDone = app.db.tasks().log(id, targetDay, targetSlot)?.status == 1
+                                if (alreadyDone || targetSlot !in 0 until task.effectiveDailyTarget || !task.isScheduledOn(targetDay)) {
+                                    app.reminders.dismiss("task", id)
+                                } else {
+                                    app.reminders.snooze("task", id, durationMinutes = minutes, epochDay = targetDay, slotIndex = targetSlot)
+                                }
+                            } else if (task.completed) {
+                                app.reminders.cancel("task", id)
+                            } else {
+                                app.reminders.snooze("task", id, durationMinutes = minutes)
+                            }
+                        }
+                    }
                     ACTION_DISMISS_NOTIF -> app.reminders.dismissAutoFollowup(
                         type = type,
                         id = id,
@@ -1708,6 +2126,10 @@ class ReminderReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.e(TAG, "ReminderReceiver error for $action $type:$id", e)
             } finally {
+                try {
+                    if (wakeLock?.isHeld == true) wakeLock.release()
+                } catch (_: Exception) {
+                }
                 pending.finish()
             }
         }
@@ -1719,6 +2141,7 @@ class BootReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         if (action !in ALLOWED_BOOT_ACTIONS) return
         val app = context.applicationContext as? HabitApp ?: return
+        val wakeLock = acquireReceiverWakeLock(context, "BootReceiver")
         val result = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
@@ -1729,6 +2152,10 @@ class BootReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.e(TAG, "BootReceiver error for $action", e)
             } finally {
+                try {
+                    if (wakeLock?.isHeld == true) wakeLock.release()
+                } catch (_: Exception) {
+                }
                 result.finish()
             }
         }

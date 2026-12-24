@@ -79,6 +79,8 @@ import androidx.room.withTransaction
 import com.example.habitflow.HabitApp
 import com.example.habitflow.R
 import com.example.habitflow.data.*
+import com.example.habitflow.reminders.CHANNEL_HABITS
+import com.example.habitflow.reminders.CHANNEL_TASKS
 import com.example.habitflow.widget.WidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -430,7 +432,8 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
 
     var exactAllowed by remember { mutableStateOf(app.reminders.canScheduleExact()) }
     var notifPermissionGranted by remember { mutableStateOf(app.reminders.areSystemNotificationsEnabled()) }
-    var channelsEnabled by remember { mutableStateOf(app.reminders.areAllChannelsEnabled()) }
+    var habitChannelEnabled by remember { mutableStateOf(app.reminders.isChannelEnabled(CHANNEL_HABITS)) }
+    var taskChannelEnabled by remember { mutableStateOf(app.reminders.isChannelEnabled(CHANNEL_TASKS)) }
     var batteryUnrestricted by remember { mutableStateOf(app.reminders.isIgnoringBatteryOptimizations()) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -439,15 +442,22 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val prevExact = exactAllowed
-                val prevReady = notifPermissionGranted && channelsEnabled
+                val prevReady = notifPermissionGranted && habitChannelEnabled && taskChannelEnabled
+                val prevBattery = batteryUnrestricted
                 val nextExact = app.reminders.canScheduleExact()
                 val nextPerm = app.reminders.areSystemNotificationsEnabled()
-                val nextChannels = app.reminders.areAllChannelsEnabled()
+                val nextHabitCh = app.reminders.isChannelEnabled(CHANNEL_HABITS)
+                val nextTaskCh = app.reminders.isChannelEnabled(CHANNEL_TASKS)
+                val nextBattery = app.reminders.isIgnoringBatteryOptimizations()
                 exactAllowed = nextExact
                 notifPermissionGranted = nextPerm
-                channelsEnabled = nextChannels
-                batteryUnrestricted = app.reminders.isIgnoringBatteryOptimizations()
-                if ((!prevExact && nextExact) || (!prevReady && nextPerm && nextChannels)) {
+                habitChannelEnabled = nextHabitCh
+                taskChannelEnabled = nextTaskCh
+                batteryUnrestricted = nextBattery
+                if ((!prevExact && nextExact) ||
+                    (!prevReady && nextPerm && nextHabitCh && nextTaskCh) ||
+                    (!prevBattery && nextBattery)
+                ) {
                     scope.launch { app.reminders.reschedule() }
                 }
             }
@@ -1111,7 +1121,7 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                         SettingsDivider()
                         SettingsRow(
                             title = "Auto-remind if missed",
-                            subtitle = "Notify again after 10 min if there's no reply",
+                            subtitle = "Remind again every 10 min (up to 3×) if missed",
                             enabled = notifications,
                             onClick = { setAutoFollowup(!autoFollowup) },
                             trailing = {
@@ -1124,11 +1134,20 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                             }
                         )
                         SettingsDivider()
+                        val channelsEnabled = habitChannelEnabled && taskChannelEnabled
+                        val singleMutedChannelId = when {
+                            !notifPermissionGranted -> null
+                            !habitChannelEnabled && taskChannelEnabled -> CHANNEL_HABITS
+                            habitChannelEnabled && !taskChannelEnabled -> CHANNEL_TASKS
+                            else -> null
+                        }
                         SettingsRow(
                             title = "Notification settings",
                             subtitle = when {
                                 !notifPermissionGranted -> "Permission off — tap to allow"
-                                !channelsEnabled -> "Channel muted — tap to enable"
+                                !habitChannelEnabled && !taskChannelEnabled -> "Reminder channels muted — tap to enable"
+                                !habitChannelEnabled -> "Habit reminders muted — tap to enable"
+                                !taskChannelEnabled -> "To-do reminders muted — tap to enable"
                                 else -> "Allowed"
                             },
                             subtitleColor = when {
@@ -1137,10 +1156,22 @@ fun ProfileScreen(vm: HabitViewModel, onBack: () -> Unit = {}) {
                                 else -> palette.textMuted
                             },
                             onClick = {
-                                openSettings(
+                                val intent = if (singleMutedChannelId != null) {
+                                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        .putExtra(Settings.EXTRA_CHANNEL_ID, singleMutedChannelId)
+                                } else {
                                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                )
+                                }
+                                try {
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {
+                                    openSettings(
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    )
+                                }
                             },
                             trailing = { Icon(Icons.Default.ChevronRight, null, tint = palette.textMuted) }
                         )

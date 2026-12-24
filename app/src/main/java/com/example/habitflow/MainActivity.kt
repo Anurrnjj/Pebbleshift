@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import com.example.habitflow.reminders.Reminders
 import com.example.habitflow.ui.AppIconManager
 import com.example.habitflow.ui.AppRoot
 import com.example.habitflow.ui.GlassColorTheme
@@ -42,9 +43,15 @@ class MainActivity : ComponentActivity() {
     private var widgetNavCounter = 0L
 
     private fun dispatchWidgetIntent(intent: Intent?) {
+        Reminders.consumeNotificationOpenIntent(intent, applicationContext as HabitApp)
         val parsed = WidgetRoutes.parseIntent(intent, ++widgetNavCounter) ?: return
         WidgetRoutes.clearIntentExtras(intent)
         pendingWidgetNav.value = parsed
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { (applicationContext as HabitApp).reminders.rescheduleIfStale() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,7 +71,6 @@ class MainActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
-                (applicationContext as HabitApp).reminders.reschedule()
             }
             val prefs = remember { getSharedPreferences("settings", Context.MODE_PRIVATE) }
             var mode by remember { mutableStateOf(prefs.getString("theme", "dark") ?: "dark") }

@@ -117,7 +117,7 @@ internal fun TaskDetailSheet(
     val statusLabel = when {
         isRec && effectiveCompleted -> "All done · $target/$target"
         isRec && doneSlotsCount > 0 -> "In progress · $doneSlotsCount/$target"
-        isRec && overdue -> "Dose due"
+        isRec && overdue -> "Check-in due"
         isRec -> "Scheduled course"
         completed -> "Completed"
         overdue -> "Overdue"

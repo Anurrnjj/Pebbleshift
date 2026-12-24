@@ -65,7 +65,7 @@ Keep one-off tasks fast and clean, while also handling routines that run for a f
   - Pick how many days (or an end date) and how many times per day (`1×`–`6×`).
   - Smart times are filled in automatically (and you can tap any time to change it).
   - Shows **one clean card per day** with tappable time buttons (`7 AM`, `2 PM`, `9:45 PM`) and a `2/3` progress ring — no cluttering your list with 3 separate cards.
-  - Sends a reminder for each dose, and lets you tap **Mark done** or **Snooze 15m** right from the notification.
+  - Sends a reminder for each scheduled time, and lets you tap **Mark done**, **Snooze 15m**, or **Snooze 1h** right from the notification (with optional 10-minute auto-follow-ups if missed).
 
 ### 3. Progress — Honest Metrics Without Streak Guilt
 Split cleanly into three views — **Habits**, **To-Do**, and **Badges** — so everything is easy to scan:
@@ -112,6 +112,7 @@ The only permissions it asks for are:
 - **Notifications (`POST_NOTIFICATIONS`)** — for your local habit and task reminders.
 - **Exact Alarms (`SCHEDULE_EXACT_ALARM`)** — so reminders arrive on time.
 - **Run at Startup (`RECEIVE_BOOT_COMPLETED`)** — so your reminders still fire after restarting your phone.
+- **Brief Wake Lock (`WAKE_LOCK`)** — keeps the CPU awake for a moment while posting a due reminder on a locked screen.
 
 No accounts. No servers. No analytics. No ads. Your data never leaves your device.
 

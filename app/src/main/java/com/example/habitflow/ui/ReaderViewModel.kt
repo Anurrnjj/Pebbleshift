@@ -628,7 +628,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                     if (habit != null && !habit.archived) {
                         repo.setDone(habit.id, todayEpoch, true)
                         withContext(Dispatchers.IO) {
-                            application.reminders.dismiss("habit", habit.id)
+                            application.reminders.dismissHabitForDay(habit.id, todayEpoch)
                         }
                         autoCompletedName = habit.name
                     }

@@ -179,8 +179,8 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 habitMutex.withLock {
                     repo.setDone(id, day, done)
-                    if (done && day == LocalDate.now().toEpochDay()) {
-                        withContext(Dispatchers.IO) { application.reminders.dismiss("habit", id) }
+                    if (done) {
+                        withContext(Dispatchers.IO) { application.reminders.dismissHabitForDay(id, day) }
                     }
                 }
             }
@@ -189,9 +189,10 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     fun saveHabit(h: Habit) {
         viewModelScope.launch {
             habitMutex.withLock {
+                val previous = if (h.id != 0L) repo.getHabit(h.id) else null
                 val id = repo.saveHabit(h)
                 val target = if (h.id == 0L) h.copy(id = id) else h
-                withContext(Dispatchers.IO) { application.reminders.habit(target) }
+                withContext(Dispatchers.IO) { application.reminders.onHabitSaved(previous, target) }
             }
         }
     }
@@ -206,17 +207,18 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     fun saveTask(t: Task) {
         viewModelScope.launch {
             taskMutex.withLock {
+                val previous = if (t.id != 0L) withContext(Dispatchers.IO) { application.db.tasks().get(t.id) } else null
                 val id = repo.saveTask(t)
                 val target = if (t.id == 0L) t.copy(id = id) else t
                 withContext(Dispatchers.IO) {
-                    if (target.isRecurring) {
-                        val completed = application.db.tasks().allLogs()
+                    val completed = if (target.isRecurring) {
+                        application.db.tasks().allLogs()
                             .filter { it.taskId == target.id && it.status == 1 }
                             .mapTo(HashSet()) { it.epochDay to it.slotIndex }
-                        application.reminders.task(target, completedSlots = completed)
                     } else {
-                        application.reminders.task(target)
+                        emptySet()
                     }
+                    application.reminders.onTaskSaved(previous, target, completedSlots = completed)
                 }
             }
         }
@@ -235,13 +237,10 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             taskMutex.withLock {
                 repo.setTaskSlotDone(task.id, epochDay, slotIndex, done)
                 withContext(Dispatchers.IO) {
-                    if (done && epochDay == LocalDate.now().toEpochDay()) {
-                        application.reminders.dismiss("task", task.id)
-                    }
                     val completed = application.db.tasks().allLogs()
                         .filter { it.taskId == task.id && it.status == 1 }
                         .mapTo(HashSet()) { it.epochDay to it.slotIndex }
-                    application.reminders.task(task, completedSlots = completed)
+                    application.reminders.reconcileRecurringTaskDone(task, completedSlots = completed)
                 }
             }
         }
@@ -250,15 +249,12 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         refreshDate()
         viewModelScope.launch {
             taskMutex.withLock {
-                val markedDone = repo.toggleNextTaskSlot(task, epochDay)
+                repo.toggleNextTaskSlot(task, epochDay)
                 withContext(Dispatchers.IO) {
-                    if (markedDone && epochDay == LocalDate.now().toEpochDay()) {
-                        application.reminders.dismiss("task", task.id)
-                    }
                     val completed = application.db.tasks().allLogs()
                         .filter { it.taskId == task.id && it.status == 1 }
                         .mapTo(HashSet()) { it.epochDay to it.slotIndex }
-                    application.reminders.task(task, completedSlots = completed)
+                    application.reminders.reconcileRecurringTaskDone(task, completedSlots = completed)
                 }
             }
         }

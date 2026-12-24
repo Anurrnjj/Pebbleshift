@@ -97,6 +97,9 @@ import com.example.habitflow.data.formatRecurringSummary
 import com.example.habitflow.data.formatScheduleMinutes
 import com.example.habitflow.data.isRecurring
 import com.example.habitflow.data.slotTimesMinutes
+import com.example.habitflow.reminders.CHANNEL_HABITS
+import com.example.habitflow.reminders.CHANNEL_TASKS
+import com.example.habitflow.reminders.nextExactMinuteMillis
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.*
@@ -1520,7 +1523,7 @@ fun HabitCreatorScreen(
                                         }
                                     }
                                 }
-                                ReminderReliabilityHint(visible = minutes != null)
+                                ReminderReliabilityHint(visible = minutes != null, channelId = CHANNEL_HABITS)
                             }
                         }
 
@@ -2477,7 +2480,7 @@ fun TaskCreatorScreen(
                                                     }
                                                 }
                                             }
-                                            ReminderReliabilityHint(visible = true)
+                                            ReminderReliabilityHint(visible = true, channelId = CHANNEL_TASKS)
                                         }
                                     }
                                 }
@@ -2499,7 +2502,7 @@ fun TaskCreatorScreen(
                                             val current = System.currentTimeMillis()
                                             now = current
                                             reminder = if (enabled) {
-                                                due?.takeIf { it > current } ?: (current + 3_600_000L)
+                                                due?.takeIf { it > current } ?: nextExactMinuteMillis(current, 60)
                                             } else {
                                                 null
                                             }
@@ -2526,8 +2529,8 @@ fun TaskCreatorScreen(
                                         }
                                         if (relative.isNotEmpty()) relative
                                         else listOf(
-                                            "In 30m" to (now + 1_800_000L),
-                                            "In 2h" to (now + 7_200_000L),
+                                            "In 30m" to nextExactMinuteMillis(now, 30),
+                                            "In 2h" to nextExactMinuteMillis(now, 120),
                                             "Tmrw 9 AM" to tomorrowAt(9)
                                         )
                                     }
@@ -2610,7 +2613,10 @@ fun TaskCreatorScreen(
                                                 color = palette.textMuted
                                             )
                                         }
-                                        ReminderReliabilityHint(visible = !hasInvalidPastReminder && !isUnchangedPastReminder)
+                                        ReminderReliabilityHint(
+                                            visible = !hasInvalidPastReminder && !isUnchangedPastReminder,
+                                            channelId = CHANNEL_TASKS
+                                        )
                                     }
                                 }
                             }
@@ -2729,7 +2735,7 @@ fun TaskCreatorScreen(
 }
 
 @Composable
-private fun ReminderReliabilityHint(visible: Boolean) {
+private fun ReminderReliabilityHint(visible: Boolean, channelId: String) {
     if (!visible) return
     val context = LocalContext.current
     val app = context.applicationContext as? HabitApp ?: return
@@ -2739,19 +2745,19 @@ private fun ReminderReliabilityHint(visible: Boolean) {
 
     var appEnabled by remember { mutableStateOf(app.reminders.notificationsEnabled()) }
     var sysEnabled by remember { mutableStateOf(app.reminders.areSystemNotificationsEnabled()) }
-    var channelsEnabled by remember { mutableStateOf(app.reminders.areAllChannelsEnabled()) }
+    var channelEnabled by remember(channelId) { mutableStateOf(app.reminders.isChannelEnabled(channelId)) }
     var exactAllowed by remember { mutableStateOf(app.reminders.canScheduleExact()) }
 
-    DisposableEffect(lifecycleOwner, app) {
+    DisposableEffect(lifecycleOwner, app, channelId) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val prevExact = exactAllowed
-                val prevReady = sysEnabled && channelsEnabled
+                val prevReady = sysEnabled && channelEnabled
                 appEnabled = app.reminders.notificationsEnabled()
                 sysEnabled = app.reminders.areSystemNotificationsEnabled()
-                channelsEnabled = app.reminders.areAllChannelsEnabled()
+                channelEnabled = app.reminders.isChannelEnabled(channelId)
                 exactAllowed = app.reminders.canScheduleExact()
-                if ((!prevExact && exactAllowed) || (!prevReady && sysEnabled && channelsEnabled)) {
+                if ((!prevExact && exactAllowed) || (!prevReady && sysEnabled && channelEnabled)) {
                     scope.launch { app.reminders.reschedule() }
                 }
             }
@@ -2760,6 +2766,7 @@ private fun ReminderReliabilityHint(visible: Boolean) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val channelLabel = if (channelId == CHANNEL_HABITS) "Habit reminders" else "To-do reminders"
     val issue: Triple<String, String, () -> Unit>? = when {
         !appEnabled -> Triple(
             "Reminders are turned off in Profile settings.",
@@ -2772,8 +2779,8 @@ private fun ReminderReliabilityHint(visible: Boolean) {
             appEnabled = true
             scope.launch { app.reminders.reschedule() }
         }
-        !sysEnabled || !channelsEnabled -> Triple(
-            if (!sysEnabled) "Notifications are off in system settings." else "A reminder channel is muted in system settings.",
+        !sysEnabled -> Triple(
+            "Notifications are off in system settings.",
             "Settings"
         ) {
             runCatching {
@@ -2781,6 +2788,22 @@ private fun ReminderReliabilityHint(visible: Boolean) {
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                 )
+            }
+        }
+        !channelEnabled -> Triple(
+            "$channelLabel are muted in system settings.",
+            "Settings"
+        ) {
+            val channelIntent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+            runCatching { context.startActivity(channelIntent) }.onFailure {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    )
+                }
             }
         }
         !exactAllowed && Build.VERSION.SDK_INT >= 31 -> Triple(
